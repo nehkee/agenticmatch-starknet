@@ -18,13 +18,13 @@ export const sessionsEnabled = () => Boolean(secret());
 const b64u = (s) => Buffer.from(s).toString('base64url');
 const unb64u = (s) => Buffer.from(s, 'base64url').toString('utf8');
 
-function sign(kind, payload) {
+export function sign(kind, payload) {
   const body = b64u(JSON.stringify({ k: kind, ...payload }));
   const mac = createHmac('sha256', secret()).update(body).digest('base64url');
   return `${body}.${mac}`;
 }
 
-function open(kind, token) {
+export function open(kind, token) {
   if (!secret() || typeof token !== 'string') return null;
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;

@@ -7,12 +7,19 @@ export class ApiError extends Error {
   }
 }
 
+// Anonymous account token (lets people subscribe without a Starknet wallet).
+let accountToken = null;
+export const setAccountToken = (t) => {
+  accountToken = t;
+};
+
 async function post(path, body, token) {
   const res = await fetch(path, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(accountToken ? { 'x-account': accountToken } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -29,7 +36,8 @@ async function post(path, body, token) {
 export const api = {
   health: () => fetch('/api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   chat: (body, token) => post('/api/chat', body, token),
-  image: (body) => post('/api/image', body),
+  image: (body, token) => post('/api/image', body, token),
+  billing: (body, token) => post('/api/billing', body, token),
   challenge: (address, chainId) => post('/api/session', { action: 'challenge', address, chainId }),
   verify: (token, signature, address) => post('/api/session', { action: 'verify', token, signature, address }),
 };

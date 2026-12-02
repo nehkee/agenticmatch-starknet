@@ -9,14 +9,14 @@ export const NETWORKS = {
     key: 'mainnet',
     label: 'Mainnet',
     chainId: '0x534e5f4d41494e', // SN_MAIN
-    defaultRpc: 'https://api.zan.top/public/starknet-mainnet/rpc/',
+    defaultRpc: 'https://starknet-rpc.publicnode.com',
     explorer: 'https://voyager.online',
   },
   sepolia: {
     key: 'sepolia',
     label: 'Sepolia',
     chainId: '0x534e5f5345504f4c4941', // SN_SEPOLIA
-    defaultRpc: 'https://api.zan.top/public/starknet-sepolia/rpc/',
+    defaultRpc: 'https://starknet-sepolia-rpc.publicnode.com',
     explorer: 'https://sepolia.voyager.online',
   },
 };

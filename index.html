@@ -19,14 +19,19 @@
       <img src="/favicon.svg" alt="" class="w-8 h-8 rounded-xl shadow-lg shadow-coral/25" />
       <div class="flex items-center gap-1.5">
         <span class="text-base font-extrabold tracking-tight">AgenticMatch</span>
-        <span id="netBadge" class="px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider">OFFLINE</span>
+        <span id="netBadge" class="hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider">OFFLINE</span>
       </div>
     </div>
 
+    <div class="flex items-center gap-1.5">
+    <button id="planBtn" onclick="openPlansModal()" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-200 flex items-center gap-1">
+      <span>⭐</span><span id="planLabel">Plans</span>
+    </button>
     <button id="walletBtn" onclick="openWalletModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold glass-light hover:bg-white/10 flex items-center gap-1.5">
       <span id="walletDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-      <span id="walletLabel" class="font-mono text-[11px]">Connect</span>
+      <span id="walletLabel" class="font-mono text-[11px] whitespace-nowrap">Connect</span>
     </button>
+    </div>
   </header>
 
   <!-- MAIN VIEWPORT -->
@@ -540,6 +545,71 @@
   <!-- Media Lightbox -->
   <div id="lightboxModal" onclick="closeModal('lightboxModal')" class="hidden fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
     <img id="lightboxImg" alt="" class="max-w-full max-h-[85vh] rounded-2xl object-contain" />
+  </div>
+
+  <!-- Subscription Plans Modal -->
+  <div id="plansModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-amber-400/30 max-h-[90vh] overflow-y-auto no-scrollbar">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold">⭐ Subscriptions</h3>
+        <button onclick="closeModal('plansModal')" aria-label="Close" class="text-slate-400 text-lg">✕</button>
+      </div>
+      <div id="planStatus" class="bg-black/40 rounded-2xl p-3 border border-white/10 text-[11px] text-slate-300"></div>
+
+      <!-- Step 1: choose a plan -->
+      <div id="planStep1" class="space-y-2">
+        <div id="planCards" class="grid grid-cols-2 gap-2"></div>
+        <p class="text-[10px] text-slate-500 leading-relaxed">30 days per payment, no auto-renew. Paying again extends your time. Photos are only sent when you ask for one.</p>
+      </div>
+
+      <!-- Step 2: choose how to pay -->
+      <div id="planStep2" class="hidden space-y-2.5">
+        <button onclick="planBack(1)" class="text-[11px] text-slate-400">← Plans</button>
+        <div class="text-xs font-bold" id="payTitle"></div>
+        <div>
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Network</span>
+          <div id="payChains" class="flex flex-wrap gap-1.5 mt-1"></div>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Coin</span>
+          <div id="payAssets" class="flex flex-wrap gap-1.5 mt-1"></div>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Address you'll pay from</span>
+          <input id="payFrom" type="text" autocomplete="off" spellcheck="false" placeholder="Your wallet address on this network" class="w-full mt-1 font-mono text-[11px] bg-white/5 border border-white/10 rounded-xl px-3 py-2" />
+          <p class="text-[10px] text-slate-500 mt-1">Used to match your payment. Don't pay from an exchange account — send from a wallet you control.</p>
+        </div>
+        <button id="quoteBtn" onclick="requestQuote()" class="w-full py-2.5 rounded-xl bg-coral text-xs font-bold text-white">Get payment details</button>
+      </div>
+
+      <!-- Step 3: pay and verify -->
+      <div id="planStep3" class="hidden space-y-2.5">
+        <button onclick="planBack(2)" class="text-[11px] text-slate-400">← Change coin</button>
+        <div class="bg-black/50 rounded-2xl p-3 space-y-2 text-[11px]">
+          <div class="flex justify-between items-center gap-2"><span class="text-slate-400">Send exactly</span><button onclick="copyText('payAmount')" class="font-mono text-amber-300 font-bold text-right" id="payAmount"></button></div>
+          <div><span class="text-slate-400 block">To this address</span><button onclick="copyText('payToAddr')" id="payToAddr" class="font-mono text-[10px] text-emerald-300 break-all text-left"></button></div>
+          <div class="flex justify-between text-slate-400"><span id="payNetLabel"></span><span id="payExpiry"></span></div>
+        </div>
+        <div id="payDirect" class="space-y-1.5"></div>
+        <div class="space-y-1.5">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Already paid? Paste the transaction hash</span>
+          <input id="payTx" type="text" autocomplete="off" spellcheck="false" placeholder="Transaction hash / signature / txid" class="w-full font-mono text-[11px] bg-white/5 border border-white/10 rounded-xl px-3 py-2" />
+          <button id="claimBtn" onclick="claimPayment()" class="w-full py-2.5 rounded-xl bg-emerald-500/80 text-xs font-bold text-white">Verify payment</button>
+          <div id="payMsg" class="hidden text-[11px] font-mono text-slate-300 bg-black/40 rounded-xl p-2.5 break-words"></div>
+        </div>
+      </div>
+
+      <details class="text-[10px] text-slate-500">
+        <summary class="cursor-pointer">Using another device?</summary>
+        <div class="mt-1.5 space-y-1.5">
+          <p>Your subscription is tied to this browser's account key, and to your Starknet wallet if you signed in when paying. Copy the key to restore it elsewhere.</p>
+          <div class="flex gap-1.5">
+            <button onclick="copyAccountKey()" class="flex-1 py-1.5 rounded-lg glass-light font-bold">Copy account key</button>
+            <button onclick="restoreAccountKey()" class="flex-1 py-1.5 rounded-lg glass-light font-bold">Restore key</button>
+          </div>
+        </div>
+      </details>
+    </div>
   </div>
 
   <!-- 18+ Gate -->

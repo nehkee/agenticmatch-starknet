@@ -10,6 +10,8 @@ import {
 } from '../server/prompts.js';
 import { readSession } from '../server/session.js';
 import { unlockedTier, voiceNotesBought } from '../server/chain.js';
+import { chargeMessage, entitlement } from '../server/billing.js';
+import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
 
 const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 const arenaLimit = rateLimiter({ limit: 6, windowMs: 60_000 });
@@ -69,9 +71,24 @@ export const POST = withErrors(async (request) => {
     return json({ text: clip(text, 600) });
   }
 
+  // Free users have a daily message allowance; subscribers are unlimited.
+  const ent = await entitlement(request);
+  await chargeMessage(request, ent);
+
   // The tier comes from the chain, never from the client.
   const tier = session ? await unlockedTier(session, agent.handle) : 0;
+  const history = sanitizeHistory(body.history);
   const prompt = buildCompanionPrompt(agent, sanitizeContext(body.context), tier);
-  const raw = await generateText(prompt, sanitizeHistory(body.history), { json: true });
-  return json({ ...parseCompanionReply(raw), tier });
+  const raw = await generateText(prompt, history, { json: true });
+  const reply = parseCompanionReply(raw);
+
+  // Images only when the user explicitly asked, and only if their plan includes them.
+  const lastUser = [...history].reverse().find((m) => m.role === 'user')?.parts[0].text || '';
+  let imageNote = null;
+  if (!IMAGE_REQUEST_RE.test(lastUser)) reply.media = null;
+  else if (reply.media && ent.plan.imagesPerDay <= 0) {
+    reply.media = null;
+    imageNote = 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.';
+  }
+  return json({ ...reply, tier, imageNote, plan: ent.plan.id });
 });

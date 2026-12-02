@@ -3,6 +3,7 @@ import { ARENA_TOPICS, HOUSE_AGENTS } from './data/agents.js';
 import { HANDLE_RE, NETWORKS, STRK_TOKEN, TIERS, normalizeHandle } from './lib/networks.js';
 import { api, ApiError } from './lib/api.js';
 import * as chain from './lib/chain.js';
+import { createBilling } from './billing.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -100,6 +101,8 @@ async function compressImage(src, max = 640, quality = 0.82) {
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', quality);
 }
+
+const billing = createBilling({ $, showToast, closeModal: (id) => closeModal(id), storage, sessionToken: () => sessionToken(), escapeHtml });
 
 // ==================== STATE ====================
 let appData = {
@@ -365,12 +368,12 @@ function updateHeaderUI() {
 
   if (chain.wallet.address) {
     badge.textContent = net ? net.label.toUpperCase() : 'WRONG NET';
-    badge.className = `px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider border ${
+    badge.className = `hidden min-[430px]:inline px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider border ${
       !net ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : net.key === 'mainnet' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
     }`;
   } else {
     badge.textContent = v?.kind === 'guest' ? 'GUEST' : 'OFFLINE';
-    badge.className = 'px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
+    badge.className = 'hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
   }
 
   if (!v) {
@@ -549,6 +552,7 @@ async function signInWithWallet({ quiet = false } = {}) {
     saveAppData();
     if (!$('walletModal').classList.contains('hidden')) openWalletModal();
     showToast('Signed in — paid tiers are now active in chat');
+    billing.refreshStatus().catch(() => {});
     return res.session;
   } catch (err) {
     if (!quiet) showToast(err instanceof ApiError ? err.message : chain.friendlyRevert(err?.message || err));
@@ -1267,6 +1271,7 @@ async function triggerCompanionReply(agentId, extraNote = '') {
       }
     }
     v.tiers[agentId] = TIERS[res.tier] || 'pg';
+    if (res.plan === 'free') billing.refreshStatus().catch(() => {});
     saveAppData();
     if (isActive()) updateChatHeaderMeta(a);
 
@@ -1279,14 +1284,23 @@ async function triggerCompanionReply(agentId, extraNote = '') {
       if (isActive()) await renderChatMessages(false);
     }
 
+    if (res.imageNote) {
+      await appendMessage(agentId, { from: 'sys', text: `📷 ${res.imageNote} Tap ⭐ Plans to upgrade.` });
+      if (isActive()) await renderChatMessages(false);
+    }
     if (res.media?.scene) {
       if (isActive()) await renderChatMessages(true);
-      let url = a.photo;
+      let url;
       try {
-        const img = await api.image({ kind: 'selfie', agent: personaFor(a), scene: res.media.scene });
+        const img = await api.image({ kind: 'selfie', agent: personaFor(a), scene: res.media.scene }, sessionToken());
         url = await compressImage(img.dataUrl);
-      } catch {
-        url = a.photo;
+        billing.refreshStatus().catch(() => {});
+      } catch (err) {
+        // Over the daily photo allowance (or no photos on this plan): say so instead of faking a photo.
+        const note = err instanceof ApiError && err.status === 402 ? err.message : 'Photo failed to send — try asking again.';
+        await appendMessage(agentId, { from: 'sys', text: `📷 ${note}` });
+        if (isActive()) await renderChatMessages(false);
+        return;
       }
       const type = res.media.type === 'clip' ? 'clip' : 'photo';
       await appendMessage(agentId, { from: 'them', type, url, text: '' });
@@ -1296,6 +1310,13 @@ async function triggerCompanionReply(agentId, extraNote = '') {
       if (isActive()) await renderChatMessages(false);
     }
   } catch (err) {
+    if (err instanceof ApiError && err.status === 402) {
+      // Free daily allowance used up: an upsell, not an error to retry.
+      await appendMessage(agentId, { from: 'sys', text: `⭐ ${err.message}` });
+      if (isActive()) await renderChatMessages(false);
+      billing.openPlansModal();
+      return;
+    }
     const text = err instanceof ApiError && err.status !== 500 ? err.message : 'Connection hiccup';
     await appendMessage(agentId, { from: 'err', text });
     if (isActive()) await renderChatMessages(false);
@@ -1669,7 +1690,7 @@ async function generateStudioFace() {
         style: $('fgStyle').value,
         light: $('fgLight').value,
       },
-    });
+    }, sessionToken());
     $('studioPreviewImg').src = await compressImage(dataUrl, 512);
     showToast('Portrait generated');
   } catch (err) {
@@ -1871,6 +1892,7 @@ function confirmAge() {
 }
 
 // ==================== GLOBALS FOR INLINE HANDLERS ====================
+Object.assign(window, billing.globals);
 Object.assign(window, {
   closeModal,
   openWalletModal,
@@ -1943,6 +1965,7 @@ Object.assign(window, {
   renderLedger();
   if (!storage.persistent) showToast('Private browsing: nothing will be saved after you close this tab');
 
+  billing.ensureAccount().then(() => billing.refreshStatus()).catch(() => {});
   chain.onWalletChange(onWalletChanged);
   api.health().then((h) => {
     ui.health = h;

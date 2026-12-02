@@ -1,0 +1,86 @@
+// Accounts, plans and entitlements.
+//
+// An account is either a signed-in Starknet wallet ("sn:<address>") or an anonymous
+// account ("anon:<uuid>") whose signed token lives in the browser (header x-account).
+// Subscriptions attach to whichever account paid; requests carry both when available.
+import { randomUUID } from 'node:crypto';
+import { DEFAULT_FREE_DAILY_MESSAGES, PLANS } from '../src/lib/plans.js';
+import { consume, dbConfigured, getSubscription } from './db.js';
+import { clientIp, HttpError } from './http.js';
+import { open, readSession, sign } from './session.js';
+
+export function plans() {
+  const price = (name, dflt) => {
+    const n = Number(process.env[name]);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : dflt;
+  };
+  return {
+    free: { ...PLANS.free },
+    buddy: { ...PLANS.buddy, usd: price('PRICE_BUDDY_USD', PLANS.buddy.usd) },
+    companion: { ...PLANS.companion, usd: price('PRICE_COMPANION_USD', PLANS.companion.usd) },
+  };
+}
+
+export function freeDailyMessages() {
+  const raw = process.env.FREE_DAILY_MESSAGES;
+  if (raw === 'unlimited') return Infinity;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_FREE_DAILY_MESSAGES;
+}
+
+export function createAnonAccount() {
+  const id = `anon:${randomUUID()}`;
+  return { id, token: sign('account', { id }) };
+}
+
+/** Account ids attached to this request, wallet first. */
+export function accountIds(request) {
+  const ids = [];
+  const session = readSession(request);
+  if (session) ids.push(`sn:${session.address}`);
+  const anon = open('account', request.headers.get('x-account') || '');
+  if (anon?.id) ids.push(anon.id);
+  return ids;
+}
+
+/** Resolves the plan for a request: { plan, accountId, expiresAt }. */
+export async function entitlement(request) {
+  const ids = accountIds(request);
+  const all = plans();
+  if (!ids.length || !dbConfigured()) return { plan: all.free, accountId: ids[0] || null, expiresAt: null, ids };
+  const sub = await getSubscription(ids);
+  if (!sub) return { plan: all.free, accountId: ids[0], expiresAt: null, ids };
+  return { plan: all[sub.tier] || all.free, accountId: sub.account_id, expiresAt: sub.expires_at, ids };
+}
+
+/**
+ * Enforces the free-tier daily message allowance. Subscribers are unlimited.
+ * Counted per account and per IP (with headroom for shared networks), so clearing
+ * browser storage doesn't reset it.
+ */
+export async function chargeMessage(request, ent) {
+  if (ent.plan.unlimitedText) return;
+  const limit = freeDailyMessages();
+  if (limit === Infinity || !dbConfigured()) return;
+  const msg = `You've used today's ${limit} free messages. Subscribe to Buddy or Companion for unlimited texting.`;
+  if (!ent.accountId) throw new HttpError(402, msg);
+  if (!(await consume(ent.accountId, 'msg', limit))) throw new HttpError(402, msg);
+  if (!(await consume(`ip:${clientIp(request)}`, 'msg', limit * 3))) throw new HttpError(402, msg);
+}
+
+/** Enforces the daily image allowance of the user's plan. */
+export async function chargeImage(ent) {
+  const limit = ent.plan.imagesPerDay;
+  if (limit <= 0 || !ent.accountId) {
+    throw new HttpError(402, 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.');
+  }
+  if (!dbConfigured()) throw new HttpError(503, 'Subscriptions are not configured on this deployment');
+  if (!(await consume(ent.accountId, 'image', limit))) {
+    throw new HttpError(
+      402,
+      ent.plan.id === 'companion'
+        ? `You've reached today's ${limit} photos. More tomorrow!`
+        : `You've reached today's ${limit} photos. Companion includes 10 a day.`,
+    );
+  }
+}
