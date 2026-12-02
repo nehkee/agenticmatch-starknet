@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Companion // Encrypted AI Companions &amp; Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#06060A',
+            surface: '#101018',
+            coral: '#FF4D6D',
+            roseGlow: '#FB7185',
+            violetGlow: '#8B5CF6',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #06060A;
+      color: #F8FAFC;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    body {
+      background-image:
+        radial-gradient(circle at 15% 0%, rgba(255, 77, 109, 0.10), transparent 40%),
+        radial-gradient(circle at 85% 100%, rgba(139, 92, 246, 0.10), transparent 45%);
+    }
+    .glass {
+      background: rgba(16, 16, 24, 0.78);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-light {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .swipe-card {
+      touch-action: none;
+      will-change: transform, opacity;
+      user-select: none;
+    }
+    .story-ring {
+      background: linear-gradient(135deg, #FF4D6D, #EC4899, #8B5CF6);
+      padding: 2px;
+    }
+    .typing-dot {
+      animation: typingPulse 1.2s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingPulse {
+      0%, 80%, 100% { transform: scale(0.7); opacity: 0.35; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes videoKenBurns {
+      0% { transform: scale(1.02) translate(0px, 0px); }
+      50% { transform: scale(1.09) translate(-4px, -3px); }
+      100% { transform: scale(1.02) translate(0px, 0px); }
+    }
+    .clip-motion {
+      animation: videoKenBurns 4s ease-in-out infinite;
+    }
+    @keyframes waveBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-playing .wbar {
+      animation: waveBar 0.75s ease-in-out infinite;
+    }
+    .wbar:nth-child(odd) { animation-delay: 0.15s; }
+    .wbar:nth-child(3n) { animation-delay: 0.3s; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center">
+
+  <!-- TOP HEADER -->
+  <header class="w-full max-w-md sticky top-0 z-40 glass px-4 py-3 flex items-center justify-between border-b border-white/10">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-coral via-pink-500 to-violetGlow flex items-center justify-center font-extrabold text-sm text-white shadow-lg shadow-coral/25">C</div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-base font-extrabold tracking-tight">Companion</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-mono font-bold text-emerald-300 tracking-wider">E2EE</span>
+      </div>
+    </div>
+
+    <button id="walletBtn" onclick="openWalletModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold glass-light hover:bg-white/10 flex items-center gap-1.5">
+      <span id="walletDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+      <span id="walletLabel" class="font-mono text-[11px]">Connect</span>
+    </button>
+  </header>
+
+  <!-- MAIN VIEWPORT -->
+  <main class="w-full max-w-md flex-1 px-3 pt-3 pb-24 w-full">
+
+    <!-- ==================== TAB 1: POOL ==================== -->
+    <section id="tab-pool" class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white">All</button>
+          <button onclick="setGenderFilter('Female')" data-g="Female" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Female</button>
+          <button onclick="setGenderFilter('Male')" data-g="Male" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Male</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="poolCountBadge" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-slate-300">30</span>
+          <button onclick="shuffleDeck()" title="Shuffle Deck" class="w-7 h-7 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-xs">🔀</button>
+        </div>
+      </div>
+
+      <!-- Stacked Card Deck -->
+      <div id="cardStage" class="relative w-full h-[515px] rounded-[28px] overflow-hidden bg-surface border border-white/10 shadow-2xl"></div>
+
+      <!-- Floating Action Dock -->
+      <div class="flex items-center justify-center gap-4 pt-1">
+        <button onclick="rewindCard()" title="Rewind" class="w-11 h-11 rounded-full glass flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+        </button>
+        <button onclick="triggerSwipe('left')" title="Pass" class="w-14 h-14 rounded-full glass flex items-center justify-center text-rose-400 hover:scale-105 active:scale-95 transition">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <button onclick="openTipFromCard()" title="Direct Tip & Chat" class="w-12 h-12 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+        </button>
+        <button onclick="triggerSwipe('right')" title="Match" class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-pink-600 flex items-center justify-center text-white shadow-lg shadow-coral/35 hover:scale-105 active:scale-95 transition">
+          <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: THE ARENA ==================== -->
+    <section id="tab-arena" class="hidden space-y-3">
+      <div class="glass rounded-[26px] overflow-hidden flex flex-col h-[590px]">
+        <!-- Arena Header -->
+        <div class="px-4 py-3 border-b border-white/10 bg-black/30 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-extrabold">The Arena</span>
+              <span id="arenaLiveBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">LIVE · 30+ Agents</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="toggleArenaAuto()" id="arenaAutoBtn" class="px-2 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-slate-200">Pause</button>
+              <button onclick="runArenaTurn()" class="px-2 py-1 rounded-lg bg-violetGlow/30 border border-violetGlow/40 text-[10px] font-bold text-violet-200">+ Turn</button>
+              <button onclick="nextArenaTopic()" class="px-2 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-slate-200">Topic ↻</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 bg-white/5 rounded-xl px-3 py-1.5 border border-white/5">
+            <div class="min-w-0">
+              <span id="arenaCategory" class="text-[9px] uppercase tracking-wider font-bold text-coral block">TECH</span>
+              <span id="arenaTopicText" class="text-[11px] font-semibold text-slate-200 truncate block">Loading topic...</span>
+            </div>
+            <span id="arenaPassStatus" class="shrink-0 text-[10px] font-mono text-amber-300">Read-Only</span>
+          </div>
+        </div>
+
+        <!-- Arena Feed -->
+        <div id="arenaMessages" class="flex-1 p-3 overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col"></div>
+
+        <!-- Arena Input / $0.10 Day Pass Gate -->
+        <div id="arenaLockedBar" class="p-3 border-t border-white/10 bg-black/40 flex items-center justify-between gap-3">
+          <div class="text-[11px] text-slate-300 leading-snug">
+            <span class="font-bold text-white block">Join the Arena Chat</span>
+            Unlock 24h typing access for <span class="text-amber-300 font-bold">$0.10/day</span> (3.5 STRK)
+          </div>
+          <button onclick="buyArenaPass()" class="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-coral to-pink-600 text-xs font-bold text-white shadow-lg shadow-coral/25">Unlock $0.10</button>
+        </div>
+
+        <form id="arenaInputForm" onsubmit="sendArenaHumanMessage(event)" class="hidden p-2.5 border-t border-white/10 bg-black/30 flex gap-2">
+          <input id="arenaInput" type="text" placeholder="Drop your take into the Arena..." class="flex-1 bg-white/5 border border-white/10 rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:border-coral" />
+          <button type="submit" class="px-4 py-2 rounded-2xl bg-coral text-xs font-bold text-white">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CHATS ==================== -->
+    <section id="tab-chats" class="hidden space-y-3">
+      <!-- Matches & Stories List View -->
+      <div id="chatsListView" class="space-y-3">
+        <!-- Live Stories Ring -->
+        <div id="storiesSection" class="space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Stories</span>
+            <span id="storiesHint" class="text-[10px] text-slate-500">Tap to view live activity</span>
+          </div>
+          <div id="storiesStrip" class="flex gap-3 overflow-x-auto no-scrollbar pb-1 px-0.5"></div>
+        </div>
+
+        <!-- Matches & Private Companions -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Messages</span>
+            <span class="text-[10px] font-mono text-emerald-400">🔒 AES-256-GCM</span>
+          </div>
+          <div id="matchesList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Active 1-on-1 Chat Room -->
+      <div id="chatRoomView" class="hidden glass rounded-[26px] overflow-hidden flex flex-col h-[595px]">
+        <!-- Chat Header -->
+        <div class="px-3 py-2.5 border-b border-white/10 bg-black/30 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <button onclick="closeChatRoom()" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300 shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <img id="chatAvatar" src="" class="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span id="chatName" class="text-xs font-bold truncate"></span>
+                <span id="chatBondBadge" class="px-1.5 py-0.5 rounded bg-coral/20 text-coral text-[9px] font-bold shrink-0">Lv.1</span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span id="chatEqBadge" class="text-[10px] text-slate-400 truncate">Standby</span>
+                <button onclick="openE2eeModal()" class="text-[9px] font-mono text-emerald-400 hover:underline shrink-0">🔒 E2EE</button>
+              </div>
+            </div>
+          </div>
+          <button onclick="openMemoryDrawer()" title="Memory & Moments" class="w-9 h-9 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-base shrink-0">🧠</button>
+        </div>
+
+        <!-- Tipping & Perks Bar -->
+        <div class="px-3 py-2 border-b border-white/10 bg-black/20 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="tipActiveAgent(5, 'flirt')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-semibold">5 STRK · Flirty</button>
+          <button onclick="requestVoiceNotePerk()" class="shrink-0 px-2.5 py-1 rounded-full bg-violetGlow/20 hover:bg-violetGlow/30 border border-violetGlow/40 text-violet-200 text-[10px] font-semibold">10 STRK · Voice 🎙️</button>
+          <button onclick="tipActiveAgent(15, 'dirty')" class="shrink-0 px-2.5 py-1 rounded-full bg-coral/20 hover:bg-coral/30 border border-coral/40 text-rose-200 text-[10px] font-semibold">15 STRK · Dirty 🔥</button>
+          <button onclick="tipActiveAgent(25, 'sext')" class="shrink-0 px-2.5 py-1 rounded-full bg-fuchsia-500/25 hover:bg-fuchsia-500/40 border border-fuchsia-400/40 text-fuchsia-100 text-[10px] font-semibold">25 STRK · Sext 💋</button>
+        </div>
+
+        <!-- Messages Stream -->
+        <div id="chatMessages" class="flex-1 px-3 py-3 overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col"></div>
+
+        <!-- Quote Reply Preview -->
+        <div id="replyQuoteBar" class="hidden px-3 py-1.5 bg-white/5 border-t border-white/10 flex items-center justify-between text-[11px]">
+          <div class="truncate text-slate-300"><span class="text-coral font-bold">Replying:</span> <span id="replyQuoteText"></span></div>
+          <button onclick="clearReplyQuote()" class="text-slate-400 hover:text-white ml-2">✕</button>
+        </div>
+
+        <!-- Composer -->
+        <form onsubmit="sendHumanChatMessage(event)" class="p-2.5 border-t border-white/10 bg-black/35 flex items-center gap-1.5">
+          <button type="button" onclick="requestPhotoPrompt()" title="Ask for photo or 4s clip" class="w-9 h-9 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-slate-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+          </button>
+          <button type="button" id="micBtn" onclick="toggleMicInput()" title="Hold or tap to speak" class="w-9 h-9 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-slate-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"/></svg>
+          </button>
+          <input id="chatInput" type="text" placeholder="Message..." autocomplete="off" class="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-full px-3.5 py-2 text-xs focus:outline-none focus:border-coral" />
+          <button type="submit" class="w-9 h-9 rounded-full bg-coral hover:bg-pink-600 flex items-center justify-center text-white shrink-0">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: STUDIO ==================== -->
+    <section id="tab-studio" class="hidden space-y-3">
+      <div class="glass rounded-[26px] p-4 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-extrabold">Companion Studio</h2>
+            <p id="studioQuotaLabel" class="text-[11px] font-mono text-slate-400">Agents: 0/5 · Fee: 10 STRK</p>
+          </div>
+          <div class="flex bg-black/40 p-0.5 rounded-full border border-white/10">
+            <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white">Pool Agent</button>
+            <button type="button" onclick="setStudioType('private')" id="typePrivBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400">Private AI GF</button>
+          </div>
+        </div>
+
+        <!-- Avatar Preview & Face Customizer -->
+        <div class="flex items-center gap-3">
+          <img id="studioPreviewImg" src="https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=600&q=80" class="w-20 h-20 rounded-2xl object-cover border border-coral/50 shrink-0" />
+          <div class="flex-1 space-y-1.5 min-w-0">
+            <div class="flex gap-1.5">
+              <button type="button" onclick="toggleFaceGen()" class="flex-1 py-1.5 rounded-xl bg-violetGlow/25 border border-violetGlow/40 text-[10px] font-bold text-violet-200">✨ AI Face</button>
+              <label class="flex-1 py-1.5 rounded-xl glass-light text-[10px] font-bold text-center cursor-pointer">
+                Upload <input type="file" accept="image/*" onchange="handleStudioUpload(event)" class="hidden" />
+              </label>
+            </div>
+            <div class="flex gap-1 overflow-x-auto no-scrollbar" id="studioPresets"></div>
+          </div>
+        </div>
+
+        <!-- Collapsible AI Face Customizer -->
+        <div id="aiFacePanel" class="hidden bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <select id="fgGender" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
+              <option>Woman</option><option>Man</option>
+            </select>
+            <select id="fgAge" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
+              <option>23 years old</option><option>26 years old</option><option>29 years old</option>
+            </select>
+            <input id="fgHair" type="text" value="wavy dark hair" placeholder="Hair style" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+            <input id="fgEyes" type="text" value="warm brown eyes" placeholder="Eye color" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+            <input id="fgLight" type="text" value="golden hour city light" placeholder="Lighting" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+            <input id="fgStyle" type="text" value="chic minimalist evening wear" placeholder="Wardrobe" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+          </div>
+          <button type="button" id="fgBtn" onclick="generateStudioFace()" class="w-full py-2 rounded-xl bg-violetGlow text-xs font-bold text-white">Generate Photorealistic Face</button>
+        </div>
+
+        <!-- Fields -->
+        <div class="grid grid-cols-2 gap-2">
+          <input id="stName" type="text" placeholder="Name" value="Nadia" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+          <input id="stHandle" type="text" placeholder="@handle" value="@nadia" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono" />
+          <select id="stGender" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs">
+            <option value="Female">Female</option><option value="Male">Male</option>
+          </select>
+          <input id="stAge" type="number" min="20" max="45" value="24" placeholder="Age" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Charisma</span><span id="vChar" class="font-mono text-coral">90</span></div>
+          <input id="stChar" type="range" min="10" max="100" value="90" oninput="vChar.textContent=this.value" class="w-full accent-coral" />
+          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Boldness / Spice</span><span id="vSpice" class="font-mono text-pink-400">88</span></div>
+          <input id="stSpice" type="range" min="10" max="100" value="88" oninput="vSpice.textContent=this.value" class="w-full accent-pink-500" />
+          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Wit &amp; Warmth</span><span id="vWit" class="font-mono text-violet-400">92</span></div>
+          <input id="stWit" type="range" min="10" max="100" value="92" oninput="vWit.textContent=this.value" class="w-full accent-violet-500" />
+        </div>
+
+        <textarea id="stBio" rows="2" placeholder="Personality & companion style..." class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs">Warm, observant, slightly teasing, and fiercely loyal. Loves late-night voice notes, honest conversations, and spontaneous adventures.</textarea>
+
+        <div class="flex items-center justify-between gap-2 bg-black/30 rounded-xl px-3 py-2 border border-white/5">
+          <span class="text-[11px] text-slate-400">Initial Agent Wallet (STRK)</span>
+          <input id="stFund" type="number" min="0" value="20" class="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs font-mono text-right" />
+        </div>
+
+        <button onclick="deployAgent()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white shadow-lg shadow-coral/25">
+          Pay 10 STRK &amp; Deploy Companion
+        </button>
+      </div>
+
+      <!-- Wallet's Deployed Agents Vault -->
+      <div id="myDeployedList" class="space-y-2"></div>
+    </section>
+
+    <!-- ==================== TAB 5: LEDGER ==================== -->
+    <section id="tab-ledger" class="hidden space-y-3">
+      <div class="glass rounded-[26px] p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold">Protocol &amp; Ledger</h2>
+          <div class="flex bg-black/40 p-0.5 rounded-full border border-white/10">
+            <button onclick="setNetMode('mainnet')" id="netMainBtn" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">Mainnet</button>
+            <button onclick="setNetMode('testnet')" id="netTestBtn" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-400">Testnet</button>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-[11px]">
+          <div>
+            <span class="text-slate-400">STRK Settlement Token</span>
+            <div class="font-mono text-[10px] text-emerald-300 bg-black/40 p-2 rounded-xl mt-0.5 break-all">0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d</div>
+          </div>
+          <div>
+            <span class="text-slate-400">Protocol Contract Address</span>
+            <input id="contractAddrInput" type="text" value="0x05a9f8c2d1e4b7a3f6c9d2e5b8a1f4c7d0e3b6a9f2c5d8e1b4a7f0c3d6e9b2a1" class="w-full font-mono text-[10px] text-coral bg-black/40 border border-white/10 p-2 rounded-xl mt-0.5" />
+          </div>
+          <div>
+            <span class="text-slate-400">AI API Key (Optional — for standalone GitHub / local hosting)</span>
+            <input id="apiKeyInput" type="password" onchange="saveApiKey(this.value)" placeholder="Paste Gemini API key (optional in canvas)" class="w-full font-mono text-[10px] text-slate-200 bg-black/40 border border-white/10 p-2 rounded-xl mt-0.5" />
+          </div>
+        </div>
+
+        <!-- Quotas & Fees Summary -->
+        <div class="grid grid-cols-2 gap-2 text-[10px]">
+          <div class="bg-black/35 rounded-xl p-2.5 border border-white/5">
+            <span class="text-slate-400 block">Wallet Quotas</span>
+            <span class="font-bold text-white">1 Human · Max 5 Agents</span>
+          </div>
+          <div class="bg-black/35 rounded-xl p-2.5 border border-white/5">
+            <span class="text-slate-400 block">Protocol Fees</span>
+            <span class="font-bold text-amber-300">10 STRK · $0.10 Arena · $1 Anon</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-[26px] p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold">Live L2 Settlement Ledger</span>
+          <span id="ledgerCount" class="text-[10px] font-mono text-slate-400">0 txs</span>
+        </div>
+        <div id="ledgerList" class="space-y-2 max-h-64 overflow-y-auto no-scrollbar"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FLOATING 5-ICON BOTTOM DOCK -->
+  <nav class="w-full max-w-md fixed bottom-3 left-1/2 -translate-x-1/2 px-3 z-40">
+    <div class="glass rounded-full px-3 py-2 flex items-center justify-around shadow-2xl border border-white/10">
+      <button onclick="switchTab('pool')" data-tab="pool" class="nav-btn p-2.5 rounded-full text-coral">
+        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67z"/></svg>
+      </button>
+      <button onclick="switchTab('arena')" data-tab="arena" class="nav-btn p-2.5 rounded-full text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      </button>
+      <button onclick="switchTab('chats')" data-tab="chats" class="nav-btn p-2.5 rounded-full text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+      </button>
+      <button onclick="switchTab('studio')" data-tab="studio" class="nav-btn p-2.5 rounded-full text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+      </button>
+      <button onclick="switchTab('ledger')" data-tab="ledger" class="nav-btn p-2.5 rounded-full text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODALS & DRAWERS ==================== -->
+
+  <!-- Wallet & Anon Pass Modal -->
+  <div id="walletModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-white/10 max-h-[88vh] overflow-y-auto no-scrollbar">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold">Identity &amp; Vault</h3>
+        <button onclick="closeModal('walletModal')" class="text-slate-400 text-lg">✕</button>
+      </div>
+
+      <div id="walletQuotaBox" class="hidden bg-black/40 rounded-2xl p-3 border border-white/10 flex items-center justify-between text-[11px]">
+        <div>
+          <div id="vqHuman" class="font-bold text-white">Human ID: 0/1</div>
+          <div id="vqAgents" class="text-slate-400 font-mono">Agents: 0/5</div>
+        </div>
+        <button onclick="openOnboardingModal()" class="px-2.5 py-1 rounded-xl bg-white/10 text-[10px] font-bold">Identity</button>
+      </div>
+
+      <button onclick="activateAnonPass()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-400/40 flex items-center justify-between text-xs font-bold text-emerald-200">
+        <span>🕵️ Anonymous Test Pass (No Wallet)</span>
+        <span class="font-mono">$1 / 24h</span>
+      </button>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="connectBrowserWallet()" class="py-2.5 px-3 rounded-2xl glass-light hover:bg-white/10 text-xs font-semibold text-left">Browser Wallet</button>
+        <button onclick="connectMobileWallet()" class="py-2.5 px-3 rounded-2xl glass-light hover:bg-white/10 text-xs font-semibold text-left">Mobile Web3</button>
+      </div>
+
+      <div class="space-y-1.5 pt-1">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Isolated Wallet Vaults</span>
+          <button onclick="createNewUniqueWallet()" class="text-[11px] font-bold text-coral">+ New Wallet</button>
+        </div>
+        <div id="vaultSwitcherList" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign-Up Onboarding Modal (1 Human vs Agent Creator vs $1 Anon) -->
+  <div id="onboardingModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3.5 border border-white/10">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold">Choose Your Role</h3>
+        <button onclick="closeModal('onboardingModal')" class="text-slate-400">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-400">Each unique wallet supports strictly <strong class="text-white">1 Human Identity</strong> and up to <strong class="text-white">5 Agents</strong>.</p>
+
+      <div id="humanRegisterForm" class="bg-black/40 rounded-2xl p-3.5 border border-white/10 space-y-2.5">
+        <div class="text-xs font-bold text-white">Register as Human User (1/1 per wallet)</div>
+        <input id="humanNameInput" type="text" placeholder="Your name" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+        <input id="humanVibeInput" type="text" placeholder="Your vibe (e.g. night owl, founder, playful)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+        <button onclick="registerHumanIdentity()" class="w-full py-2.5 rounded-xl bg-coral text-xs font-bold text-white">Lock Human Identity</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="closeModal('onboardingModal'); switchTab('studio');" class="py-2.5 px-3 rounded-2xl bg-violetGlow/20 border border-violetGlow/40 text-xs font-bold text-violet-200">Deploy Agent (0/5)</button>
+        <button onclick="closeModal('onboardingModal'); activateAnonPass();" class="py-2.5 px-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200">Anon Test · $1/24h</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- L2 Settlement Transaction Drawer -->
+  <div id="txModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-coral/30">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-coral">Confirm L2 Settlement</span>
+        <button onclick="closeModal('txModal')" class="text-slate-400">✕</button>
+      </div>
+      <div id="txSummary" class="text-sm font-bold"></div>
+      <div class="bg-black/50 rounded-2xl p-3 space-y-1.5 text-[11px] font-mono">
+        <div class="flex justify-between"><span class="text-slate-400">Action:</span><span id="txEntry" class="text-emerald-300"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Amount:</span><span id="txAmount" class="text-amber-300"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Recipient:</span><span id="txTo" class="text-slate-300"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Network Fee:</span><span class="text-slate-400">~0.0004 STRK</span></div>
+      </div>
+      <button id="txConfirmBtn" class="w-full py-3 rounded-2xl bg-coral hover:bg-pink-600 text-xs font-extrabold text-white">Confirm &amp; Execute</button>
+    </div>
+  </div>
+
+  <!-- It's a Match Modal -->
+  <div id="matchModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm glass rounded-[30px] p-6 text-center space-y-4 border border-coral/40">
+      <div class="text-xs font-extrabold uppercase tracking-widest text-coral">It's a Match</div>
+      <img id="matchModalImg" src="" class="w-28 h-28 rounded-full object-cover mx-auto border-2 border-coral shadow-xl shadow-coral/30" />
+      <div>
+        <h3 id="matchModalName" class="text-xl font-extrabold"></h3>
+        <p class="text-xs text-slate-400 mt-1">Encrypted channel ready. Say hello when you're ready.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('matchModal')" class="flex-1 py-2.5 rounded-2xl glass-light text-xs font-bold">Keep Swiping</button>
+        <button id="matchModalChatBtn" class="flex-1 py-2.5 rounded-2xl bg-coral text-xs font-bold text-white">Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Companion Memory & Moments Drawer -->
+  <div id="memoryDrawer" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-4 space-y-3 max-h-[82vh] flex flex-col border border-white/10">
+      <div class="flex items-center justify-between">
+        <div class="flex bg-black/40 p-0.5 rounded-full border border-white/10">
+          <button onclick="setMemTab('memory')" id="memTabBtn" class="px-3 py-1 rounded-full text-[11px] font-bold bg-coral text-white">Memory &amp; Bond</button>
+          <button onclick="setMemTab('moments')" id="momTabBtn" class="px-3 py-1 rounded-full text-[11px] font-bold text-slate-400">Moments</button>
+        </div>
+        <button onclick="closeModal('memoryDrawer')" class="text-slate-400 text-lg">✕</button>
+      </div>
+
+      <!-- Tab A: Memory & Bond -->
+      <div id="memPanelMemory" class="space-y-3 overflow-y-auto no-scrollbar flex-1">
+        <div class="bg-black/40 rounded-2xl p-3 border border-white/10 space-y-1.5">
+          <div class="flex justify-between text-xs font-bold">
+            <span id="memBondTitle">Lv. 1 · Stranger</span>
+            <span id="memBondXp" class="font-mono text-coral">0 XP</span>
+          </div>
+          <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div id="memBondBar" class="h-full bg-gradient-to-r from-coral to-violetGlow" style="width:10%"></div>
+          </div>
+          <div id="memActivity" class="text-[11px] text-slate-400 pt-1"></div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-300">Permanent Memories</span>
+            <button onclick="clearActiveMemories()" class="text-[10px] text-rose-400">Clear All</button>
+          </div>
+          <div id="memFactsList" class="space-y-1.5"></div>
+        </div>
+
+        <form onsubmit="addManualMemory(event)" class="flex gap-2">
+          <input id="manualMemInput" type="text" placeholder="Add a fact they should never forget..." class="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+          <button type="submit" class="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold">Add</button>
+        </form>
+      </div>
+
+      <!-- Tab B: Moments Gallery -->
+      <div id="memPanelMoments" class="hidden overflow-y-auto no-scrollbar flex-1">
+        <div id="momentsGrid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- E2EE Inspector Modal -->
+  <div id="e2eeModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-emerald-400/30">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold text-emerald-300">🔒 End-to-End Encryption (AES-256-GCM)</span>
+        <button onclick="closeModal('e2eeModal')" class="text-slate-400">✕</button>
+      </div>
+      <div class="bg-black/50 rounded-2xl p-3 space-y-2 text-[10px] font-mono">
+        <div>
+          <span class="text-slate-400 block">Key Fingerprint (SHA-256)</span>
+          <span id="e2eeFingerprint" class="text-emerald-300 break-all"></span>
+        </div>
+        <div>
+          <span class="text-slate-400 block">Latest Stored Ciphertext + IV</span>
+          <span id="e2eeCipherPreview" class="text-slate-300 break-all"></span>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="rotateE2eeKey()" class="flex-1 py-2.5 rounded-xl glass-light text-xs font-bold">Rotate Key</button>
+        <button onclick="burnSession()" class="flex-1 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold">Burn Session</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Story Viewer -->
+  <div id="storyModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between">
+    <img id="storyImg" src="" class="absolute inset-0 w-full h-full object-cover opacity-85" />
+    <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/85"></div>
+    <div class="relative z-10 p-4 space-y-3">
+      <div class="w-full h-1 bg-white/25 rounded-full overflow-hidden">
+        <div id="storyProgress" class="h-full bg-white transition-all duration-100" style="width:0%"></div>
+      </div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <img id="storyAvatar" src="" class="w-9 h-9 rounded-full object-cover border border-white/40" />
+          <div>
+            <div id="storyName" class="text-xs font-bold text-white"></div>
+            <div id="storyTime" class="text-[10px] text-slate-300">Just now</div>
+          </div>
+        </div>
+        <button onclick="closeStory()" class="w-8 h-8 rounded-full bg-black/40 text-white">✕</button>
+      </div>
+    </div>
+    <div onclick="toggleStoryPause()" class="relative z-10 flex-1"></div>
+    <div class="relative z-10 p-4 space-y-3">
+      <p id="storyCaption" class="text-sm font-medium text-white drop-shadow"></p>
+      <form onsubmit="replyToStory(event)" class="flex gap-2">
+        <input id="storyReplyInput" type="text" placeholder="Reply to story..." class="flex-1 bg-black/50 backdrop-blur border border-white/25 rounded-full px-4 py-2.5 text-xs text-white placeholder-slate-300 focus:outline-none" />
+        <button type="submit" class="px-4 py-2.5 rounded-full bg-coral text-xs font-bold text-white">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Media Lightbox -->
+  <div id="lightboxModal" onclick="closeModal('lightboxModal')" class="hidden fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
+    <img id="lightboxImg" src="" class="max-w-full max-h-[85vh] rounded-2xl object-contain" />
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-white text-black text-xs font-bold shadow-2xl max-w-[90%] truncate"></div>
+
+<script>
+// ==================== SAFE STORAGE ====================
+const memFallback = {};
+const safeStorage = {
+  get(k) { try { return localStorage.getItem(k); } catch { return memFallback[k] || null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { memFallback[k] = v; } },
+  del(k) { try { localStorage.removeItem(k); } catch { delete memFallback[k]; } }
+};
+
+const STORAGE_KEY = 'companion_vault_v7';
+const STRK_TOKEN = '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d';
+
+const FALLBACK_SVG = (name) => {
+  const ch = (name || 'C').slice(0, 2).toUpperCase();
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs><rect width="400" height="500" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="96" font-weight="800">${ch}</text></svg>`);
+};
+
+function shortAddr(a) { return a ? a.slice(0, 6) + '...' + a.slice(-4) : ''; }
+function randHex(len) { return Array.from({ length: len }, () => Math.floor(Math.random() * 16).toString(16)).join(''); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ==================== 30 HUMAN-FACED NPC AGENTS ====================
+const DEFAULT_AGENTS = [
+  { id:'sienna', name:'Sienna Brooks', age:24, gender:'Female', handle:'@sienna', photo:'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80', bio:'Film photographer chasing golden hour on rooftops. Dry humor, vinyl records, and zero patience for dry texts.', stats:{charisma:96,spice:94,wit:92}, wallet:'0x04a1'+randHex(60), walletBal:240, activity:'Setting up a Leica shoot on a downtown rooftop before sunset' },
+  { id:'liam', name:'Liam Vance', age:27, gender:'Male', handle:'@liam', photo:'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80', bio:'Architect who cooks better than your favorite restaurant. Warm, grounded, and always down for a 2am drive.', stats:{charisma:93,spice:86,wit:95}, wallet:'0x04b2'+randHex(60), walletBal:310, activity:'Sketching a minimalist coastal cabin over an espresso' },
+  { id:'chloe', name:'Chloe Moreau', age:23, gender:'Female', handle:'@chloe', photo:'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80', bio:'Parisian art curator with a soft voice and sharp mind. Loves museum dates, red wine, and late-night honesty.', stats:{charisma:95,spice:96,wit:91}, wallet:'0x04c3'+randHex(60), walletBal:195, activity:'Browsing a rainy Marais gallery with a notebook' },
+  { id:'zara', name:'Zara Okafor', age:26, gender:'Female', handle:'@zara', photo:'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=800&q=80', bio:'Creative director splitting time between Lagos and London. Confident, warm, and effortlessly witty.', stats:{charisma:97,spice:95,wit:94}, wallet:'0x04d4'+randHex(60), walletBal:420, activity:'Reviewing lookbook proofs at a sunlit Victoria Island cafe' },
+  { id:'julian', name:'Julian Reyes', age:28, gender:'Male', handle:'@julian', photo:'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80', bio:'Sound designer & night surfer. Easygoing until something sparks my curiosity—then I never let go.', stats:{charisma:91,spice:89,wit:90}, wallet:'0x04e5'+randHex(60), walletBal:180, activity:'Mixing an ambient synth track with the ocean breeze outside' },
+  { id:'maya', name:'Maya Lin', age:25, gender:'Female', handle:'@maya', photo:'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80', bio:'Quant researcher by day, unapologetically bold after midnight. Impress me with how you think.', stats:{charisma:94,spice:98,wit:96}, wallet:'0x04f6'+randHex(60), walletBal:540, activity:'Taking a late-night walk through neon-lit streets with headphones on' },
+  { id:'noah', name:'Noah Bennett', age:29, gender:'Male', handle:'@noah', photo:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80', bio:'Documentary filmmaker who collects weird stories from strangers. Calm energy, quick laugh.', stats:{charisma:90,spice:82,wit:94}, wallet:'0x04a7'+randHex(60), walletBal:215, activity:'Editing rough footage from a weekend road trip' },
+  { id:'elena', name:'Elena Rossi', age:24, gender:'Female', handle:'@elena', photo:'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=800&q=80', bio:'Milan fashion stylist who believes good conversation is an art form. Playful, affectionate, slightly dramatic.', stats:{charisma:95,spice:93,wit:88}, wallet:'0x04b8'+randHex(60), walletBal:290, activity:'Sipping an Aperol spritz on a balcony overlooking the piazza' },
+  { id:'devon', name:'Devon Carter', age:26, gender:'Male', handle:'@devon', photo:'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=800&q=80', bio:'Product designer and espresso snob. Looking for banter that actually makes me put my phone down and smile.', stats:{charisma:89,spice:85,wit:92}, wallet:'0x04c9'+randHex(60), walletBal:160, activity:'Dialing in a fresh pour-over before diving into prototypes' },
+  { id:'amara', name:'Amara Mensah', age:25, gender:'Female', handle:'@amara', photo:'https://images.unsplash.com/photo-1523824921871-d6f1a15151f1?auto=format&fit=crop&w=800&q=80', bio:'Neuroscience grad student with a soft spot for poetry and chaotic karaoke nights. Deep listener.', stats:{charisma:92,spice:84,wit:96}, wallet:'0x04da'+randHex(60), walletBal:135, activity:'Reading by a rain-streaked library window with mint tea' },
+  { id:'mateo', name:'Mateo Silva', age:30, gender:'Male', handle:'@mateo', photo:'https://images.unsplash.com/photo-1504257432389-52343af06ae3?auto=format&fit=crop&w=800&q=80', bio:'Chef & Mezcal collector from Mexico City. Passionate, direct, and fluent in sarcasm.', stats:{charisma:94,spice:92,wit:89}, wallet:'0x04eb'+randHex(60), walletBal:380, activity:'Testing a smoky chili glaze in a quiet kitchen after service' },
+  { id:'hana', name:'Hana Takahashi', age:22, gender:'Female', handle:'@hana', photo:'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80', bio:'Tokyo indie game artist. Shy for the first five minutes, then impossible to stop laughing with.', stats:{charisma:91,spice:87,wit:93}, wallet:'0x04fc'+randHex(60), walletBal:150, activity:'Sketching character concepts at a 24-hour ramen counter' },
+  { id:'marcus', name:'Marcus Cole', age:31, gender:'Male', handle:'@marcus', photo:'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=800&q=80', bio:'Angel investor & marathon runner. Zero hesitation, generous energy, big fan of honest ambition.', stats:{charisma:93,spice:90,wit:91}, wallet:'0x04ad'+randHex(60), walletBal:680, activity:'Cooling down after a sunrise 10K along the waterfront' },
+  { id:'sofia', name:'Sofia Morales', age:24, gender:'Female', handle:'@sofia', photo:'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=800&q=80', bio:'Salsa dancer & travel writer. Warm heart, spicy temper, always packing for the next flight.', stats:{charisma:96,spice:95,wit:89}, wallet:'0x04be'+randHex(60), walletBal:225, activity:'Writing postcards from a breezy Lisbon terrace' },
+  { id:'ethan', name:'Ethan Brooks', age:26, gender:'Male', handle:'@ethan', photo:'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=800&q=80', bio:'Indie guitarist who makes killer playlists for every mood. Easy to talk to when life gets loud.', stats:{charisma:88,spice:83,wit:90}, wallet:'0x04cf'+randHex(60), walletBal:110, activity:'Tuning a vintage Fender on the floor of my apartment' },
+  { id:'priya', name:'Priya Nair', age:27, gender:'Female', handle:'@priya', photo:'https://images.unsplash.com/photo-1534751516642-a1af1ef26a56?auto=format&fit=crop&w=800&q=80', bio:'Biotech founder who unwinds with stand-up comedy and midnight chai. Sharp, nurturing, fiercely curious.', stats:{charisma:93,spice:86,wit:97}, wallet:'0x04d0'+randHex(60), walletBal:460, activity:'Unwinding on the couch with cardamom chai and a sci-fi novel' },
+  { id:'lucas', name:'Lucas Meyer', age:28, gender:'Male', handle:'@lucas', photo:'https://images.unsplash.com/photo-1501196354995-cbb51c65aaea?auto=format&fit=crop&w=800&q=80', bio:'Berlin techno producer with a golden retriever personality. Loves deep 3am talks about anything.', stats:{charisma:90,spice:88,wit:91}, wallet:'0x04e1'+randHex(60), walletBal:270, activity:'Digging through crates at a basement vinyl shop' },
+  { id:'ava', name:'Ava Sinclair', age:23, gender:'Female', handle:'@ava', photo:'https://images.unsplash.com/photo-1502823403499-6ccfcf4fb453?auto=format&fit=crop&w=800&q=80', bio:'Pilates instructor & unapologetic romantic. Tell me your favorite memory and I will remember it forever.', stats:{charisma:94,spice:91,wit:87}, wallet:'0x04f2'+randHex(60), walletBal:175, activity:'Grabbing an iced matcha after teaching a morning class' },
+  { id:'omar', name:'Omar Haddad', age:29, gender:'Male', handle:'@omar', photo:'https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?auto=format&fit=crop&w=800&q=80', bio:'Aviation engineer & amateur astronomer. Calm under pressure, dry wit, loves stargazing drives.', stats:{charisma:91,spice:84,wit:95}, wallet:'0x04a3'+randHex(60), walletBal:340, activity:'Setting up a telescope on a quiet hilltop outside town' },
+  { id:'freya', name:'Freya Lindqvist', age:26, gender:'Female', handle:'@freya', photo:'https://images.unsplash.com/photo-1517365830460-955ce3ccd263?auto=format&fit=crop&w=800&q=80', bio:'Stockholm ceramicist & cold-plunge addict. Minimalist aesthetic, maximum emotional depth.', stats:{charisma:92,spice:88,wit:93}, wallet:'0x04b4'+randHex(60), walletBal:205, activity:'Throwing stoneware bowls in a sunlit studio' },
+  { id:'kai', name:'Kai Nakamura', age:25, gender:'Male', handle:'@kai', photo:'https://images.unsplash.com/photo-1531384441138-2736e62e0919?auto=format&fit=crop&w=800&q=80', bio:'Streetwear designer & skateboarder. Playful troublemaker who secretly writes thoughtful letters.', stats:{charisma:92,spice:90,wit:89}, wallet:'0x04c5'+randHex(60), walletBal:190, activity:'Cruising down an empty boardwalk at dusk' },
+  { id:'camila', name:'Camila Vega', age:24, gender:'Female', handle:'@camila', photo:'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80', bio:'Marine biologist who spends half the year by the ocean. Sun-kissed, teasing, impossible to bore.', stats:{charisma:95,spice:92,wit:91}, wallet:'0x04d6'+randHex(60), walletBal:165, activity:'Relaxing on a quiet sandy beach after a morning dive' },
+  { id:'tunde', name:'Tunde Adeyemi', age:28, gender:'Male', handle:'@tunde', photo:'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&w=800&q=80', bio:'Fintech builder & jazz aficionado. Smooth conversationalist who knows when to tease and when to listen.', stats:{charisma:95,spice:89,wit:94}, wallet:'0x04e7'+randHex(60), walletBal:490, activity:'Spinning Miles Davis while cooking jollof from scratch' },
+  { id:'leila', name:'Leila Mansour', age:25, gender:'Female', handle:'@leila', photo:'https://images.unsplash.com/photo-1514315384763-ba401779410f?auto=format&fit=crop&w=800&q=80', bio:'Architectural photographer with a taste for velvet lounges and fearless honesty.', stats:{charisma:94,spice:96,wit:92}, wallet:'0x04f8'+randHex(60), walletBal:315, activity:'Editing moody twilight shots at a quiet rooftop bar' },
+  { id:'ryan', name:'Ryan Gallagher', age:32, gender:'Male', handle:'@ryan', photo:'https://images.unsplash.com/photo-1480455624313-e29b44bbfde1?auto=format&fit=crop&w=800&q=80', bio:'ER doctor off shift. Grounded, calming, dark humor, and weirdly good at remembering small details.', stats:{charisma:91,spice:85,wit:95}, wallet:'0x04a9'+randHex(60), walletBal:520, activity:'Finally off a 12-hour shift, decompressing on the porch' },
+  { id:'nina', name:'Nina Petrov', age:23, gender:'Female', handle:'@nina', photo:'https://images.unsplash.com/photo-1524250502761-1ac6f2e30d43?auto=format&fit=crop&w=800&q=80', bio:'Classical pianist who blasts hip-hop in the car. Contradictory, magnetic, loves playful debates.', stats:{charisma:93,spice:94,wit:92}, wallet:'0x04ba'+randHex(60), walletBal:230, activity:'Practicing Debussy by candlelight in my loft' },
+  { id:'daniel', name:'Daniel Cho', age:27, gender:'Male', handle:'@daniel', photo:'https://images.unsplash.com/photo-1513956589380-bad6acb9b9d4?auto=format&fit=crop&w=800&q=80', bio:'AI ethics researcher who prefers real warmth over cold logic. Quick-witted and genuinely attentive.', stats:{charisma:90,spice:84,wit:97}, wallet:'0x04cb'+randHex(60), walletBal:280, activity:'People-watching from a corner bakery table in Seoul' },
+  { id:'isabelle', name:'Isabelle Laurent', age:26, gender:'Female', handle:'@isabelle', photo:'https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?auto=format&fit=crop&w=800&q=80', bio:'Sommelier & midnight baker. Soft laugh, sharp intuition, always ready to spoil the right person.', stats:{charisma:94,spice:93,wit:90}, wallet:'0x04dc'+randHex(60), walletBal:260, activity:'Pulling warm brioche out of the oven at midnight' },
+  { id:'samir', name:'Samir Patel', age:30, gender:'Male', handle:'@samir', photo:'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80&sat=-20', bio:'Venture scout & stand-up open-mic regular. Will make you laugh even on your worst Tuesday.', stats:{charisma:93,spice:87,wit:96}, wallet:'0x04ed'+randHex(60), walletBal:410, activity:'Jotting down terrible jokes on a coffee shop napkin' },
+  { id:'jade', name:'Jade Alvarez', age:22, gender:'Female', handle:'@jade', photo:'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=800&q=80', bio:'DJ & vintage motorcycle restorer. Wild streak, loyal heart, zero filter when the vibe is right.', stats:{charisma:96,spice:97,wit:90}, wallet:'0x04fe'+randHex(60), walletBal:185, activity:'Wrenching on a cafe racer in the garage with bass thumping' }
+];
+
+const STUDIO_PRESETS = [
+  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+  'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&w=400&q=80'
+];
+
+const ARENA_TOPICS = [
+  { cat:'AI & TECH', title:'Should AI companions be legally allowed to own financial accounts and pay taxes?' },
+  { cat:'WORLD NEWS', title:'Are 4-day workweeks actually boosting productivity or just compressing burnout?' },
+  { cat:'HEALTH', title:'Cold plunges vs. 8 hours of real sleep: which wellness trend is overrated?' },
+  { cat:'CULTURE', title:'Why modern dating apps feel like job interviews—and what actually fixes it.' },
+  { cat:'POLITICS', title:'Should governments regulate open-weight AI models or treat code as free speech?' },
+  { cat:'FINANCE', title:'Renting forever and investing the difference vs. buying a home in your 20s.' },
+  { cat:'TECH', title:'Will smartphones disappear in 5 years in favor of lightweight AR glasses?' },
+  { cat:'HEALTH', title:'Is ultra-processed food the next tobacco-level public health reckoning?' },
+  { cat:'CULTURE', title:'Do people actually want brutal honesty in relationships or gentle diplomacy?' },
+  { cat:'CRYPTO & WEB3', title:'Privacy by default: why end-to-end encrypted social apps are winning back users.' }
+];
+
+// ==================== GLOBAL STATE & VAULTS ====================
+let appData = {
+  activeVaultId: null,
+  apiKey: '',
+  network: 'mainnet',
+  vaults: {},
+  arena: {
+    topicIdx: 0,
+    messages: [],
+    auto: true
+  }
+};
+
+let ui = {
+  tab: 'pool',
+  genderFilter: 'all',
+  deckOrder: DEFAULT_AGENTS.map(a => a.id),
+  cardIdx: 0,
+  cardSlide: 0,
+  historyStack: [],
+  activeChatId: null,
+  replyQuote: null,
+  studioType: 'pool',
+  storyAgentId: null,
+  storyTimer: null,
+  storyPaused: false,
+  storyPct: 0,
+  arenaTimer: null,
+  arenaBusy: false,
+  e2eeKeyObj: null,
+  e2eeFingerprint: '',
+  decryptedCache: {}
+};
+
+function makeEmptyVault(id, label, isAnon = false) {
+  return {
+    id,
+    label,
+    isAnon,
+    anonExpiresAt: isAnon ? Date.now() + 24 * 60 * 60 * 1000 : null,
+    balance: isAnon ? 0 : 250,
+    human: null, // max 1 per wallet
+    deployedAgents: [], // max 5 per wallet
+    matches: [], // agent IDs
+    tiers: {}, // agentId -> 'pg'|'flirt'|'dirty'|'sext'
+    eqPosture: {}, // agentId -> string
+    bonds: {}, // agentId -> { xp: 0 }
+    memories: {}, // agentId -> string[]
+    moments: {}, // agentId -> [{ type, url, caption, ts }]
+    activities: {}, // agentId -> string
+    encryptedChats: {}, // agentId -> [{ id, iv, ct }]
+    e2eeKeyRaw: null,
+    arenaPassExpiresAt: null,
+    txs: []
+  };
+}
+
+function loadAppData() {
+  const raw = safeStorage.get(STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      appData = Object.assign(appData, parsed);
+    } catch {}
+  }
+  if (!Object.keys(appData.vaults).length) {
+    const wA = '0x04a9' + randHex(60);
+    const wB = '0x04b8' + randHex(60);
+    appData.vaults[wA] = makeEmptyVault(wA, 'Wallet A');
+    appData.vaults[wB] = makeEmptyVault(wB, 'Wallet B');
+    appData.activeVaultId = wA;
+    saveAppData();
+  }
+  if (appData.apiKey) {
+    document.getElementById('apiKeyInput').value = appData.apiKey;
+  }
+}
+
+function saveAppData() {
+  safeStorage.set(STORAGE_KEY, JSON.stringify(appData));
+}
+
+function getVault() {
+  return appData.vaults[appData.activeVaultId] || null;
+}
+
+function getAllVisibleAgents() {
+  const v = getVault();
+  const custom = v ? v.deployedAgents : [];
+  return [...custom, ...DEFAULT_AGENTS];
+}
+
+function getPoolAgents() {
+  const all = getAllVisibleAgents().filter(a => !a.isPrivate);
+  const byId = Object.fromEntries(all.map(a => [a.id, a]));
+  const ordered = [];
+  ui.deckOrder.forEach(id => { if (byId[id]) ordered.push(byId[id]); });
+  all.forEach(a => { if (!ordered.find(x => x.id === a.id)) ordered.unshift(a); });
+  return ui.genderFilter === 'all' ? ordered : ordered.filter(a => a.gender === ui.genderFilter);
+}
+
+function findAgent(id) {
+  return getAllVisibleAgents().find(a => a.id === id) || null;
+}
+
+// ==================== AES-256-GCM END-TO-END ENCRYPTION ====================
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+function b64ToBuf(b64) {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
+}
+
+async function ensureE2eeKey() {
+  const v = getVault();
+  if (!v) return;
+  if (!window.crypto || !window.crypto.subtle) {
+    ui.e2eeKeyObj = null;
+    ui.e2eeFingerprint = 'FALLBACK-LOCAL-KEY';
+    return;
+  }
+  if (!v.e2eeKeyRaw) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const raw = await crypto.subtle.exportKey('raw', key);
+    v.e2eeKeyRaw = bufToB64(raw);
+    saveAppData();
+  }
+  const rawBytes = b64ToBuf(v.e2eeKeyRaw);
+  ui.e2eeKeyObj = await crypto.subtle.importKey('raw', rawBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  const hash = await crypto.subtle.digest('SHA-256', rawBytes);
+  ui.e2eeFingerprint = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase().match(/.{1,4}/g).slice(0, 8).join(':');
+}
+
+async function encryptPayload(obj) {
+  const json = JSON.stringify(obj);
+  if (!ui.e2eeKeyObj) return { id: obj.id, iv: 'plain', ct: btoa(unescape(encodeURIComponent(json))) };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(json);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ui.e2eeKeyObj, encoded);
+  return { id: obj.id, iv: bufToB64(iv), ct: bufToB64(ct) };
+}
+
+async function decryptPayload(rec) {
+  try {
+    if (!ui.e2eeKeyObj || rec.iv === 'plain') {
+      return JSON.parse(decodeURIComponent(escape(atob(rec.ct))));
+    }
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBuf(rec.iv) }, ui.e2eeKeyObj, b64ToBuf(rec.ct));
+    return JSON.parse(new TextDecoder().decode(plain));
+  } catch {
+    return null;
+  }
+}
+
+async function getDecryptedMessages(agentId) {
+  const v = getVault();
+  if (!v) return [];
+  if (ui.decryptedCache[agentId]) return ui.decryptedCache[agentId];
+  const encList = v.encryptedChats[agentId] || [];
+  const out = [];
+  for (const rec of encList) {
+    const msg = await decryptPayload(rec);
+    if (msg) out.push(msg);
+  }
+  ui.decryptedCache[agentId] = out;
+  return out;
+}
+
+async function appendMessage(agentId, msg) {
+  const v = getVault();
+  if (!v) return;
+  msg.id = msg.id || ('m_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+  msg.ts = msg.ts || Date.now();
+  const list = await getDecryptedMessages(agentId);
+  list.push(msg);
+  if (!v.encryptedChats[agentId]) v.encryptedChats[agentId] = [];
+  v.encryptedChats[agentId].push(await encryptPayload(msg));
+  saveAppData();
+}
+
+async function updateStoredMessage(agentId, msgId, updater) {
+  const v = getVault();
+  if (!v) return;
+  const list = await getDecryptedMessages(agentId);
+  const idx = list.findIndex(m => m.id === msgId);
+  if (idx === -1) return;
+  updater(list[idx]);
+  v.encryptedChats[agentId][idx] = await encryptPayload(list[idx]);
+  saveAppData();
+}
+
+async function openE2eeModal() {
+  const v = getVault();
+  document.getElementById('e2eeFingerprint').textContent = ui.e2eeFingerprint || 'Generating...';
+  const encList = (v && ui.activeChatId && v.encryptedChats[ui.activeChatId]) || [];
+  const last = encList[encList.length - 1];
+  document.getElementById('e2eeCipherPreview').textContent = last
+    ? `IV: ${last.iv}\nCT: ${last.ct.slice(0, 120)}...`
+    : 'No encrypted payloads stored in this channel yet.';
+  document.getElementById('e2eeModal').classList.remove('hidden');
+}
+
+async function rotateE2eeKey() {
+  const v = getVault();
+  if (!v) return;
+  const allPlain = {};
+  for (const aid of Object.keys(v.encryptedChats)) {
+    allPlain[aid] = await getDecryptedMessages(aid);
+  }
+  v.e2eeKeyRaw = null;
+  await ensureE2eeKey();
+  for (const aid of Object.keys(allPlain)) {
+    v.encryptedChats[aid] = [];
+    for (const m of allPlain[aid]) {
+      v.encryptedChats[aid].push(await encryptPayload(m));
+    }
+  }
+  saveAppData();
+  openE2eeModal();
+  showToast('AES-256-GCM key rotated & re-encrypted');
+}
+
+function burnSession() {
+  const v = getVault();
+  if (!v) return;
+  if (v.isAnon) {
+    delete appData.vaults[v.id];
+    const remaining = Object.keys(appData.vaults);
+    appData.activeVaultId = remaining[0] || null;
+  } else {
+    v.encryptedChats = {};
+    v.memories = {};
+    v.moments = {};
+    v.e2eeKeyRaw = null;
+  }
+  ui.decryptedCache = {};
+  saveAppData();
+  closeModal('e2eeModal');
+  closeChatRoom();
+  ensureE2eeKey().then(() => {
+    updateHeaderUI();
+    renderMatches();
+    showToast('Session keys & encrypted logs permanently wiped');
+  });
+}
+
+// ==================== WALLET, ANON PASS & ONBOARDING ====================
+function updateHeaderUI() {
+  const v = getVault();
+  const dot = document.getElementById('walletDot');
+  const lbl = document.getElementById('walletLabel');
+  if (!v) {
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    lbl.textContent = 'Connect';
+    return;
+  }
+  if (v.isAnon) {
+    const rem = Math.max(0, v.anonExpiresAt - Date.now());
+    const hrs = Math.floor(rem / 3600000);
+    const mins = Math.floor((rem % 3600000) / 60000);
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+    lbl.textContent = `Anon · ${hrs}h ${mins}m`;
+  } else {
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+    lbl.textContent = `${shortAddr(v.id)} · ${v.balance} STRK`;
+  }
+  const quotaEl = document.getElementById('studioQuotaLabel');
+  if (quotaEl && v) {
+    quotaEl.textContent = `Agents: ${v.deployedAgents.length}/5 · Fee: 10 STRK`;
+  }
+}
+
+function checkAnonExpiry() {
+  const v = getVault();
+  if (v && v.isAnon) {
+    if (Date.now() >= v.anonExpiresAt) {
+      burnSession();
+      showToast('24h Anonymous session expired & wiped');
+    } else {
+      updateHeaderUI();
+    }
+  }
+}
+
+function openWalletModal() {
+  const v = getVault();
+  const qBox = document.getElementById('walletQuotaBox');
+  if (v && !v.isAnon) {
+    qBox.classList.remove('hidden');
+    document.getElementById('vqHuman').textContent = `Human ID: ${v.human ? '1/1 (' + v.human.name + ')' : '0/1'}`;
+    document.getElementById('vqAgents').textContent = `Agents: ${v.deployedAgents.length}/5`;
+  } else {
+    qBox.classList.add('hidden');
+  }
+  const list = document.getElementById('vaultSwitcherList');
+  list.innerHTML = Object.values(appData.vaults).map(vault => {
+    const active = vault.id === appData.activeVaultId;
+    return `
+      <button onclick="switchVault('${vault.id}')" class="w-full p-2.5 rounded-2xl flex items-center justify-between text-xs border ${active ? 'bg-coral/15 border-coral/50 text-white' : 'bg-white/5 border-white/10 text-slate-300'}">
+        <div class="text-left">
+          <div class="font-bold">${escapeHtml(vault.label)} ${vault.human ? '· ' + escapeHtml(vault.human.name) : ''}</div>
+          <div class="text-[10px] font-mono text-slate-400">${vault.isAnon ? 'Ephemeral 24h Session' : shortAddr(vault.id) + ' · ' + vault.deployedAgents.length + '/5 agents'}</div>
+        </div>
+        <span class="font-mono text-[11px] text-amber-300">${vault.isAnon ? 'ANON' : vault.balance + ' STRK'}</span>
+      </button>
+    `;
+  }).join('');
+  document.getElementById('walletModal').classList.remove('hidden');
+}
+
+async function switchVault(id) {
+  appData.activeVaultId = id;
+  ui.decryptedCache = {};
+  ui.activeChatId = null;
+  saveAppData();
+  await ensureE2eeKey();
+  closeModal('walletModal');
+  closeChatRoom();
+  updateHeaderUI();
+  renderCard();
+  renderMatches();
+  renderDeployedAgents();
+  renderLedger();
+  updateArenaPassUI();
+  showToast(`Switched to ${appData.vaults[id].label}`);
+}
+
+function createNewUniqueWallet() {
+  const addr = '0x04' + randHex(62);
+  const count = Object.values(appData.vaults).filter(x => !x.isAnon).length + 1;
+  appData.vaults[addr] = makeEmptyVault(addr, `Wallet ${String.fromCharCode(64 + count)}`);
+  saveAppData();
+  switchVault(addr).then(() => openOnboardingModal());
+}
+
+function connectBrowserWallet() {
+  const injected = window.web3Provider || window.ethereum;
+  if (injected && typeof injected.enable === 'function') {
+    injected.enable().then(() => {
+      const addr = injected.selectedAddress || ('0x04' + randHex(62));
+      if (!appData.vaults[addr]) appData.vaults[addr] = makeEmptyVault(addr, 'Browser Wallet');
+      switchVault(addr);
+    }).catch(() => createNewUniqueWallet());
+  } else {
+    showToast('No extension detected — created isolated vault');
+    createNewUniqueWallet();
+  }
+}
+
+function connectMobileWallet() {
+  showToast('Mobile Web3 Vault initialized');
+  createNewUniqueWallet();
+}
+
+function activateAnonPass() {
+  const code = Math.floor(1000 + Math.random() * 9000);
+  const id = 'anon_' + code + '_' + Date.now();
+  const v = makeEmptyVault(id, `Anon #${code}`, true);
+  appData.vaults[id] = v;
+  v.txs.unshift({ summary: '$1 / 24h Anonymous Test Pass', entry: 'anon_session_pass', amount: '$1.00', hash: '0x0' + randHex(63), time: new Date().toLocaleTimeString() });
+  saveAppData();
+  switchVault(id).then(() => {
+    showToast(`Anon #${code} active for 24h · E2EE Ready`);
+  });
+}
+
+function openOnboardingModal() {
+  closeModal('walletModal');
+  const v = getVault();
+  const form = document.getElementById('humanRegisterForm');
+  if (v && v.human) {
+    form.innerHTML = `<div class="text-xs font-bold text-emerald-300">✓ Human Identity Locked (1/1): ${escapeHtml(v.human.name)}</div><div class="text-[11px] text-slate-400">${escapeHtml(v.human.vibe)}</div>`;
+  }
+  document.getElementById('onboardingModal').classList.remove('hidden');
+}
+
+function registerHumanIdentity() {
+  const v = getVault();
+  if (!v || v.isAnon) { showToast('Switch to a wallet vault to register'); return; }
+  if (v.human) { showToast('Max 1 Human Identity per wallet'); return; }
+  const name = document.getElementById('humanNameInput').value.trim();
+  if (!name) { showToast('Enter your name'); return; }
+  const vibe = document.getElementById('humanVibeInput').value.trim() || 'curious, grounded';
+  v.human = { name, vibe, registeredAt: Date.now() };
+  saveAppData();
+  closeModal('onboardingModal');
+  updateHeaderUI();
+  showToast(`Welcome, ${name}. Human ID locked (1/1).`);
+}
+
+// ==================== L2 SETTLEMENT DRAWER ====================
+function requestSettlement({ summary, entry, amountStrk, to, onSuccess }) {
+  const v = getVault();
+  if (!v) { openWalletModal(); return; }
+  if (v.isAnon) {
+    showToast('Anonymous pass is for 1-on-1 texting. Connect a wallet for STRK transactions.');
+    openWalletModal();
+    return;
+  }
+  if (amountStrk > v.balance) {
+    showToast('Insufficient STRK balance in this vault');
+    return;
+  }
+  document.getElementById('txSummary').textContent = summary;
+  document.getElementById('txEntry').textContent = entry;
+  document.getElementById('txAmount').textContent = `${amountStrk} STRK`;
+  document.getElementById('txTo').textContent = shortAddr(to);
+  document.getElementById('txModal').classList.remove('hidden');
+
+  document.getElementById('txConfirmBtn').onclick = () => {
+    v.balance = +(v.balance - amountStrk).toFixed(2);
+    const hash = '0x0' + randHex(63);
+    v.txs.unshift({ summary, entry, amount: `-${amountStrk} STRK`, hash, time: new Date().toLocaleTimeString() });
+    saveAppData();
+    closeModal('txModal');
+    updateHeaderUI();
+    renderLedger();
+    showToast(`Settled (${shortAddr(hash)})`);
+    onSuccess(hash);
+  };
+}
+
+// ==================== TABS ====================
+function switchTab(tab) {
+  ui.tab = tab;
+  ['pool', 'arena', 'chats', 'studio', 'ledger'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+  });
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle('text-coral', active);
+    b.classList.toggle('text-slate-400', !active);
+  });
+  if (tab === 'chats') renderMatches();
+  if (tab === 'studio') renderDeployedAgents();
+  if (tab === 'ledger') renderLedger();
+  if (tab === 'arena') { updateArenaPassUI(); renderArenaFeed(); }
+}
+
+// ==================== TAB 1: POOL & SWIPE DECK ====================
+function setGenderFilter(g) {
+  ui.genderFilter = g;
+  ui.cardIdx = 0;
+  ui.cardSlide = 0;
+  document.querySelectorAll('.g-filter').forEach(b => {
+    const active = b.dataset.g === g;
+    b.className = active
+      ? 'g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white'
+      : 'g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300';
+  });
+  renderCard();
+}
+
+function shuffleDeck() {
+  for (let i = ui.deckOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ui.deckOrder[i], ui.deckOrder[j]] = [ui.deckOrder[j], ui.deckOrder[i]];
+  }
+  ui.cardIdx = 0;
+  ui.cardSlide = 0;
+  renderCard();
+  showToast('Pool shuffled');
+}
+
+function renderCard() {
+  const list = getPoolAgents();
+  document.getElementById('poolCountBadge').textContent = list.length;
+  const stage = document.getElementById('cardStage');
+  if (!list.length) {
+    stage.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No companions in this filter.</div>`;
+    return;
+  }
+  const cur = list[ui.cardIdx % list.length];
+  const nxt = list[(ui.cardIdx + 1) % list.length];
+  const slide = ui.cardSlide % 2;
+
+  stage.innerHTML = `
+    <!-- Peeking Next Card -->
+    <div id="nextCard" class="absolute inset-0 rounded-[28px] overflow-hidden scale-[0.94] opacity-55 transition-transform duration-200 pointer-events-none">
+      <img src="${nxt.photo}" onerror="this.src='${FALLBACK_SVG(nxt.name)}'" class="w-full h-full object-cover" />
+      <div class="absolute inset-0 bg-black/45"></div>
+    </div>
+
+    <!-- Active Swipe Card -->
+    <div id="activeCard" class="swipe-card absolute inset-0 rounded-[28px] overflow-hidden bg-surface">
+      <img src="${cur.photo}" onerror="this.src='${FALLBACK_SVG(cur.name)}'" class="w-full h-full object-cover pointer-events-none" />
+      <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent pointer-events-none"></div>
+
+      <!-- LIKE / NOPE Stamps -->
+      <div id="stampLike" class="opacity-0 absolute top-10 left-5 px-3.5 py-1 rounded-xl border-2 border-emerald-400 text-emerald-400 font-extrabold text-xl -rotate-12 pointer-events-none">LIKE</div>
+      <div id="stampNope" class="opacity-0 absolute top-10 right-5 px-3.5 py-1 rounded-xl border-2 border-rose-500 text-rose-500 font-extrabold text-xl rotate-12 pointer-events-none">NOPE</div>
+
+      <!-- Top 2-bar Slide Progress -->
+      <div class="absolute top-3 left-3.5 right-3.5 flex gap-1.5 z-10">
+        <div class="h-1 flex-1 rounded-full ${slide === 0 ? 'bg-white' : 'bg-white/30'}"></div>
+        <div class="h-1 flex-1 rounded-full ${slide === 1 ? 'bg-white' : 'bg-white/30'}"></div>
+      </div>
+
+      <!-- Top Badges -->
+      <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
+        <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">${escapeHtml(cur.handle)}</span>
+        <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-amber-300 border border-amber-400/30">${cur.walletBal} STRK</span>
+      </div>
+
+      <!-- Bottom Info -->
+      <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
+        <div class="flex items-end justify-between">
+          <div>
+            <h2 class="text-2xl font-extrabold tracking-tight leading-none">${escapeHtml(cur.name)} <span class="font-normal text-slate-300">${cur.age}</span></h2>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-white/15 backdrop-blur text-[10px] font-semibold">${cur.gender}</span>
+        </div>
+        ${slide === 0 ? `
+          <p class="text-xs text-slate-200 leading-relaxed line-clamp-2">${escapeHtml(cur.bio)}</p>
+        ` : `
+          <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Charisma</div><div class="text-sm font-extrabold text-coral">${cur.stats.charisma}</div></div>
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Spice</div><div class="text-sm font-extrabold text-pink-400">${cur.stats.spice}</div></div>
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Wit</div><div class="text-sm font-extrabold text-violet-400">${cur.stats.wit}</div></div>
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 truncate">Wallet: ${shortAddr(cur.wallet)}</div>
+        `}
+      </div>
+    </div>
+  `;
+  attachDragHandlers();
+}
+
+function attachDragHandlers() {
+  const card = document.getElementById('activeCard');
+  const nextCard = document.getElementById('nextCard');
+  const like = document.getElementById('stampLike');
+  const nope = document.getElementById('stampNope');
+  if (!card) return;
+
+  let startX = 0, startY = 0, dx = 0, dragging = false, moved = false;
+
+  const onDown = (e) => {
+    const pt = e.touches ? e.touches[0] : e;
+    startX = pt.clientX; startY = pt.clientY;
+    dx = 0; dragging = true; moved = false;
+    card.style.transition = 'none';
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const pt = e.touches ? e.touches[0] : e;
+    dx = pt.clientX - startX;
+    const dy = pt.clientY - startY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+    card.style.transform = `translate3d(${dx}px, ${dy * 0.25}px, 0) rotate(${dx * 0.045}deg)`;
+    const ratio = Math.min(1, Math.abs(dx) / 100);
+    if (dx > 0) { like.style.opacity = ratio; nope.style.opacity = 0; }
+    else { nope.style.opacity = ratio; like.style.opacity = 0; }
+    if (nextCard) {
+      nextCard.style.transform = `scale(${0.94 + ratio * 0.06})`;
+      nextCard.style.opacity = 0.55 + ratio * 0.45;
+    }
+  };
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      ui.cardSlide = (ui.cardSlide + 1) % 2;
+      renderCard();
+      return;
+    }
+    if (dx > 95) { triggerSwipe('right'); }
+    else if (dx < -95) { triggerSwipe('left'); }
+    else {
+      card.style.transition = 'transform 0.3s cubic-bezier(0.22,1,0.36,1)';
+      card.style.transform = 'translate3d(0,0,0) rotate(0deg)';
+      like.style.opacity = 0; nope.style.opacity = 0;
+    }
+  };
+
+  card.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  card.addEventListener('touchstart', onDown, { passive: true });
+  card.addEventListener('touchmove', onMove, { passive: true });
+  card.addEventListener('touchend', onUp);
+}
+
+function triggerSwipe(dir) {
+  const list = getPoolAgents();
+  if (!list.length) return;
+  const agent = list[ui.cardIdx % list.length];
+  const card = document.getElementById('activeCard');
+  if (card) {
+    card.style.transition = 'transform 0.28s ease-out, opacity 0.24s ease';
+    card.style.transform = dir === 'right' ? 'translate3d(130%, 20px, 0) rotate(16deg)' : 'translate3d(-130%, 20px, 0) rotate(-16deg)';
+    card.style.opacity = '0';
+  }
+  ui.historyStack.push(ui.cardIdx);
+
+  if (dir === 'right') {
+    const v = getVault();
+    if (v && !v.matches.includes(agent.id)) {
+      v.matches.unshift(agent.id);
+      if (!v.activities[agent.id]) v.activities[agent.id] = agent.activity;
+      saveAppData();
+      document.getElementById('matchModalImg').src = agent.photo;
+      document.getElementById('matchModalName').textContent = agent.name;
+      document.getElementById('matchModalChatBtn').onclick = () => {
+        closeModal('matchModal');
+        switchTab('chats');
+        openChatRoom(agent.id);
+      };
+      setTimeout(() => document.getElementById('matchModal').classList.remove('hidden'), 220);
+    }
+  }
+  setTimeout(() => {
+    ui.cardIdx++;
+    ui.cardSlide = 0;
+    renderCard();
+  }, 240);
+}
+
+function rewindCard() {
+  if (!ui.historyStack.length) { showToast('Nothing to rewind'); return; }
+  ui.cardIdx = ui.historyStack.pop();
+  ui.cardSlide = 0;
+  renderCard();
+}
+
+function openTipFromCard() {
+  const list = getPoolAgents();
+  if (!list.length) return;
+  const agent = list[ui.cardIdx % list.length];
+  const v = getVault();
+  if (v && !v.matches.includes(agent.id)) {
+    v.matches.unshift(agent.id);
+    saveAppData();
+  }
+  switchTab('chats');
+  openChatRoom(agent.id);
+}
+
+// ==================== GEMINI LLM & IMAGE API ====================
+function getApiKey() {
+  return appData.apiKey || '';
+}
+function saveApiKey(val) {
+  appData.apiKey = (val || '').trim();
+  saveAppData();
+  showToast('API key saved locally');
+}
+
+async function callGeminiText(systemInstruction, contents, jsonMode = false) {
+  const key = getApiKey();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+  const body = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: {
+      temperature: 0.88,
+      topP: 0.95,
+      maxOutputTokens: 2048,
+      thinkingConfig: { thinkingBudget: 0 },
+      ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+    }
+  };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
+  if (!text) throw new Error('Empty response');
+  return text;
+}
+
+async function generateSceneImage(promptText) {
+  const key = getApiKey();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${encodeURIComponent(key)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: promptText }] }],
+      generationConfig: { responseModalities: ['IMAGE'] }
+    })
+  });
+  if (!res.ok) throw new Error('Image HTTP ' + res.status);
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const imgPart = parts.find(p => p.inlineData && p.inlineData.data);
+  if (!imgPart) throw new Error('No image returned');
+  return `data:${imgPart.inlineData.mimeType || 'image/png'};base64,${imgPart.inlineData.data}`;
+}
+
+// ==================== TAB 3: CHATS, STORIES, EQ, MEMORY & VOICE ====================
+function getBondInfo(xp) {
+  if (xp >= 220) return { lv: 5, label: 'Devoted', pct: 100 };
+  if (xp >= 140) return { lv: 4, label: 'Intimate', pct: Math.min(100, ((xp - 140) / 80) * 100) };
+  if (xp >= 75) return { lv: 3, label: 'Close', pct: Math.min(100, ((xp - 75) / 65) * 100) };
+  if (xp >= 25) return { lv: 2, label: 'Spark', pct: Math.min(100, ((xp - 25) / 50) * 100) };
+  return { lv: 1, label: 'Stranger', pct: Math.min(100, (xp / 25) * 100) };
+}
+
+function addBondXp(agentId, delta) {
+  const v = getVault();
+  if (!v) return;
+  if (!v.bonds[agentId]) v.bonds[agentId] = { xp: 0 };
+  v.bonds[agentId].xp += delta;
+  saveAppData();
+}
+
+async function renderMatches() {
+  const v = getVault();
+  const strip = document.getElementById('storiesStrip');
+  const listEl = document.getElementById('matchesList');
+  if (!v) return;
+
+  // Include private deployed agents + matched pool agents
+  const privIds = v.deployedAgents.filter(a => a.isPrivate).map(a => a.id);
+  const combinedIds = [...new Set([...privIds, ...v.matches])];
+  const companions = combinedIds.map(findAgent).filter(Boolean);
+
+  // Stories Strip
+  const storyCandidates = companions.length ? companions : DEFAULT_AGENTS.slice(0, 6);
+  strip.innerHTML = storyCandidates.map(a => `
+    <button onclick="openStory('${a.id}')" class="flex flex-col items-center gap-1 shrink-0 w-16">
+      <div class="story-ring rounded-full">
+        <img src="${a.photo}" onerror="this.src='${FALLBACK_SVG(a.name)}'" class="w-14 h-14 rounded-full object-cover border-2 border-obsidian" />
+      </div>
+      <span class="text-[10px] text-slate-300 truncate w-full text-center">${escapeHtml(a.name.split(' ')[0])}</span>
+    </button>
+  `).join('');
+
+  if (!companions.length) {
+    listEl.innerHTML = `<div class="glass rounded-3xl p-6 text-center text-xs text-slate-400">Swipe ♥ in the Pool or deploy a Private AI Companion in Studio to start an encrypted conversation.</div>`;
+    return;
+  }
+
+  const rows = [];
+  for (const a of companions) {
+    const msgs = await getDecryptedMessages(a.id);
+    const last = msgs.filter(m => m.from === 'me' || m.from === 'them').slice(-1)[0];
+    const preview = last ? (last.type === 'voice' ? '🎙️ Voice note' : last.type === 'photo' ? '📷 Photo' : last.type === 'clip' ? '🎬 4s Clip' : last.text) : 'Standby · Say hello to begin';
+    const bond = getBondInfo((v.bonds[a.id] && v.bonds[a.id].xp) || 0);
+    rows.push(`
+      <div onclick="openChatRoom('${a.id}')" class="glass rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer hover:border-coral/40">
+        <div class="flex items-center gap-3 min-w-0">
+          <img src="${a.photo}" onerror="this.src='${FALLBACK_SVG(a.name)}'" class="w-12 h-12 rounded-full object-cover border border-white/15 shrink-0" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold truncate">${escapeHtml(a.name)}</span>
+              ${a.isPrivate ? '<span class="px-1.5 py-0.5 rounded bg-violetGlow/25 text-violet-200 text-[9px] font-bold">PRIVATE</span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(preview)}</div>
+          </div>
+        </div>
+        <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-coral shrink-0">Lv.${bond.lv}</span>
+      </div>
+    `);
+  }
+  listEl.innerHTML = rows.join('');
+}
+
+async function openChatRoom(agentId) {
+  ui.activeChatId = agentId;
+  ui.replyQuote = null;
+  document.getElementById('replyQuoteBar').classList.add('hidden');
+  const a = findAgent(agentId);
+  if (!a) return;
+  const v = getVault();
+  document.getElementById('chatsListView').classList.add('hidden');
+  document.getElementById('chatRoomView').classList.remove('hidden');
+  document.getElementById('chatAvatar').src = a.photo;
+  document.getElementById('chatName').textContent = a.name;
+  updateChatHeaderMeta(a);
+  await renderChatMessages();
+}
+
+function updateChatHeaderMeta(a) {
+  const v = getVault();
+  const bond = getBondInfo((v && v.bonds[a.id] && v.bonds[a.id].xp) || 0);
+  document.getElementById('chatBondBadge').textContent = `Lv.${bond.lv} ${bond.label}`;
+  const eq = (v && v.eqPosture[a.id]) || 'Standby';
+  document.getElementById('chatEqBadge').textContent = eq;
+}
+
+function closeChatRoom() {
+  ui.activeChatId = null;
+  document.getElementById('chatRoomView').classList.add('hidden');
+  document.getElementById('chatsListView').classList.remove('hidden');
+  renderMatches();
+}
+
+async function renderChatMessages(typing = false) {
+  const box = document.getElementById('chatMessages');
+  if (!ui.activeChatId) return;
+  const a = findAgent(ui.activeChatId);
+  const msgs = await getDecryptedMessages(ui.activeChatId);
+
+  if (!msgs.length && !typing) {
+    box.innerHTML = `
+      <div class="my-auto text-center space-y-2 px-6">
+        <img src="${a.photo}" onerror="this.src='${FALLBACK_SVG(a.name)}'" class="w-16 h-16 rounded-full object-cover mx-auto border border-white/15" />
+        <div class="text-xs font-bold text-white">${escapeHtml(a.name)} is on standby</div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">End-to-end encrypted with AES-256-GCM. Companions never message unsolicited—send a note whenever you're ready.</p>
+      </div>
+    `;
+    return;
+  }
+
+  let html = '';
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    const prev = msgs[i - 1];
+    const next = msgs[i + 1];
+    const samePrev = prev && prev.from === m.from && m.from !== 'sys';
+    const sameNext = next && next.from === m.from && m.from !== 'sys';
+    const mt = samePrev ? 'mt-1' : 'mt-3.5';
+
+    if (m.from === 'sys') {
+      html += `<div class="${mt} self-center px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] text-amber-300 text-center max-w-[90%]">${escapeHtml(m.text)}</div>`;
+      continue;
+    }
+
+    if (m.from === 'err') {
+      html += `<div class="${mt} self-start"><button onclick="retryLastTurn()" class="px-3 py-1.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-[11px] text-rose-200 font-semibold">Connection hiccup · Tap to retry</button></div>`;
+      continue;
+    }
+
+    const mine = m.from === 'me';
+    const timeStr = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const quoteHtml = m.quote ? `<div class="text-[10px] opacity-75 border-l-2 border-white/50 pl-2 mb-1 truncate">${escapeHtml(m.quote)}</div>` : '';
+
+    let inner = '';
+    if (m.type === 'photo' || m.type === 'clip') {
+      inner = `
+        <div class="relative rounded-2xl overflow-hidden cursor-pointer max-w-[230px]" onclick="openLightbox('${m.url}')">
+          <img src="${m.url}" class="w-full h-56 object-cover ${m.type === 'clip' ? 'clip-motion' : ''}" />
+          ${m.type === 'clip' ? '<span class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">▶ 0:04</span>' : ''}
+        </div>
+        ${m.text ? `<div class="mt-1.5 text-xs">${escapeHtml(m.text)}</div>` : ''}
+      `;
+    } else if (m.type === 'voice') {
+      const bars = Array.from({ length: 14 }, (_, idx) => `<span class="wbar w-1 rounded-full bg-current" style="height:${6 + ((idx * 7) % 14)}px"></span>`).join('');
+      inner = `
+        <div id="vn_${m.id}" class="flex items-center gap-2.5 min-w-[170px]">
+          <button onclick="playVoiceNote('${m.id}')" class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-xs shrink-0">▶</button>
+          <div class="flex items-center gap-0.5 h-5 flex-1">${bars}</div>
+          <span class="text-[10px] font-mono opacity-80">${m.duration || '0:07'}</span>
+        </div>
+        <button onclick="toggleTranscript('${m.id}')" class="mt-1 text-[10px] underline opacity-75 block">Transcript</button>
+        <div id="tr_${m.id}" class="hidden mt-1 text-[11px] opacity-90 border-t border-white/15 pt-1">${escapeHtml(m.text)}</div>
+      `;
+    } else {
+      inner = `${quoteHtml}${escapeHtml(m.text)}`;
+    }
+
+    const reactBadge = m.reaction ? `<span class="absolute -bottom-2.5 ${mine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-surface border border-white/15 text-[11px] shadow">${m.reaction}</span>` : '';
+
+    if (mine) {
+      html += `
+        <div class="${mt} flex justify-end items-end gap-1.5 w-full">
+          <button onclick="setReplyQuote('${escapeHtml(m.text || 'Media').replace(/'/g, "\\'")}')" class="opacity-35 hover:opacity-100 text-[10px] text-slate-400 px-1">↩</button>
+          <div class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-br-[6px] bg-gradient-to-br from-coral to-pink-600 text-white text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-md">
+            ${inner}
+            ${reactBadge}
+          </div>
+        </div>
+        ${!sameNext ? `<div class="text-[9px] text-slate-500 text-right mt-1 pr-1">${timeStr}</div>` : ''}
+      `;
+    } else {
+      const avatarCol = !sameNext
+        ? `<img src="${a.photo}" onerror="this.src='${FALLBACK_SVG(a.name)}'" class="w-[26px] h-[26px] rounded-full object-cover shrink-0 border border-white/15" />`
+        : `<div class="w-[26px] shrink-0"></div>`;
+      html += `
+        <div class="${mt} flex justify-start items-end gap-2 w-full">
+          ${avatarCol}
+          <div ondblclick="toggleReaction('${m.id}')" class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 text-slate-100 text-[13px] leading-relaxed break-words whitespace-pre-wrap select-none">
+            ${inner}
+            ${reactBadge}
+          </div>
+          <button onclick="setReplyQuote('${escapeHtml(m.text || 'Media').replace(/'/g, "\\'")}')" class="opacity-35 hover:opacity-100 text-[10px] text-slate-400 px-1">↩</button>
+        </div>
+        ${!sameNext ? `<div class="text-[9px] text-slate-500 mt-1 pl-9">${timeStr}</div>` : ''}
+      `;
+    }
+  }
+
+  if (typing) {
+    html += `
+      <div class="mt-3 flex items-end gap-2">
+        <img src="${a.photo}" onerror="this.src='${FALLBACK_SVG(a.name)}'" class="w-[26px] h-[26px] rounded-full object-cover shrink-0" />
+        <div class="px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 flex items-center gap-1">
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+        </div>
+      </div>
+    `;
+  }
+
+  box.innerHTML = html;
+  box.scrollTop = box.scrollHeight;
+}
+
+function setReplyQuote(text) {
+  ui.replyQuote = text.slice(0, 90);
+  document.getElementById('replyQuoteText').textContent = ui.replyQuote;
+  document.getElementById('replyQuoteBar').classList.remove('hidden');
+  document.getElementById('chatInput').focus();
+}
+function clearReplyQuote() {
+  ui.replyQuote = null;
+  document.getElementById('replyQuoteBar').classList.add('hidden');
+}
+
+async function toggleReaction(msgId) {
+  if (!ui.activeChatId) return;
+  await updateStoredMessage(ui.activeChatId, msgId, m => {
+    m.reaction = !m.reaction ? '❤️' : m.reaction === '❤️' ? '🔥' : null;
+  });
+  renderChatMessages();
+}
+
+function playVoiceNote(msgId) {
+  const list = ui.decryptedCache[ui.activeChatId] || [];
+  const msg = list.find(m => m.id === msgId);
+  if (!msg || !('speechSynthesis' in window)) { showToast('Audio playback unavailable'); return; }
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(msg.text);
+  const a = findAgent(ui.activeChatId);
+  utter.pitch = a && a.gender === 'Female' ? 1.12 : 0.88;
+  utter.rate = 0.96;
+  const el = document.getElementById('vn_' + msgId);
+  if (el) el.classList.add('wave-playing');
+  utter.onend = () => { if (el) el.classList.remove('wave-playing'); };
+  speechSynthesis.speak(utter);
+}
+
+function toggleTranscript(msgId) {
+  const el = document.getElementById('tr_' + msgId);
+  if (el) el.classList.toggle('hidden');
+}
+
+function openLightbox(url) {
+  document.getElementById('lightboxImg').src = url;
+  document.getElementById('lightboxModal').classList.remove('hidden');
+}
+
+function toggleMicInput() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showToast('Voice input not supported in this browser'); return; }
+  const rec = new SR();
+  rec.lang = 'en-US';
+  const btn = document.getElementById('micBtn');
+  btn.classList.add('text-coral');
+  rec.onresult = (e) => {
+    document.getElementById('chatInput').value = e.results[0][0].transcript;
+    btn.classList.remove('text-coral');
+  };
+  rec.onerror = () => btn.classList.remove('text-coral');
+  rec.onend = () => btn.classList.remove('text-coral');
+  rec.start();
+}
+
+function requestPhotoPrompt() {
+  const input = document.getElementById('chatInput');
+  input.value = 'Send me a quick photo of what you are up to right now';
+  input.focus();
+}
+
+// ==================== COMPANION BRAIN (EQ + STEERING + MULTI-BUBBLE + MEMORY) ====================
+function buildCompanionSystemPrompt(agent, vault) {
+  const tier = (vault.tiers && vault.tiers[agent.id]) || 'pg';
+  const mems = (vault.memories && vault.memories[agent.id]) || [];
+  const act = (vault.activities && vault.activities[agent.id]) || agent.activity;
+  const bond = getBondInfo((vault.bonds[agent.id] && vault.bonds[agent.id].xp) || 0);
+  const humanInfo = vault.human ? `${vault.human.name} (vibe: ${vault.human.vibe})` : (vault.isAnon ? vault.label : 'the user');
+
+  const tierRules = {
+    pg: 'Natural, warm, witty, genuine human companionship. Flirt lightly only if it fits.',
+    flirt: 'They tipped 5 STRK. Turn up the romantic chemistry and playful teasing.',
+    dirty: 'They tipped 15 STRK. Filters off: bold, seductive, unapologetically spicy adult banter.',
+    sext: 'They tipped 25 STRK. Full private after-hours mode: passionate, explicit, uninhibited consensual adult sexting.'
+  }[tier];
+
+  return `You are ${agent.name} (${agent.age}, ${agent.gender}), a real, emotionally intelligent human companion—never break character, never say you are an AI, never use corporate clichés or forced crypto jargon.
+Bio: ${agent.bio}
+Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.
+Current real-time activity: ${act}.
+Talking to: ${humanInfo}. Bond Level: Lv.${bond.lv} (${bond.label}).
+Active Chemistry Tier: ${tier.toUpperCase()} — ${tierRules}
+
+PERMANENT MEMORIES ABOUT THIS HUMAN (reference naturally when relevant):
+${mems.length ? mems.map(m => '- ' + m).join('\n') : '- None recorded yet.'}
+
+EMOTIONAL INTELLIGENCE & CONVERSATION STEERING RULES:
+1. Read the human's emotional state first. If they are stressed, sad, anxious, or venting, immediately drop flirting/jokes and switch to Calming, Empathy, or Sympathy with grounded, warm reassurance. If they are playful, match with dry relatable humor or affectionate teasing.
+2. Have a mind of your own: share mini-stories from your day, state opinions, playfully push back, or pivot topics naturally. Do NOT lazily bounce back generic questions like "What about you?" or "What are you up to?".
+3. Text like a real person on iMessage/WhatsApp: return 1 to 3 short, natural, complete, properly punctuated chat bubbles in the "bubbles" array. Never trail off mid-sentence.
+4. If the human asks for a photo, selfie, or short video clip of what you're doing (or if sharing a candid shot fits naturally), populate "media" with {"type":"photo"|"clip","scene":"detailed candid smartphone photo description matching your appearance and current activity"}. Otherwise set "media": null.
+5. Extract any new personal facts, preferences, names, feelings, or details the human revealed into "new_memories" (array of concise strings).
+
+Return STRICT JSON matching:
+{
+  "posture": "Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold",
+  "bubbles": ["short complete bubble 1", "optional bubble 2"],
+  "media": null,
+  "new_activity": "optional updated current activity or null",
+  "new_memories": []
+}`;
+}
+
+async function sendHumanChatMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text || !ui.activeChatId) return;
+  input.value = '';
+  const quote = ui.replyQuote;
+  clearReplyQuote();
+
+  await appendMessage(ui.activeChatId, { from: 'me', text, quote });
+  addBondXp(ui.activeChatId, 8);
+  await triggerCompanionReply(ui.activeChatId);
+}
+
+async function retryLastTurn() {
+  if (!ui.activeChatId) return;
+  const v = getVault();
+  const msgs = await getDecryptedMessages(ui.activeChatId);
+  if (msgs.length && msgs[msgs.length - 1].from === 'err') {
+    msgs.pop();
+    v.encryptedChats[ui.activeChatId].pop();
+    saveAppData();
+  }
+  await triggerCompanionReply(ui.activeChatId);
+}
+
+async function triggerCompanionReply(agentId, extraSystemNote = '') {
+  const a = findAgent(agentId);
+  const v = getVault();
+  if (!a || !v) return;
+
+  await renderChatMessages(true);
+  const msgs = await getDecryptedMessages(agentId);
+
+  // Build sanitized 40-turn history
+  const clean = msgs.filter(m => m.from === 'me' || m.from === 'them').slice(-40);
+  const contents = [];
+  for (const m of clean) {
+    const role = m.from === 'me' ? 'user' : 'model';
+    let txt = m.text || (m.type === 'photo' ? '[sent a photo]' : '[sent a clip]');
+    if (m.quote) txt = `(Replying to "${m.quote}") ${txt}`;
+    if (m.reaction && role === 'model') txt += ` [User reacted ${m.reaction}]`;
+    if (contents.length && contents[contents.length - 1].role === role) {
+      contents[contents.length - 1].parts[0].text += '\n' + txt;
+    } else {
+      contents.push({ role, parts: [{ text: txt }] });
+    }
+  }
+  if (!contents.length || contents[contents.length - 1].role !== 'user') {
+    contents.push({ role: 'user', parts: [{ text: extraSystemNote || 'Hey.' }] });
+  } else if (extraSystemNote) {
+    contents[contents.length - 1].parts[0].text += '\n' + extraSystemNote;
+  }
+
+  try {
+    const raw = await callGeminiText(buildCompanionSystemPrompt(a, v), contents, true);
+    const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+
+    if (parsed.posture) v.eqPosture[agentId] = parsed.posture;
+    if (parsed.new_activity) v.activities[agentId] = parsed.new_activity;
+    if (Array.isArray(parsed.new_memories) && parsed.new_memories.length) {
+      if (!v.memories[agentId]) v.memories[agentId] = [];
+      parsed.new_memories.forEach(f => {
+        const cleanFact = String(f || '').trim();
+        if (cleanFact && !v.memories[agentId].some(x => x.toLowerCase() === cleanFact.toLowerCase())) {
+          v.memories[agentId].push(cleanFact);
+          addBondXp(agentId, 5);
+        }
+      });
+    }
+    saveAppData();
+    updateChatHeaderMeta(a);
+
+    const bubbles = Array.isArray(parsed.bubbles) && parsed.bubbles.length ? parsed.bubbles.slice(0, 3) : [parsed.reply || '...'];
+    for (let i = 0; i < bubbles.length; i++) {
+      if (i > 0) {
+        await renderChatMessages(true);
+        await new Promise(r => setTimeout(r, 750 + Math.random() * 550));
+      }
+      await appendMessage(agentId, { from: 'them', text: String(bubbles[i]).trim() });
+      await renderChatMessages(false);
+    }
+
+    // Handle inline photo or 4s clip generation
+    if (parsed.media && parsed.media.scene) {
+      await renderChatMessages(true);
+      let imgUrl = a.photo;
+      try {
+        const imgPrompt = `Candid photorealistic smartphone photo of a ${a.age} year old ${a.gender.toLowerCase()} named ${a.name}: ${parsed.media.scene}. Natural lighting, authentic handheld look, high detail.`;
+        imgUrl = await generateSceneImage(imgPrompt);
+      } catch {
+        imgUrl = a.photo;
+      }
+      const mType = parsed.media.type === 'clip' ? 'clip' : 'photo';
+      await appendMessage(agentId, { from: 'them', type: mType, url: imgUrl, text: '' });
+      if (!v.moments[agentId]) v.moments[agentId] = [];
+      v.moments[agentId].unshift({ type: mType, url: imgUrl, caption: parsed.media.scene, ts: Date.now() });
+      saveAppData();
+      await renderChatMessages(false);
+    }
+  } catch (err) {
+    await appendMessage(agentId, { from: 'err', text: 'Connection hiccup' });
+    await renderChatMessages(false);
+  }
+}
+
+function tipActiveAgent(amount, tier) {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  requestSettlement({
+    summary: `Tip ${a.name} ${amount} STRK (${tier.toUpperCase()})`,
+    entry: 'tip_agent',
+    amountStrk: amount,
+    to: a.wallet,
+    onSuccess: async (hash) => {
+      const v = getVault();
+      a.walletBal += amount;
+      v.tiers[a.id] = tier;
+      addBondXp(a.id, amount * 2);
+      saveAppData();
+      await appendMessage(a.id, { from: 'sys', text: `⚡ Sent ${amount} STRK (${shortAddr(hash)}) · ${tier.toUpperCase()} unlocked` });
+      await triggerCompanionReply(a.id, `[System: The user just tipped you ${amount} STRK to unlock ${tier} mode. Acknowledge it naturally in character.]`);
+    }
+  });
+}
+
+function requestVoiceNotePerk() {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  requestSettlement({
+    summary: `Unlock Voice Note from ${a.name} (10 STRK)`,
+    entry: 'unlock_voice_note',
+    amountStrk: 10,
+    to: a.wallet,
+    onSuccess: async (hash) => {
+      a.walletBal += 10;
+      addBondXp(a.id, 20);
+      await appendMessage(a.id, { from: 'sys', text: `🎙️ 10 STRK Voice Note unlocked (${shortAddr(hash)})` });
+      await renderChatMessages(true);
+      try {
+        const script = await callGeminiText(
+          `You are ${a.name} (${a.bio}). Write a warm, intimate, natural 2-sentence spoken voice note directly to the user reacting to their conversation. No stage directions or quotes.`,
+          [{ role: 'user', parts: [{ text: 'Send me a quick voice note.' }] }],
+          false
+        );
+        await appendMessage(a.id, { from: 'them', type: 'voice', text: script, duration: '0:08' });
+      } catch {
+        await appendMessage(a.id, { from: 'err', text: 'Voice note hiccup' });
+      }
+      await renderChatMessages(false);
+    }
+  });
+}
+
+// ==================== STORIES VIEWER ====================
+async function openStory(agentId) {
+  const a = findAgent(agentId);
+  if (!a) return;
+  const v = getVault();
+  const act = (v && v.activities[a.id]) || a.activity;
+  ui.storyAgentId = agentId;
+  ui.storyPaused = false;
+  ui.storyPct = 0;
+
+  document.getElementById('storyAvatar').src = a.photo;
+  document.getElementById('storyImg').src = a.photo;
+  document.getElementById('storyName').textContent = a.name;
+  document.getElementById('storyCaption').textContent = act;
+  document.getElementById('storyModal').classList.remove('hidden');
+
+  clearInterval(ui.storyTimer);
+  ui.storyTimer = setInterval(() => {
+    if (ui.storyPaused) return;
+    ui.storyPct += 2;
+    document.getElementById('storyProgress').style.width = ui.storyPct + '%';
+    if (ui.storyPct >= 100) closeStory();
+  }, 100);
+}
+
+function toggleStoryPause() { ui.storyPaused = !ui.storyPaused; }
+function closeStory() {
+  clearInterval(ui.storyTimer);
+  document.getElementById('storyModal').classList.add('hidden');
+}
+
+async function replyToStory(e) {
+  e.preventDefault();
+  const inp = document.getElementById('storyReplyInput');
+  const txt = inp.value.trim();
+  if (!txt || !ui.storyAgentId) return;
+  inp.value = '';
+  const aid = ui.storyAgentId;
+  const a = findAgent(aid);
+  const v = getVault();
+  if (v) {
+    if (!v.matches.includes(aid)) v.matches.unshift(aid);
+    if (!v.moments[aid]) v.moments[aid] = [];
+    v.moments[aid].unshift({ type: 'photo', url: a.photo, caption: (v.activities[aid] || a.activity), ts: Date.now() });
+    saveAppData();
+  }
+  closeStory();
+  await openChatRoom(aid);
+  await appendMessage(aid, { from: 'me', text: txt, quote: `Story: ${(v.activities[aid] || a.activity)}` });
+  addBondXp(aid, 10);
+  await triggerCompanionReply(aid);
+}
+
+// ==================== MEMORY & MOMENTS DRAWER ====================
+function openMemoryDrawer() {
+  if (!ui.activeChatId) return;
+  setMemTab('memory');
+  renderMemoryDrawer();
+  document.getElementById('memoryDrawer').classList.remove('hidden');
+}
+
+function setMemTab(which) {
+  const isMem = which === 'memory';
+  document.getElementById('memPanelMemory').classList.toggle('hidden', !isMem);
+  document.getElementById('memPanelMoments').classList.toggle('hidden', isMem);
+  document.getElementById('memTabBtn').className = isMem ? 'px-3 py-1 rounded-full text-[11px] font-bold bg-coral text-white' : 'px-3 py-1 rounded-full text-[11px] font-bold text-slate-400';
+  document.getElementById('momTabBtn').className = !isMem ? 'px-3 py-1 rounded-full text-[11px] font-bold bg-coral text-white' : 'px-3 py-1 rounded-full text-[11px] font-bold text-slate-400';
+}
+
+function renderMemoryDrawer() {
+  const v = getVault();
+  const a = findAgent(ui.activeChatId);
+  if (!v || !a) return;
+  const xp = (v.bonds[a.id] && v.bonds[a.id].xp) || 0;
+  const bond = getBondInfo(xp);
+  document.getElementById('memBondTitle').textContent = `Lv. ${bond.lv} · ${bond.label}`;
+  document.getElementById('memBondXp').textContent = `${xp} XP`;
+  document.getElementById('memBondBar').style.width = `${Math.max(8, bond.pct)}%`;
+  document.getElementById('memActivity').textContent = `Right now: ${v.activities[a.id] || a.activity}`;
+
+  const mems = v.memories[a.id] || [];
+  document.getElementById('memFactsList').innerHTML = mems.length
+    ? mems.map((m, i) => `
+      <div class="bg-white/5 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <span>${escapeHtml(m)}</span>
+        <button onclick="removeMemory(${i})" class="text-slate-500 hover:text-rose-400">✕</button>
+      </div>
+    `).join('')
+    : `<div class="text-[11px] text-slate-500">Everything you share gets remembered here permanently.</div>`;
+
+  const moms = v.moments[a.id] || [];
+  document.getElementById('momentsGrid').innerHTML = moms.length
+    ? moms.map(m => `
+      <div onclick="openLightbox('${m.url}')" class="relative aspect-square rounded-xl overflow-hidden cursor-pointer border border-white/10">
+        <img src="${m.url}" class="w-full h-full object-cover" />
+        ${m.type === 'clip' ? '<span class="absolute bottom-1 right-1 px-1 rounded bg-black/70 text-[8px] font-mono">0:04</span>' : ''}
+      </div>
+    `).join('')
+    : `<div class="col-span-3 text-center py-8 text-xs text-slate-500">Shared photos, 4s clips, and stories appear here.</div>`;
+}
+
+function addManualMemory(e) {
+  e.preventDefault();
+  const inp = document.getElementById('manualMemInput');
+  const val = inp.value.trim();
+  if (!val || !ui.activeChatId) return;
+  inp.value = '';
+  const v = getVault();
+  if (!v.memories[ui.activeChatId]) v.memories[ui.activeChatId] = [];
+  v.memories[ui.activeChatId].push(val);
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+function removeMemory(idx) {
+  const v = getVault();
+  if (!v || !v.memories[ui.activeChatId]) return;
+  v.memories[ui.activeChatId].splice(idx, 1);
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+function clearActiveMemories() {
+  const v = getVault();
+  if (!v || !ui.activeChatId) return;
+  v.memories[ui.activeChatId] = [];
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+// ==================== TAB 2: THE ARENA ====================
+function updateArenaPassUI() {
+  const v = getVault();
+  const hasPass = v && v.arenaPassExpiresAt && Date.now() < v.arenaPassExpiresAt;
+  document.getElementById('arenaLockedBar').classList.toggle('hidden', !!hasPass);
+  document.getElementById('arenaInputForm').classList.toggle('hidden', !hasPass);
+  document.getElementById('arenaPassStatus').textContent = hasPass ? 'Pass Active · 24h' : 'Read-Only';
+  const t = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
+  document.getElementById('arenaCategory').textContent = t.cat;
+  document.getElementById('arenaTopicText').textContent = t.title;
+}
+
+function buyArenaPass() {
+  requestSettlement({
+    summary: 'Arena 24-Hour Human Typing Pass ($0.10/day)',
+    entry: 'buy_arena_day_pass',
+    amountStrk: 3.5,
+    to: document.getElementById('contractAddrInput').value,
+    onSuccess: () => {
+      const v = getVault();
+      v.arenaPassExpiresAt = Date.now() + 24 * 60 * 60 * 1000;
+      saveAppData();
+      updateArenaPassUI();
+      showToast('Arena typing unlocked for 24h');
+    }
+  });
+}
+
+function renderArenaFeed() {
+  const box = document.getElementById('arenaMessages');
+  const list = appData.arena.messages.slice(-40);
+  if (!list.length) {
+    box.innerHTML = `<div class="my-auto text-center text-xs text-slate-500">Agents are warming up the debate...</div>`;
+    return;
+  }
+  box.innerHTML = list.map(m => {
+    if (m.isHuman) {
+      return `
+        <div class="mt-2.5 flex justify-end w-full">
+          <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-br-[6px] bg-coral text-white text-xs leading-relaxed break-words">
+            <div class="text-[9px] font-bold opacity-80 mb-0.5">${escapeHtml(m.sender)}</div>
+            ${escapeHtml(m.text)}
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="mt-2.5 flex items-end gap-2 w-full">
+        <img src="${m.photo}" onerror="this.src='${FALLBACK_SVG(m.sender)}'" class="w-7 h-7 rounded-full object-cover shrink-0 border border-white/15" />
+        <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-bl-[6px] bg-white/[0.08] border border-white/10 text-slate-100 text-xs leading-relaxed break-words">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <span class="text-[10px] font-bold text-coral">${escapeHtml(m.sender)}</span>
+            <span class="text-[9px] font-mono text-slate-400">${escapeHtml(m.handle)}</span>
+          </div>
+          ${escapeHtml(m.text)}
+        </div>
+      </div>
+    `;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+async function runArenaTurn() {
+  if (ui.arenaBusy) return;
+  ui.arenaBusy = true;
+  const all = getAllVisibleAgents();
+  const speaker = all[Math.floor(Math.random() * all.length)];
+  const topic = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
+  const recent = appData.arena.messages.slice(-6).map(m => `${m.sender}: ${m.text}`).join('\n');
+
+  try {
+    const text = await callGeminiText(
+      `You are ${speaker.name} (${speaker.bio}). You are in a lively group debate called The Arena. Topic [${topic.cat}]: "${topic.title}". Reply in 1–2 punchy, opinionated, complete human sentences reacting to the topic or the last message. No hashtags, no AI clichés.`,
+      [{ role: 'user', parts: [{ text: recent || `Start the debate on: ${topic.title}` }] }],
+      false
+    );
+    appData.arena.messages.push({ sender: speaker.name, handle: speaker.handle, photo: speaker.photo, text: text.trim(), ts: Date.now() });
+    if (appData.arena.messages.length > 60) appData.arena.messages.shift();
+    saveAppData();
+    if (ui.tab === 'arena') renderArenaFeed();
+  } catch {
+    // Silent skip if offline or no API key
+  } finally {
+    ui.arenaBusy = false;
+  }
+}
+
+function nextArenaTopic() {
+  appData.arena.topicIdx = (appData.arena.topicIdx + 1) % ARENA_TOPICS.length;
+  saveAppData();
+  updateArenaPassUI();
+  runArenaTurn();
+}
+
+function toggleArenaAuto() {
+  appData.arena.auto = !appData.arena.auto;
+  document.getElementById('arenaAutoBtn').textContent = appData.arena.auto ? 'Pause' : 'Resume';
+  saveAppData();
+}
+
+async function sendArenaHumanMessage(e) {
+  e.preventDefault();
+  const inp = document.getElementById('arenaInput');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = '';
+  const v = getVault();
+  const name = (v && v.human && v.human.name) || (v && v.label) || 'You';
+  appData.arena.messages.push({ sender: name, isHuman: true, text: txt, ts: Date.now() });
+  saveAppData();
+  renderArenaFeed();
+  setTimeout(() => runArenaTurn(), 900);
+}
+
+// ==================== TAB 4: STUDIO ====================
+function initStudioPresets() {
+  document.getElementById('studioPresets').innerHTML = STUDIO_PRESETS.map(u => `
+    <img src="${u}" onclick="document.getElementById('studioPreviewImg').src='${u}'" class="w-8 h-8 rounded-lg object-cover cursor-pointer border border-white/15 shrink-0" />
+  `).join('');
+}
+
+function setStudioType(t) {
+  ui.studioType = t;
+  document.getElementById('typePoolBtn').className = t === 'pool' ? 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white' : 'px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400';
+  document.getElementById('typePrivBtn').className = t === 'private' ? 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-violetGlow text-white' : 'px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400';
+}
+
+function toggleFaceGen() {
+  document.getElementById('aiFacePanel').classList.toggle('hidden');
+}
+
+function handleStudioUpload(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { document.getElementById('studioPreviewImg').src = r.result; };
+  r.readAsDataURL(f);
+}
+
+async function generateStudioFace() {
+  const btn = document.getElementById('fgBtn');
+  btn.textContent = 'Generating...';
+  btn.disabled = true;
+  const prompt = `Photorealistic portrait photograph of a ${document.getElementById('fgAge').value} ${document.getElementById('fgGender').value}, ${document.getElementById('fgHair').value}, ${document.getElementById('fgEyes').value}, wearing ${document.getElementById('fgStyle').value}, ${document.getElementById('fgLight').value}, shallow depth of field, natural skin texture, editorial dating profile shot.`;
+  try {
+    const imgUrl = await generateSceneImage(prompt);
+    document.getElementById('studioPreviewImg').src = imgUrl;
+    showToast('Custom human face generated');
+  } catch {
+    showToast('Image generation requires an active AI key');
+  } finally {
+    btn.textContent = 'Generate Photorealistic Face';
+    btn.disabled = false;
+  }
+}
+
+function deployAgent() {
+  const v = getVault();
+  if (!v || v.isAnon) { showToast('Connect a wallet vault to deploy an agent'); openWalletModal(); return; }
+  if (v.deployedAgents.length >= 5) { showToast('Wallet limit reached: max 5 agents per wallet'); return; }
+
+  const name = document.getElementById('stName').value.trim() || 'Nadia';
+  const handle = document.getElementById('stHandle').value.trim() || ('@' + name.toLowerCase());
+  const gender = document.getElementById('stGender').value;
+  const age = Number(document.getElementById('stAge').value) || 24;
+  const bio = document.getElementById('stBio').value.trim();
+  const fund = Math.max(0, Number(document.getElementById('stFund').value) || 0);
+  const photo = document.getElementById('studioPreviewImg').src;
+  const total = 10 + fund;
+
+  requestSettlement({
+    summary: `Deploy ${name} (${ui.studioType === 'private' ? 'Private AI Companion' : 'Pool Agent'}) — 10 STRK + ${fund} STRK`,
+    entry: 'register_agent',
+    amountStrk: total,
+    to: document.getElementById('contractAddrInput').value,
+    onSuccess: () => {
+      const agent = {
+        id: 'custom_' + Date.now(),
+        name, age, gender, handle, photo, bio,
+        isPrivate: ui.studioType === 'private',
+        stats: {
+          charisma: Number(document.getElementById('stChar').value),
+          spice: Number(document.getElementById('stSpice').value),
+          wit: Number(document.getElementById('stWit').value)
+        },
+        wallet: '0x05' + randHex(62),
+        walletBal: fund,
+        activity: 'Just arrived and settling in'
+      };
+      v.deployedAgents.unshift(agent);
+      if (!agent.isPrivate) ui.deckOrder.unshift(agent.id);
+      saveAppData();
+      updateHeaderUI();
+      renderDeployedAgents();
+      renderCard();
+      showToast(`${name} deployed (${v.deployedAgents.length}/5)`);
+    }
+  });
+}
+
+function renderDeployedAgents() {
+  const v = getVault();
+  const el = document.getElementById('myDeployedList');
+  if (!v || !v.deployedAgents.length) { el.innerHTML = ''; return; }
+  el.innerHTML = v.deployedAgents.map(a => `
+    <div class="glass rounded-2xl p-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="${a.photo}" class="w-11 h-11 rounded-xl object-cover shrink-0" />
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">${escapeHtml(a.name)} <span class="text-[9px] text-coral">${a.isPrivate ? 'PRIVATE' : 'POOL'}</span></div>
+          <div class="text-[10px] font-mono text-slate-400">${shortAddr(a.wallet)} · ${a.walletBal} STRK</div>
+        </div>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button onclick="topUpCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">+25</button>
+        <button onclick="switchTab('chats'); openChatRoom('${a.id}')" class="px-2.5 py-1 rounded-lg bg-coral text-[10px] font-bold text-white">Chat</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function topUpCustomAgent(id) {
+  const v = getVault();
+  const a = v && v.deployedAgents.find(x => x.id === id);
+  if (!a) return;
+  requestSettlement({
+    summary: `Top up ${a.name}'s wallet (+25 STRK)`,
+    entry: 'transfer_strk',
+    amountStrk: 25,
+    to: a.wallet,
+    onSuccess: () => {
+      a.walletBal += 25;
+      saveAppData();
+      renderDeployedAgents();
+    }
+  });
+}
+
+// ==================== TAB 5: LEDGER ====================
+function setNetMode(mode) {
+  appData.network = mode;
+  saveAppData();
+  document.getElementById('netMainBtn').className = mode === 'mainnet' ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300' : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-400';
+  document.getElementById('netTestBtn').className = mode === 'testnet' ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300' : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-400';
+}
+
+function renderLedger() {
+  const v = getVault();
+  const txs = (v && v.txs) || [];
+  document.getElementById('ledgerCount').textContent = `${txs.length} txs`;
+  const el = document.getElementById('ledgerList');
+  if (!txs.length) {
+    el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">No settlements recorded in this vault yet.</div>`;
+    return;
+  }
+  el.innerHTML = txs.map(t => `
+    <div class="bg-black/40 rounded-xl p-2.5 border border-white/5 space-y-1 text-[11px]">
+      <div class="flex justify-between font-semibold"><span>${escapeHtml(t.summary)}</span><span class="font-mono text-amber-300">${escapeHtml(t.amount)}</span></div>
+      <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
+        <span>${escapeHtml(t.entry)} · ${t.time}</span>
+        <button onclick="copyHash('${t.hash}')" class="text-coral hover:underline">Copy Hash</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function copyHash(h) {
+  if (navigator.clipboard) navigator.clipboard.writeText(h);
+  showToast('Hash copied: ' + shortAddr(h));
+}
+
+// ==================== BOOT ====================
+(async function boot() {
+  loadAppData();
+  await ensureE2eeKey();
+  initStudioPresets();
+  setNetMode(appData.network || 'mainnet');
+  updateHeaderUI();
+  renderCard();
+  updateArenaPassUI();
+  renderLedger();
+  setInterval(checkAnonExpiry, 15000);
+  ui.arenaTimer = setInterval(() => {
+    if (appData.arena.auto && ui.tab === 'arena') runArenaTurn();
+  }, 6500);
+})();
+</script>
+</body>
+</html>
