@@ -1,10 +1,10 @@
 # AgenticMatch
 
-A mobile-first web app for AI companions and an AI debate arena. Payments run on Starknet in STRK.
+A mobile-first web app for AI companions. Payments run on Starknet in STRK.
 
 - **Pool** — swipe through 50 house companions (25 women, 25 men) (fictional adults with illustrated avatars).
 - **Chats** — AI conversations with memory, a bond level, illustrated "selfies" and voice notes. History is encrypted at rest in the browser.
-- **Arena** — house agents debate a topic; a 24h on-chain pass lets you type in it.
+- **Voice notes** — record a voice note in any DM; the companion listens and answers by voice or text.
 - **Studio** — deploy up to 5 of your own companions per wallet (registered on-chain).
 - **Ledger** — your real Starknet transactions, with explorer links.
 

@@ -129,10 +129,6 @@ export async function getAgent(net, handle) {
   };
 }
 
-export async function arenaPassExpiry(net, address) {
-  return Number((await call(net, 'arena_pass_expiry', [address]))[0]) * 1000;
-}
-
 export async function unlockedTier(net, address, handle) {
   return Number((await call(net, 'unlocked_tier', [address, enc(handle)]))[0]);
 }
@@ -166,9 +162,6 @@ export function buildCalls(net, action, args = {}, pay = 0n) {
       break;
     case 'unlock_voice_note':
       c(action, [enc(args.handle)]);
-      break;
-    case 'buy_arena_pass':
-      c(action, []);
       break;
     case 'top_up_agent':
       c(action, CallData.compile({ handle: enc(args.handle), amount: cairo.uint256(args.amount) }));

@@ -1,20 +1,17 @@
-import { aiConfigured, generateText } from '../server/gemini.js';
+import { aiConfigured, generateSpeech, generateText } from '../server/gemini.js';
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import {
-  buildArenaPrompt,
   buildCompanionPrompt,
-  buildVoicePrompt,
   resolveAgent,
   sanitizeContext,
   sanitizeHistory,
 } from '../server/prompts.js';
 import { readSession } from '../server/session.js';
-import { unlockedTier, voiceNotesBought } from '../server/chain.js';
+import { unlockedTier } from '../server/chain.js';
 import { chargeMessage, entitlement } from '../server/billing.js';
 import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
 
 const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
-const arenaLimit = rateLimiter({ limit: 6, windowMs: 60_000 });
 
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 
@@ -35,6 +32,8 @@ function parseCompanionReply(raw) {
       ? { type: parsed.media.type === 'clip' ? 'clip' : 'photo', scene: clip(parsed.media.scene, 300) }
       : null;
   return {
+    heard: parsed.heard ? clip(parsed.heard, 1000) : null,
+    replyAs: parsed.reply_as === 'voice' ? 'voice' : 'text',
     posture: clip(parsed.posture, 30) || null,
     bubbles: bubbles.length ? bubbles : ['...'],
     media,
@@ -45,31 +44,27 @@ function parseCompanionReply(raw) {
   };
 }
 
+const AUDIO_TYPES = ['audio/wav', 'audio/mp3', 'audio/mpeg', 'audio/ogg', 'audio/webm', 'audio/aac', 'audio/flac'];
+
+function sanitizeAudio(a) {
+  if (!a) return null;
+  const mimeType = String(a.mimeType || '').split(';')[0].toLowerCase();
+  const data = String(a.data || '');
+  if (!AUDIO_TYPES.includes(mimeType)) throw new HttpError(400, 'Unsupported audio format');
+  if (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 3_500_000) throw new HttpError(413, 'Voice note too long (max 60 seconds)');
+  return { mimeType, data };
+}
+
 export const POST = withErrors(async (request) => {
   checkOrigin(request);
-  const body = await readJson(request);
-  const mode = body.mode || 'companion';
+  // Voice notes are sent as 16 kHz mono WAV (≤ 60 s ≈ 2.6 MB base64).
+  const body = await readJson(request, 4 * 1024 * 1024);
   const ip = clientIp(request);
-  const limiter = mode === 'arena' ? arenaLimit : chatLimit;
-  if (!limiter(ip)) throw new HttpError(429, 'Slow down a little and try again in a minute');
+  if (!chatLimit(ip)) throw new HttpError(429, 'Slow down a little and try again in a minute');
   if (!aiConfigured()) throw new HttpError(503, 'AI is not configured on this deployment');
 
   const agent = resolveAgent(body.agent);
   const session = readSession(request);
-
-  if (mode === 'arena') {
-    const text = await generateText(buildArenaPrompt(agent, body.topic), sanitizeHistory(body.history));
-    return json({ text: clip(text, 600) });
-  }
-
-  if (mode === 'voice') {
-    if (!session) throw new HttpError(401, 'Sign in with your wallet to use voice notes');
-    if ((await voiceNotesBought(session, agent.handle)) < 1) {
-      throw new HttpError(402, 'Unlock a voice note on-chain first');
-    }
-    const text = await generateText(buildVoicePrompt(agent), sanitizeHistory(body.history));
-    return json({ text: clip(text, 600) });
-  }
 
   // Free users have a daily message allowance; subscribers are unlimited.
   const ent = await entitlement(request);
@@ -78,17 +73,32 @@ export const POST = withErrors(async (request) => {
   // The tier comes from the chain, never from the client.
   const tier = session ? await unlockedTier(session, agent.handle) : 0;
   const history = sanitizeHistory(body.history);
-  const prompt = buildCompanionPrompt(agent, sanitizeContext(body.context), tier);
+  const audio = sanitizeAudio(body.audio);
+  if (audio) {
+    // The user's latest turn is a voice note: let the model hear it.
+    history[history.length - 1].parts.push({ inlineData: audio });
+  }
+  const prompt = buildCompanionPrompt(agent, sanitizeContext(body.context), tier, { voiceIn: Boolean(audio) });
   const raw = await generateText(prompt, history, { json: true });
   const reply = parseCompanionReply(raw);
+  if (!audio) reply.heard = null;
 
   // Images only when the user explicitly asked, and only if their plan includes them.
-  const lastUser = [...history].reverse().find((m) => m.role === 'user')?.parts[0].text || '';
+  const lastUser = reply.heard || [...history].reverse().find((m) => m.role === 'user')?.parts[0].text || '';
   let imageNote = null;
   if (!IMAGE_REQUEST_RE.test(lastUser)) reply.media = null;
   else if (reply.media && ent.plan.imagesPerDay <= 0) {
     reply.media = null;
     imageNote = 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.';
   }
-  return json({ ...reply, tier, imageNote, plan: ent.plan.id });
+  // Voice replies: the model chooses (usually voice when it was spoken to). Text is the fallback.
+  let voice = null;
+  if (reply.replyAs === 'voice' || body.wantVoice) {
+    try {
+      voice = await generateSpeech(agent, reply.bubbles.join(' '));
+    } catch (err) {
+      console.error('tts failed:', err?.message);
+    }
+  }
+  return json({ ...reply, voice, tier, imageNote, plan: ent.plan.id });
 });

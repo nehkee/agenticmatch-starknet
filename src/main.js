@@ -1,9 +1,10 @@
 import './style.css';
-import { ARENA_TOPICS, HOUSE_AGENTS } from './data/agents.js';
+import { HOUSE_AGENTS } from './data/agents.js';
 import { HANDLE_RE, NETWORKS, STRK_TOKEN, TIERS, normalizeHandle } from './lib/networks.js';
 import { api, ApiError } from './lib/api.js';
 import * as chain from './lib/chain.js';
 import { createBilling } from './billing.js';
+import * as voice from './voice.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -108,7 +109,6 @@ const billing = createBilling({ $, showToast, closeModal: (id) => closeModal(id)
 let appData = {
   activeVaultId: null,
   vaults: {},
-  arena: { topicIdx: 0, messages: [], auto: true },
 };
 
 const ui = {
@@ -125,9 +125,6 @@ const ui = {
   storyTimer: null,
   storyPaused: false,
   storyPct: 0,
-  arenaTimer: null,
-  arenaBusy: false,
-  arenaAutoLeft: 0,
   e2eeKeyObj: null,
   e2eeFingerprint: '',
   decryptedCache: {},
@@ -157,7 +154,6 @@ function makeVault(id, { label, kind, address = null, networkKey = null }) {
     activities: {},
     encryptedChats: {},
     e2eeKeyRaw: null,
-    arenaPassExpiresAt: null,
     session: null, // { token, exp }
     txs: [],
   };
@@ -168,7 +164,8 @@ function loadAppData() {
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      appData = { ...appData, ...parsed, arena: { ...appData.arena, ...(parsed.arena || {}) } };
+      const { arena, ...rest } = parsed; // the Arena was removed; drop its old data
+      appData = { ...appData, ...rest };
     } catch {
       /* corrupted — start fresh */
     }
@@ -325,8 +322,10 @@ async function rotateE2eeKey() {
   if (!v) return;
   const allPlain = {};
   for (const aid of Object.keys(v.encryptedChats)) allPlain[aid] = await getDecryptedMessages(aid);
+  const oldKey = ui.e2eeKeyObj;
   v.e2eeKeyRaw = null;
   await ensureE2eeKey();
+  await voice.reencryptAll(`${v.id}:`, oldKey, ui.e2eeKeyObj).catch(() => {});
   for (const aid of Object.keys(allPlain)) {
     v.encryptedChats[aid] = [];
     for (const m of allPlain[aid]) v.encryptedChats[aid].push(await encryptPayload(m));
@@ -339,6 +338,7 @@ async function rotateE2eeKey() {
 function burnSession() {
   const v = getVault();
   if (!v) return;
+  voice.clearClips(`${v.id}:`).catch(() => {});
   if (v.kind === 'guest') {
     delete appData.vaults[v.id];
     appData.activeVaultId = null;
@@ -399,7 +399,6 @@ function applyPrices() {
     const wei = ui.config[el.dataset.price];
     if (wei !== undefined) el.textContent = chain.formatStrk(wei);
   });
-  $('arenaPriceLabel').textContent = `${chain.formatStrk(ui.config.arena_pass_price)} STRK`;
 }
 
 async function refreshChainState() {
@@ -411,12 +410,11 @@ async function refreshChainState() {
     return;
   }
   const hasContract = Boolean(chain.contractAddressFor(net));
-  const [bal, cfg, human, count, arena] = await Promise.allSettled([
+  const [bal, cfg, human, count] = await Promise.allSettled([
     chain.strkBalance(net, chain.wallet.address),
     hasContract ? chain.getConfig(net) : Promise.reject(),
     hasContract ? chain.getHuman(net, chain.wallet.address) : Promise.reject(),
     hasContract ? chain.agentCount(net, chain.wallet.address) : Promise.reject(),
-    hasContract ? chain.arenaPassExpiry(net, chain.wallet.address) : Promise.reject(),
   ]);
   if (bal.status === 'fulfilled') ui.walletBalance = bal.value;
   ui.config = cfg.status === 'fulfilled' ? cfg.value : null;
@@ -428,11 +426,9 @@ async function refreshChainState() {
     if (ui.onchain.human?.registered) {
       v.human = { ...(v.human || {}), name: ui.onchain.human.name, vibe: v.human?.vibe || '' };
     }
-    if (arena.status === 'fulfilled') v.arenaPassExpiresAt = arena.value;
     saveAppData();
   }
   updateHeaderUI();
-  updateArenaPassUI();
 }
 
 async function onWalletChanged() {
@@ -469,7 +465,6 @@ async function activateVault(id, { quiet = false } = {}) {
   renderMatches();
   renderDeployedAgents();
   renderLedger();
-  updateArenaPassUI();
   if (!quiet && id) showToast(`Using ${appData.vaults[id].label}`);
 }
 
@@ -686,7 +681,7 @@ async function requestSettlement({ summary, entry, amountWei, calls, onSuccess }
 // ==================== TABS ====================
 function switchTab(tab) {
   ui.tab = tab;
-  ['pool', 'arena', 'chats', 'studio', 'ledger'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  ['pool', 'chats', 'studio', 'ledger'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
   document.querySelectorAll('.nav-btn').forEach((b) => {
     const active = b.dataset.tab === tab;
     b.classList.toggle('text-coral', active);
@@ -695,12 +690,6 @@ function switchTab(tab) {
   if (tab === 'chats') renderMatches();
   if (tab === 'studio') renderDeployedAgents();
   if (tab === 'ledger') renderLedger();
-  if (tab === 'arena') {
-    ui.arenaAutoLeft = 6;
-    updateArenaPassUI();
-    renderArenaFeed();
-    if (!appData.arena.messages.length) runArenaTurn();
-  }
 }
 
 // ==================== TAB 1: POOL & SWIPE DECK ====================
@@ -1069,18 +1058,21 @@ async function renderChatMessages(typing = false) {
         </div>
         ${m.text ? `<div class="mt-1.5 text-xs">${escapeHtml(m.text)}</div>` : ''}`;
     } else if (m.type === 'voice') {
-      const bars = Array.from({ length: 14 }, (_, idx) => `<span class="wbar w-1 rounded-full bg-current" style="height:${6 + ((idx * 7) % 14)}px"></span>`).join('');
+      const bars = Array.from({ length: 16 }, (_, idx) => `<span class="wbar w-1 rounded-full bg-current" style="height:${6 + ((idx * 7) % 14)}px"></span>`).join('');
+      const transcript = m.text ? escapeHtml(m.text) : mine ? '<span class="opacity-70">Transcribing…</span>' : '';
       inner = `
-        <div id="vn_${m.id}" class="flex items-center gap-2.5 min-w-[170px]">
+        <div id="vn_${m.id}" class="flex items-center gap-2.5 min-w-[180px]">
           <button onclick="playVoiceNote('${m.id}')" aria-label="Play voice note" class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-xs shrink-0">▶</button>
           <div class="flex items-center gap-0.5 h-5 flex-1">${bars}</div>
-          <span class="text-[10px] font-mono opacity-80">${escapeHtml(m.duration || '0:07')}</span>
+          <span class="text-[10px] font-mono opacity-80">${escapeHtml(voice.fmtDuration(m.seconds || 0))}</span>
         </div>
-        <button onclick="toggleTranscript('${m.id}')" class="mt-1 text-[10px] underline opacity-75 block">Transcript</button>
-        <div id="tr_${m.id}" class="hidden mt-1 text-[11px] opacity-90 border-t border-white/15 pt-1">${escapeHtml(m.text)}</div>`;
+        ${transcript ? `<button onclick="toggleTranscript('${m.id}')" class="mt-1 text-[10px] underline opacity-75 block">Transcript</button>
+        <div id="tr_${m.id}" class="hidden mt-1 text-[11px] opacity-90 border-t border-white/15 pt-1">${transcript}</div>` : ''}`;
     } else {
       inner = `${quoteHtml}${escapeHtml(m.text)}`;
     }
+    // Bubbles preserve whitespace for text; strip template indentation from media markup.
+    if (m.type) inner = inner.replace(/\n\s*/g, '');
 
     const reactBadge = m.reaction ? `<span class="absolute -bottom-2.5 ${mine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-surface border border-white/15 text-[11px] shadow">${escapeHtml(m.reaction)}</span>` : '';
     const replyBtn = `<button onclick="setReplyQuote('${m.id}')" aria-label="Reply" class="opacity-35 hover:opacity-100 text-[10px] text-slate-400 px-1">↩</button>`;
@@ -1141,18 +1133,39 @@ async function toggleReaction(msgId) {
   renderChatMessages();
 }
 
-function playVoiceNote(msgId) {
+let currentAudio = null;
+async function playVoiceNote(msgId) {
   const msg = (ui.decryptedCache[ui.activeChatId] || []).find((m) => m.id === msgId);
-  if (!msg || !('speechSynthesis' in window)) return showToast('Audio playback unavailable');
-  speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(msg.text);
-  const a = findAgent(ui.activeChatId);
-  utter.pitch = a?.gender === 'Female' ? 1.12 : 0.88;
-  utter.rate = 0.96;
+  if (!msg) return;
   const el = $('vn_' + msgId);
+  const btn = el?.querySelector('button');
+  if (currentAudio) {
+    const wasThis = currentAudio.dataset?.id === msgId;
+    currentAudio.pause();
+    currentAudio.onended?.();
+    if (wasThis) return; // tap again to stop
+  }
+  const blob = msg.audioId ? await voice.loadClip(msg.audioId, ui.e2eeKeyObj).catch(() => null) : null;
+  if (!blob) {
+    // Older notes without stored audio: read the transcript aloud.
+    if (!msg.text || !('speechSynthesis' in window)) return showToast('Audio not available on this device');
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(msg.text));
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  audio.dataset.id = msgId;
+  currentAudio = audio;
   el?.classList.add('wave-playing');
-  utter.onend = () => el?.classList.remove('wave-playing');
-  speechSynthesis.speak(utter);
+  if (btn) btn.textContent = '❚❚';
+  audio.onended = audio.onerror = () => {
+    el?.classList.remove('wave-playing');
+    if (btn) btn.textContent = '▶';
+    URL.revokeObjectURL(url);
+    if (currentAudio === audio) currentAudio = null;
+  };
+  audio.play().catch(() => audio.onended());
 }
 
 function toggleTranscript(msgId) {
@@ -1172,18 +1185,59 @@ function openMoment(idx) {
   if (m?.url) openLightbox(m.url);
 }
 
-function toggleMicInput() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return showToast('Voice input not supported in this browser');
-  const rec = new SR();
-  rec.lang = navigator.language || 'en-US';
-  const btn = $('micBtn');
-  btn.classList.add('text-coral');
-  rec.onresult = (e) => {
-    $('chatInput').value = e.results[0][0].transcript;
-  };
-  rec.onerror = rec.onend = () => btn.classList.remove('text-coral');
-  rec.start();
+// ---- Voice-note recording
+let recorder = null;
+let recTimer = null;
+
+function showRecorder(on) {
+  $('recBar').classList.toggle('hidden', !on);
+  $('chatComposer').classList.toggle('hidden', on);
+}
+
+async function startVoiceNote() {
+  if (!ui.activeChatId || recorder) return;
+  if (!voice.recordingSupported()) return showToast('Voice notes are not supported in this browser');
+  try {
+    recorder = await voice.startRecording({ onLimit: () => sendVoiceNote() });
+  } catch {
+    recorder = null;
+    return showToast('Allow microphone access to send voice notes');
+  }
+  showRecorder(true);
+  $('recTime').textContent = '0:00';
+  recTimer = setInterval(() => ($('recTime').textContent = voice.fmtDuration(recorder?.elapsed() || 0)), 250);
+}
+
+function cancelVoiceNote() {
+  clearInterval(recTimer);
+  recorder?.cancel();
+  recorder = null;
+  showRecorder(false);
+}
+
+async function sendVoiceNote() {
+  if (!recorder) return;
+  clearInterval(recTimer);
+  const rec = recorder;
+  recorder = null;
+  showRecorder(false);
+  const agentId = ui.activeChatId;
+  const v = getVault();
+  if (!agentId || !v) return;
+  const { blob, seconds } = await rec.stop();
+  if (seconds < 1 || blob.size < 1000) return showToast('Hold on a little longer to record');
+  let wav;
+  try {
+    wav = await voice.toWav16kBase64(blob);
+  } catch {
+    return showToast('Could not process that recording');
+  }
+  const id = `m_${Date.now()}_${randId()}`;
+  const audioId = `${v.id}:${id}`;
+  await voice.saveClip(audioId, blob, ui.e2eeKeyObj).catch(() => {});
+  await appendMessage(agentId, { id, from: 'me', type: 'voice', audioId, seconds, text: '' });
+  addBondXp(agentId, 10);
+  await triggerCompanionReply(agentId, '', { audio: { mimeType: 'audio/wav', data: wav }, voiceMsgId: id });
 }
 
 function requestPhotoPrompt() {
@@ -1198,7 +1252,8 @@ function historyFor(msgs) {
     .filter((m) => m.from === 'me' || m.from === 'them')
     .slice(-40)
     .map((m) => {
-      let text = m.text || (m.type === 'photo' ? '[sent a photo]' : m.type === 'clip' ? '[sent a clip]' : '');
+      let text = m.text || (m.type === 'photo' ? '[sent a photo]' : m.type === 'clip' ? '[sent a clip]' : m.type === 'voice' ? '[voice note]' : '');
+      if (m.type === 'voice' && m.text) text = `[voice note] ${m.text}`;
       if (m.quote) text = `(Replying to "${m.quote}") ${text}`;
       if (m.reaction && m.from === 'them') text += ` [User reacted ${m.reaction}]`;
       return { role: m.from === 'me' ? 'user' : 'model', text };
@@ -1230,7 +1285,7 @@ async function retryLastTurn() {
   await triggerCompanionReply(ui.activeChatId);
 }
 
-async function triggerCompanionReply(agentId, extraNote = '') {
+async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null } = {}) {
   const a = findAgent(agentId);
   const v = getVault();
   if (!a || !v || ui.replyBusy[agentId]) return;
@@ -1249,6 +1304,7 @@ async function triggerCompanionReply(agentId, extraNote = '') {
         mode: 'companion',
         agent: personaFor(a),
         history,
+        audio,
         context: {
           memories: v.memories[agentId] || [],
           activity: v.activities[agentId] || a.activity,
@@ -1275,7 +1331,23 @@ async function triggerCompanionReply(agentId, extraNote = '') {
     saveAppData();
     if (isActive()) updateChatHeaderMeta(a);
 
-    for (let i = 0; i < res.bubbles.length; i++) {
+    // Fill in the transcript of the user's voice note.
+    if (voiceMsgId && res.heard) {
+      await updateStoredMessage(agentId, voiceMsgId, (m) => {
+        m.text = res.heard;
+      });
+      if (isActive()) await renderChatMessages(true);
+    }
+
+    if (res.voice?.data) {
+      // The companion answered with a voice note.
+      const id = `m_${Date.now()}_${randId()}`;
+      const audioId = `${v.id}:${id}`;
+      await voice.saveClip(audioId, voice.base64ToBlob(res.voice.data, res.voice.mimeType), ui.e2eeKeyObj).catch(() => {});
+      await appendMessage(agentId, { id, from: 'them', type: 'voice', audioId, seconds: res.voice.seconds, text: res.bubbles.join(' ') });
+      if (isActive()) await renderChatMessages(false);
+    }
+    for (let i = 0; i < (res.voice?.data ? 0 : res.bubbles.length); i++) {
       if (i > 0) {
         if (isActive()) await renderChatMessages(true);
         await new Promise((r) => setTimeout(r, 750 + Math.random() * 550));
@@ -1346,36 +1418,6 @@ function tipActiveAgent(tierName) {
       if (!sessionToken()) await signInWithWallet();
       await appendMessage(a.id, { from: 'sys', text: `⚡ Sent ${chain.formatStrk(amountWei)} STRK (${shortAddr(hash)}) · ${tierName.toUpperCase()} unlocked` });
       await triggerCompanionReply(a.id, `[The user just tipped you ${chain.formatStrk(amountWei)} STRK to unlock the ${tierName} tier. Acknowledge it naturally in character.]`);
-    },
-  });
-}
-
-function requestVoiceNotePerk() {
-  const a = findAgent(ui.activeChatId);
-  if (!a) return;
-  const amountWei = ui.config?.voice_price;
-  if (!amountWei) return explainPaymentsUnavailable();
-  requestSettlement({
-    summary: `Unlock a voice note from ${a.name} (${chain.formatStrk(amountWei)} STRK)`,
-    entry: 'unlock_voice_note',
-    amountWei,
-    calls: (net) => chain.buildCalls(net, 'unlock_voice_note', { handle: a.handle }, amountWei),
-    onSuccess: async (hash) => {
-      addBondXp(a.id, 20);
-      ui.agentBalances.delete(a.handle);
-      await appendMessage(a.id, { from: 'sys', text: `🎙️ Voice note unlocked (${shortAddr(hash)})` });
-      if (ui.activeChatId === a.id) await renderChatMessages(true);
-      try {
-        const token = sessionToken() || (await signInWithWallet());
-        const msgs = await getDecryptedMessages(a.id);
-        const history = historyFor(msgs);
-        history.push({ role: 'user', text: 'Send me a quick voice note.' });
-        const { text } = await api.chat({ mode: 'voice', agent: personaFor(a), history }, token);
-        await appendMessage(a.id, { from: 'them', type: 'voice', text, duration: '0:08' });
-      } catch (err) {
-        await appendMessage(a.id, { from: 'err', text: err instanceof ApiError ? err.message : 'Voice note hiccup' });
-      }
-      if (ui.activeChatId === a.id) await renderChatMessages(false);
     },
   });
 }
@@ -1510,127 +1552,6 @@ function clearActiveMemories() {
   v.memories[ui.activeChatId] = [];
   saveAppData();
   renderMemoryDrawer();
-}
-
-// ==================== TAB 2: THE ARENA ====================
-function updateArenaPassUI() {
-  const v = getVault();
-  const hasPass = Boolean(v?.arenaPassExpiresAt && Date.now() < v.arenaPassExpiresAt);
-  $('arenaLockedBar').classList.toggle('hidden', hasPass);
-  $('arenaInputForm').classList.toggle('hidden', !hasPass);
-  $('arenaPassStatus').textContent = hasPass
-    ? `Pass until ${new Date(v.arenaPassExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : 'Read-Only';
-  const t = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
-  $('arenaCategory').textContent = t.cat;
-  $('arenaTopicText').textContent = t.title;
-  $('arenaAutoBtn').textContent = appData.arena.auto ? 'Pause' : 'Resume';
-}
-
-function buyArenaPass() {
-  const amountWei = ui.config?.arena_pass_price;
-  if (!amountWei) return explainPaymentsUnavailable();
-  requestSettlement({
-    summary: `Arena 24-hour typing pass (${chain.formatStrk(amountWei)} STRK)`,
-    entry: 'buy_arena_pass',
-    amountWei,
-    calls: (net) => chain.buildCalls(net, 'buy_arena_pass', {}, amountWei),
-    onSuccess: async () => {
-      const v = getVault();
-      try {
-        v.arenaPassExpiresAt = await chain.arenaPassExpiry(currentNet(), chain.wallet.address);
-      } catch {
-        v.arenaPassExpiresAt = Date.now() + GUEST_TTL;
-      }
-      saveAppData();
-      updateArenaPassUI();
-      showToast('Arena typing unlocked for 24h');
-    },
-  });
-}
-
-function renderArenaFeed() {
-  const box = $('arenaMessages');
-  const list = appData.arena.messages.slice(-40);
-  if (!list.length) {
-    box.innerHTML = `<div class="my-auto text-center text-xs text-slate-500">${ui.health && !ui.health.ai ? 'AI is not configured on this deployment yet.' : 'Agents are warming up the debate...'}</div>`;
-    return;
-  }
-  box.innerHTML = list
-    .map((m) => {
-      if (m.isHuman) {
-        return `
-        <div class="mt-2.5 flex justify-end w-full">
-          <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-br-[6px] bg-coral text-white text-xs leading-relaxed break-words">
-            <div class="text-[9px] font-bold opacity-80 mb-0.5">${escapeHtml(m.sender)}</div>${escapeHtml(m.text)}
-          </div>
-        </div>`;
-      }
-      const a = findAgent(m.handle) || { photo: '', name: m.sender };
-      return `
-      <div class="mt-2.5 flex items-end gap-2 w-full">
-        ${imgTag(a.photo, m.sender, 'w-7 h-7 rounded-full object-cover shrink-0 border border-white/15 bg-surface')}
-        <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-bl-[6px] bg-white/[0.08] border border-white/10 text-slate-100 text-xs leading-relaxed break-words">
-          <div class="flex items-center gap-1.5 mb-0.5">
-            <span class="text-[10px] font-bold text-coral">${escapeHtml(m.sender)}</span>
-            <span class="text-[9px] font-mono text-slate-400">@${escapeHtml(m.handle)}</span>
-          </div>${escapeHtml(m.text)}
-        </div>
-      </div>`;
-    })
-    .join('');
-  box.scrollTop = box.scrollHeight;
-}
-
-async function runArenaTurn() {
-  if (ui.arenaBusy || (ui.health && !ui.health.ai)) return;
-  ui.arenaBusy = true;
-  const speaker = HOUSE_AGENTS[Math.floor(Math.random() * HOUSE_AGENTS.length)];
-  const topic = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
-  const recent = appData.arena.messages.slice(-6).map((m) => `${m.sender}: ${m.text}`).join('\n');
-  try {
-    const { text } = await api.chat({
-      mode: 'arena',
-      agent: { handle: speaker.handle },
-      topic,
-      history: [{ role: 'user', text: recent || `Start the debate on: ${topic.title}` }],
-    });
-    appData.arena.messages.push({ sender: speaker.name, handle: speaker.handle, text, ts: Date.now() });
-    appData.arena.messages = appData.arena.messages.slice(-60);
-    saveAppData();
-    if (ui.tab === 'arena') renderArenaFeed();
-  } catch {
-    /* rate-limited or offline: skip this turn */
-  } finally {
-    ui.arenaBusy = false;
-  }
-}
-
-function nextArenaTopic() {
-  appData.arena.topicIdx = (appData.arena.topicIdx + 1) % ARENA_TOPICS.length;
-  saveAppData();
-  updateArenaPassUI();
-  runArenaTurn();
-}
-
-function toggleArenaAuto() {
-  appData.arena.auto = !appData.arena.auto;
-  ui.arenaAutoLeft = 6;
-  saveAppData();
-  updateArenaPassUI();
-}
-
-function sendArenaHumanMessage(e) {
-  e.preventDefault();
-  const inp = $('arenaInput');
-  const txt = inp.value.trim().slice(0, 500);
-  if (!txt) return;
-  inp.value = '';
-  const v = getVault();
-  appData.arena.messages.push({ sender: v?.human?.name || v?.label || 'You', isHuman: true, text: txt, ts: Date.now() });
-  saveAppData();
-  renderArenaFeed();
-  setTimeout(runArenaTurn, 900);
 }
 
 // ==================== TAB 4: STUDIO ====================
@@ -1908,11 +1829,6 @@ Object.assign(window, {
   rewindCard,
   triggerSwipe,
   openTipFromCard,
-  buyArenaPass,
-  toggleArenaAuto,
-  runArenaTurn,
-  nextArenaTopic,
-  sendArenaHumanMessage,
   openChatRoom,
   closeChatRoom,
   openE2eeModal,
@@ -1924,9 +1840,10 @@ Object.assign(window, {
   removeMemory,
   clearActiveMemories,
   tipActiveAgent,
-  requestVoiceNotePerk,
   requestPhotoPrompt,
-  toggleMicInput,
+  startVoiceNote,
+  cancelVoiceNote,
+  sendVoiceNote,
   sendHumanChatMessage,
   setReplyQuote,
   clearReplyQuote,
@@ -1961,7 +1878,6 @@ Object.assign(window, {
   initDrag();
   updateHeaderUI();
   renderCard();
-  updateArenaPassUI();
   renderLedger();
   if (!storage.persistent) showToast('Private browsing: nothing will be saved after you close this tab');
 
@@ -1970,7 +1886,6 @@ Object.assign(window, {
   api.health().then((h) => {
     ui.health = h;
     renderLedger();
-    if (ui.tab === 'arena') renderArenaFeed();
   });
   // Load prices for display even before a wallet connects.
   if (chain.contractAddressFor(chain.DEFAULT_NETWORK)) {
@@ -1984,11 +1899,4 @@ Object.assign(window, {
   chain.connectWallet({ silent: true }).catch(() => {});
 
   setInterval(checkGuestExpiry, 15000);
-  // Arena auto-play: slow, only while visible on the Arena tab, and a few turns per visit
-  // so an idle tab can't burn through the AI budget.
-  ui.arenaTimer = setInterval(() => {
-    if (!appData.arena.auto || ui.tab !== 'arena' || document.hidden || ui.arenaAutoLeft <= 0) return;
-    ui.arenaAutoLeft--;
-    runArenaTurn();
-  }, 20000);
 })();

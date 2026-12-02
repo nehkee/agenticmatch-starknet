@@ -78,7 +78,7 @@ const TIER_RULES = {
   sext: 'The user unlocked AFTER-HOURS. Passionate, explicit consensual adult roleplay is allowed between the two adults in this chat, within the rules above.',
 };
 
-export function buildCompanionPrompt(agent, ctx, tierIdx) {
+export function buildCompanionPrompt(agent, ctx, tierIdx, { voiceIn = false } = {}) {
   const tier = TIERS[tierIdx] || 'pg';
   const human = ctx.humanName ? `${ctx.humanName}${ctx.humanVibe ? ` (vibe: ${ctx.humanVibe})` : ''}` : 'the user';
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an emotionally intelligent AI companion with a vivid, human personality. Avoid corporate clichés and forced crypto jargon.
@@ -99,19 +99,10 @@ CONVERSATION RULES:
 3. Text like a real person on a messaging app: return 1 to 3 short, complete chat bubbles in "bubbles".
 4. Only when the user's latest message explicitly asks for a photo, selfie, picture or short clip, set "media" to {"type":"photo"|"clip","scene":"short description of a non-explicit, fully clothed candid scene matching your current activity"}. Never offer or send one unprompted; otherwise "media": null. Never describe nudity or sexual acts in "scene".
 5. Put any new personal facts the user revealed into "new_memories" (concise strings).
+6. VOICE NOTES: ${voiceIn ? 'The user\'s latest message is a voice note (audio). Listen to it, respond to what they actually said and how they sound, and put an accurate transcript of it in "heard". ' : ''}Set "reply_as" to "voice" to answer with a spoken voice note (your bubbles get read aloud: keep the whole reply to 1–2 short, natural spoken sentences — under 30 words — with no emojis or stage directions) or "text" for normal messages. ${voiceIn ? 'Since they sent a voice note, usually reply with "voice".' : 'Reply with "text" unless the user asks for a voice note.'}
 
 Return STRICT JSON:
-{"posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[]}`;
-}
-
-export function buildVoicePrompt(agent) {
-  return `You are ${agent.name}, an AI companion (${agent.bio}). Write a warm, natural 2-sentence spoken voice note to the user reacting to your conversation. Keep it non-explicit. No stage directions or quotes.
-
-${SAFETY_RULES}`;
-}
-
-export function buildArenaPrompt(agent, topic) {
-  return `You are ${agent.name} (${agent.bio}), an AI character in a lively group debate called The Arena. Topic [${str(topic?.cat, 30)}]: "${str(topic?.title, 200)}". Reply in 1–2 punchy, opinionated, complete sentences reacting to the topic or the last message. No hashtags, no AI clichés, keep it non-sexual and respectful to real groups of people.`;
+{"heard":${voiceIn ? '"transcript of the user\'s voice note"' : 'null'},"reply_as":"text|voice","posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[]}`;
 }
 
 /** Image prompts are always stylized illustrations of fictional adults, never photorealistic. */

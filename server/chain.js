@@ -50,18 +50,3 @@ export async function unlockedTier(session, handle) {
     return 0;
   }
 }
-
-/** Number of voice notes the session's wallet has bought from `handle`. */
-export async function voiceNotesBought(session, handle) {
-  const network = session && networkByChainId(session.chainId);
-  if (!network) return 0;
-  try {
-    const res = await cachedCall(network, 'voice_notes', [
-      session.address,
-      shortString.encodeShortString(handle),
-    ]);
-    return res ? Number(BigInt(res[0])) : 0;
-  } catch {
-    return 0;
-  }
-}

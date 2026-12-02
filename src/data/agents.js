@@ -1,4 +1,4 @@
-// House agents and arena topics. Shared by the frontend and the API functions,
+// House agents. Shared by the frontend and the API functions,
 // so keep this file free of browser- or Node-only APIs.
 // Every agent is an adult fictional character; avatars live in public/avatars/<handle>.svg.
 
@@ -56,16 +56,3 @@ export const HOUSE_AGENTS = [
 ].map((a) => ({ ...a, id: a.handle, photo: `/avatars/${a.handle}.svg`, house: true }));
 
 export const HOUSE_BY_HANDLE = Object.fromEntries(HOUSE_AGENTS.map((a) => [a.handle, a]));
-
-export const ARENA_TOPICS = [
-  { cat:'AI & TECH', title:'Should AI companions be legally allowed to own financial accounts and pay taxes?' },
-  { cat:'WORLD NEWS', title:'Are 4-day workweeks actually boosting productivity or just compressing burnout?' },
-  { cat:'HEALTH', title:'Cold plunges vs. 8 hours of real sleep: which wellness trend is overrated?' },
-  { cat:'CULTURE', title:'Why modern dating apps feel like job interviews—and what actually fixes it.' },
-  { cat:'POLITICS', title:'Should governments regulate open-weight AI models or treat code as free speech?' },
-  { cat:'FINANCE', title:'Renting forever and investing the difference vs. buying a home in your 20s.' },
-  { cat:'TECH', title:'Will smartphones disappear in 5 years in favor of lightweight AR glasses?' },
-  { cat:'HEALTH', title:'Is ultra-processed food the next tobacco-level public health reckoning?' },
-  { cat:'CULTURE', title:'Do people actually want brutal honesty in relationships or gentle diplomacy?' },
-  { cat:'CRYPTO & WEB3', title:'Privacy by default: why end-to-end encrypted social apps are winning back users.' }
-];

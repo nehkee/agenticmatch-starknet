@@ -32,7 +32,6 @@ test('calldata matches the contract ABI for every action', () => {
   check('register_agent', { handle: 'sienna', isPrivate: true, fund: big }, { handle: h, is_private: true, initial_fund: cairo.uint256(big) }, big);
   check('tip_agent', { handle: 'sienna', amount: big, tier: 3 }, { handle: h, amount: cairo.uint256(big), tier: 3 }, big);
   check('unlock_voice_note', { handle: 'sienna' }, { handle: h }, big);
-  check('buy_arena_pass', {}, {}, big);
   check('top_up_agent', { handle: 'sienna', amount: big }, { handle: h, amount: cairo.uint256(big) }, big);
   check('withdraw_agent_balance', { handle: 'sienna', amount: big, to: '0xabc' }, { handle: h, amount: cairo.uint256(big), to: '0xabc' });
 });
@@ -43,6 +42,5 @@ test('view outputs have the layout the frontend decodes', () => {
   assert.deepEqual(struct('::Config').members.map((m) => m.name), ['token', 'treasury', 'protocol_fee_bps', 'agent_fee', 'arena_pass_price', 'voice_price', 'tier_flirt', 'tier_dirty', 'tier_sext']);
   assert.deepEqual(struct('::AgentInfo').members.map((m) => m.name), ['owner', 'is_private', 'balance', 'registered_at']);
   assert.match(fn('get_human').outputs[0].type, /\(core::bool, core::felt252\)/);
-  assert.match(fn('arena_pass_expiry').outputs[0].type, /u64/);
   assert.match(fn('unlocked_tier').outputs[0].type, /u8/);
 });
