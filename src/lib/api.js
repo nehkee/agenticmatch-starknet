@@ -40,6 +40,7 @@ export const api = {
   billing: (body, token) => post('/api/billing', body, token),
   challenge: (address, chainId) => post('/api/session', { action: 'challenge', address, chainId }),
   verify: (token, signature, address) => post('/api/session', { action: 'verify', token, signature, address }),
+  googleVerify: (credential) => post('/api/session', { kind: 'google', action: 'verify', credential }),
   evmChallenge: (address) => post('/api/session', { kind: 'evm', action: 'challenge', address }),
   evmVerify: (token, signature, message) => post('/api/session', { kind: 'evm', action: 'verify', token, signature, message }),
 };

@@ -310,7 +310,7 @@
   <div id="walletModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-3">
     <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-white/10 max-h-[88vh] overflow-y-auto no-scrollbar">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold">Identity &amp; Wallet</h3>
+        <h3 class="text-sm font-extrabold">Sign in</h3>
         <button onclick="closeModal('walletModal')" aria-label="Close" class="text-slate-400 text-lg">✕</button>
       </div>
 
@@ -337,6 +337,10 @@
       </div>
 
       <div id="connectButtons" class="space-y-2">
+        <div id="googleBtnWrap" class="w-full flex flex-col items-center gap-1">
+          <div id="googleBtn" class="min-h-[44px] flex justify-center"></div>
+          <span class="text-[10px] text-slate-500">Chat and subscribe — no crypto wallet needed to sign in</span>
+        </div>
         <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white text-left">
           <span class="block">Connect Starknet wallet</span>
           <span class="block text-[10px] font-mono font-normal opacity-80">Ready, Braavos · tips, companions, subscriptions</span>

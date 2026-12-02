@@ -135,3 +135,33 @@ test('EVM sign-in: a real personal_sign signature verifies; tampering fails', as
   assert.equal(verifyEvmChallenge({ token, signature, message: message + ' ' }).error, 'Message mismatch');
   assert.equal(verifyEvmChallenge({ token, signature: signMsg('something else'), message }).error, 'Signature rejected');
 });
+
+test('Google sign-in: verifies RS256 ID tokens for our client id only', async () => {
+  const { generateKeyPairSync, createSign } = await import('node:crypto');
+  const { verifyGoogleIdToken, googleSession } = await import('../server/google.js');
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const keys = [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }];
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const mint = (claims, kid = 'k1') => {
+    const h = b64({ alg: 'RS256', kid, typ: 'JWT' });
+    const p = b64(claims);
+    const s = createSign('RSA-SHA256').update(`${h}.${p}`).sign(privateKey).toString('base64url');
+    return `${h}.${p}.${s}`;
+  };
+  const clientId = 'abc.apps.googleusercontent.com';
+  const good = { iss: 'https://accounts.google.com', aud: clientId, sub: '1234567890', email: 'a@gmail.com', email_verified: true, exp: Math.floor(Date.now() / 1000) + 600 };
+  const opts = { keys, clientId };
+  assert.equal((await verifyGoogleIdToken(mint(good), opts)).sub, '1234567890');
+  await assert.rejects(verifyGoogleIdToken(mint({ ...good, aud: 'other' }), opts), /audience/);
+  await assert.rejects(verifyGoogleIdToken(mint({ ...good, iss: 'evil.com' }), opts), /issuer/);
+  await assert.rejects(verifyGoogleIdToken(mint({ ...good, exp: 1 }), opts), /expired/);
+  await assert.rejects(verifyGoogleIdToken(mint(good, 'nope'), opts), /Unknown signing key/);
+  const tampered = mint(good).split('.');
+  tampered[1] = b64({ ...good, sub: 'attacker' });
+  await assert.rejects(verifyGoogleIdToken(tampered.join('.'), opts), /Bad signature/);
+  const s = await googleSession(mint(good), opts);
+  const req = new Request('http://x', { headers: { authorization: `Bearer ${s.session}` } });
+  assert.deepEqual(readSession(req), { address: '1234567890', chainId: 'google' });
+  const { accountIds } = await import('../server/billing.js');
+  assert.deepEqual(accountIds(req), ['g:1234567890']);
+});

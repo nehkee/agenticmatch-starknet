@@ -1,7 +1,7 @@
 // Accounts, plans and entitlements.
 //
 // An account is a signed-in Starknet wallet ("sn:<address>"), a signed-in EVM wallet
-// ("evm:<address>"), or an anonymous
+// ("evm:<address>"), a Google account ("g:<google user id>"), or an anonymous
 // account ("anon:<uuid>") whose signed token lives in the browser (header x-account).
 // Subscriptions attach to whichever account paid; requests carry both when available.
 import { randomUUID } from 'node:crypto';
@@ -38,7 +38,7 @@ export function createAnonAccount() {
 export function accountIds(request) {
   const ids = [];
   const session = readSession(request);
-  if (session) ids.push(`${session.chainId === 'evm' ? 'evm' : 'sn'}:${session.address}`);
+  if (session) ids.push(`${{ evm: 'evm', google: 'g' }[session.chainId] || 'sn'}:${session.address}`);
   const anon = open('account', request.headers.get('x-account') || '');
   if (anon?.id) ids.push(anon.id);
   return ids;

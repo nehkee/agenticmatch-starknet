@@ -187,6 +187,9 @@ function saveAppData() {
 
 const getVault = () => appData.vaults[appData.activeVaultId] || null;
 const isWalletVault = (v) => v && v.kind === 'wallet';
+/** Signed-in accounts that aren't a Starknet wallet (EVM wallet or Google). */
+const isAccountVault = (v) => v && (v.kind === 'evm' || v.kind === 'google');
+const accountLabel = (v) => (v.kind === 'google' ? v.email || v.label : shortAddr(v.address));
 
 function getAllVisibleAgents() {
   const v = getVault();
@@ -372,16 +375,17 @@ function updateHeaderUI() {
       !net ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : net.key === 'mainnet' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
     }`;
   } else {
-    badge.textContent = v?.kind === 'guest' ? 'GUEST' : v?.kind === 'evm' ? 'EVM' : 'OFFLINE';
+    badge.textContent = v?.kind === 'guest' ? 'GUEST' : v?.kind === 'evm' ? 'EVM' : v?.kind === 'google' ? 'GOOGLE' : 'OFFLINE';
     badge.className = 'hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
   }
 
   if (!v) {
     dot.className = 'w-2 h-2 rounded-full bg-amber-400';
     lbl.textContent = 'Connect';
-  } else if (v.kind === 'evm') {
+  } else if (isAccountVault(v)) {
     dot.className = `w-2 h-2 rounded-full ${sessionToken() ? 'bg-emerald-400' : 'bg-amber-400'}`;
-    lbl.textContent = shortAddr(v.address);
+    const text = accountLabel(v);
+    lbl.textContent = text.length > 14 ? text.slice(0, 12) + '…' : text;
   } else if (v.kind === 'guest') {
     const rem = Math.max(0, v.expiresAt - Date.now());
     dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
@@ -473,17 +477,18 @@ async function activateVault(id, { quiet = false } = {}) {
 
 function openWalletModal() {
   const v = getVault();
-  const evm = v?.kind === 'evm' && !chain.wallet.address;
+  const evm = isAccountVault(v) && !chain.wallet.address;
   const connected = Boolean(chain.wallet.address) || evm;
   $('walletConnectedBox').classList.toggle('hidden', !connected);
   $('connectButtons').classList.toggle('hidden', connected);
   $('guestBtn').classList.toggle('hidden', connected);
   $('walletHint').classList.toggle('hidden', connected);
+  if (!connected) renderGoogleButton();
   ['vqHuman', 'vqAgents', 'identityBtn'].forEach((id) => $(id).classList.toggle('hidden', evm));
   if (evm) {
     const s = sessionToken();
-    $('wcAddress').textContent = shortAddr(v.address);
-    $('wcNetwork').textContent = 'EVM wallet · subscriptions only (tips use Starknet)';
+    $('wcAddress').textContent = accountLabel(v);
+    $('wcNetwork').textContent = `${v.kind === 'google' ? 'Google account' : 'EVM wallet'} · subscriptions (tips use Starknet)`;
     $('wcBalance').textContent = '';
     $('vqSession').textContent = s ? 'Signed in' : 'Session expired — sign in again';
     $('signInBtn').classList.toggle('hidden', Boolean(s));
@@ -523,7 +528,7 @@ async function connectWalletUI() {
 }
 
 async function disconnectWalletUI() {
-  if (getVault()?.kind === 'evm' && !chain.wallet.address) {
+  if (isAccountVault(getVault()) && !chain.wallet.address) {
     appData.activeVaultId = null;
     saveAppData();
     await activateVault(null, { quiet: true });
@@ -534,6 +539,53 @@ async function disconnectWalletUI() {
   await chain.disconnectWallet();
   closeModal('walletModal');
   showToast('Wallet disconnected');
+}
+
+// ---- Sign in with Google (Google Identity Services)
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+let gisLoading = null;
+
+function loadGoogleScript() {
+  gisLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => {
+      gisLoading = null;
+      reject(new Error('Could not load Google sign-in'));
+    };
+    document.head.appendChild(s);
+  });
+  return gisLoading;
+}
+
+async function renderGoogleButton() {
+  const wrap = $('googleBtnWrap');
+  if (!GOOGLE_CLIENT_ID) return wrap.classList.add('hidden');
+  try {
+    await loadGoogleScript();
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onGoogleCredential, ux_mode: 'popup', auto_select: false, use_fedcm_for_prompt: true });
+    google.accounts.id.renderButton($('googleBtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width: Math.min(400, wrap.clientWidth || 320) });
+  } catch {
+    wrap.classList.add('hidden');
+  }
+}
+
+async function onGoogleCredential(resp) {
+  try {
+    const res = await api.googleVerify(resp.credential);
+    const id = `g:${res.sub}`;
+    if (!appData.vaults[id]) appData.vaults[id] = makeVault(id, { label: res.email || 'Google account', kind: 'google' });
+    Object.assign(appData.vaults[id], { email: res.email, session: { token: res.session, exp: res.exp } });
+    saveAppData();
+    closeModal('walletModal');
+    await activateVault(id, { quiet: true });
+    billing.refreshStatus().catch(() => {});
+    showToast(`Signed in${res.name ? ' — welcome, ' + res.name : ''}`);
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Google sign-in failed');
+  }
 }
 
 /** Sign in with an Ethereum-style wallet (MetaMask, Rabby, Coinbase Wallet...). */
@@ -583,6 +635,13 @@ function sessionToken() {
 async function signInWithWallet({ quiet = false } = {}) {
   const v = getVault();
   if (v?.kind === 'evm' && !chain.wallet.address) return connectEvmWallet({ reuseVault: true });
+  if (v?.kind === 'google' && !chain.wallet.address) {
+    // Sign out of the expired session and show the Google button again.
+    appData.activeVaultId = null;
+    saveAppData();
+    await activateVault(null, { quiet: true });
+    return openWalletModal();
+  }
   const net = currentNet();
   if (!isWalletVault(v) || !net) return null;
   if (!ui.health?.sessions) {
@@ -664,7 +723,7 @@ function explainPaymentsUnavailable() {
   const v = getVault();
   const net = currentNet();
   let reason = null;
-  if (v?.kind === 'evm' && !chain.wallet.address) reason = 'Tips and companions settle on Starknet — connect a Starknet wallet for those';
+  if (isAccountVault(v) && !chain.wallet.address) reason = 'Tips and companions settle on Starknet — connect a Starknet wallet for those';
   else if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
   else if (!net) reason = 'Switch your wallet to Starknet Mainnet or Sepolia';
   else if (!chain.contractAddressFor(net)) reason = `The protocol contract isn't deployed on ${net.label} yet`;
