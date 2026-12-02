@@ -25,7 +25,7 @@ function parseCompanionReply(raw) {
     parsed = { bubbles: [raw] };
   }
   const bubbles = (Array.isArray(parsed.bubbles) ? parsed.bubbles : [parsed.reply || '...'])
-    .map((b) => clip(b, 800))
+    .map((b) => clip(b && typeof b === 'object' ? b.text ?? b.content ?? '' : b, 800))
     .filter(Boolean)
     .slice(0, 3);
   const media =
