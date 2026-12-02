@@ -111,3 +111,27 @@ test('sign-in typed data hashes under SNIP-12 and verifies with a real Stark key
   assert.equal(ec.starkCurve.verify(sig, hash, pub), true);
   assert.notEqual(td.getMessageHash({ ...data, message: { ...data.message, nonce: '0x1' } }, ADDR), hash);
 });
+
+test('EVM sign-in: a real personal_sign signature verifies; tampering fails', async () => {
+  const { secp256k1 } = await import('@noble/curves/secp256k1');
+  const { keccak_256 } = await import('@noble/hashes/sha3');
+  const { createEvmChallenge, verifyEvmChallenge, recoverPersonalSign } = await import('../server/evm.js');
+  const priv = secp256k1.utils.randomPrivateKey();
+  const pub = secp256k1.getPublicKey(priv, false);
+  const addr = '0x' + Buffer.from(keccak_256(pub.subarray(1)).subarray(-20)).toString('hex');
+  const signMsg = (msg) => {
+    const body = new TextEncoder().encode(msg);
+    const digest = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${body.length}`), ...body]));
+    const s = secp256k1.sign(digest, priv);
+    return '0x' + s.toCompactHex() + (27 + s.recovery).toString(16);
+  };
+  const { token, message } = createEvmChallenge(addr, 'app.test');
+  const signature = signMsg(message);
+  assert.equal(recoverPersonalSign(message, signature), addr);
+  const ok = verifyEvmChallenge({ token, signature, message });
+  assert.ok(ok.session, ok.error);
+  const req = new Request('http://x', { headers: { authorization: `Bearer ${ok.session}` } });
+  assert.deepEqual(readSession(req), { address: addr, chainId: 'evm' });
+  assert.equal(verifyEvmChallenge({ token, signature, message: message + ' ' }).error, 'Message mismatch');
+  assert.equal(verifyEvmChallenge({ token, signature: signMsg('something else'), message }).error, 'Signature rejected');
+});

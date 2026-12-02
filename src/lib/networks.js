@@ -23,7 +23,12 @@ export const NETWORKS = {
 
 export function networkByChainId(chainId) {
   if (!chainId) return null;
-  const id = BigInt(chainId);
+  let id;
+  try {
+    id = BigInt(chainId);
+  } catch {
+    return null; // e.g. 'evm' sessions
+  }
   return Object.values(NETWORKS).find((n) => BigInt(n.chainId) === id) || null;
 }
 

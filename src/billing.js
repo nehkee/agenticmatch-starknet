@@ -8,7 +8,7 @@ import * as chain from './lib/chain.js';
 
 const ACCOUNT_KEY = 'agenticmatch_account';
 
-export function createBilling({ $, showToast, closeModal, storage, sessionToken, escapeHtml }) {
+export function createBilling({ $, showToast, closeModal, storage, sessionToken, escapeHtml, evmAddress = () => null }) {
   const state = {
     plans: PLANS,
     assets: [],
@@ -160,6 +160,7 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
     // Prefill the payer when we already know it.
     const from = $('payFrom');
     if (state.sel.chain === 'starknet' && chain.wallet.address) from.value = chain.wallet.address;
+    else if ((state.sel.chain === 'ethereum' || state.sel.chain === 'base') && evmAddress()) from.value = evmAddress();
     else if (!ADDRESS_RE[state.sel.chain].test(from.value.trim())) from.value = '';
   }
 

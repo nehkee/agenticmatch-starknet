@@ -329,23 +329,29 @@
             <div id="vqSession" class="text-slate-400 font-mono"></div>
           </div>
           <div class="flex flex-col gap-1">
-            <button onclick="openOnboardingModal()" class="px-2.5 py-1 rounded-xl bg-white/10 text-[10px] font-bold">Identity</button>
+            <button id="identityBtn" onclick="openOnboardingModal()" class="px-2.5 py-1 rounded-xl bg-white/10 text-[10px] font-bold">Identity</button>
             <button id="signInBtn" onclick="signInWithWallet()" class="px-2.5 py-1 rounded-xl bg-coral/20 border border-coral/40 text-[10px] font-bold text-rose-200">Sign in</button>
           </div>
         </div>
         <button onclick="disconnectWallet()" class="w-full py-2 rounded-xl glass-light text-[11px] font-bold text-slate-300">Disconnect</button>
       </div>
 
-      <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white flex items-center justify-between">
-        <span>Connect Starknet Wallet</span>
-        <span class="text-[10px] font-mono opacity-80">Argent · Braavos · more</span>
-      </button>
+      <div id="connectButtons" class="space-y-2">
+        <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white text-left">
+          <span class="block">Connect Starknet wallet</span>
+          <span class="block text-[10px] font-mono font-normal opacity-80">Ready, Braavos · tips, companions, subscriptions</span>
+        </button>
+        <button id="connectEvmBtn" onclick="connectEvmWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-600/80 to-indigo-600/80 border border-sky-400/40 text-xs font-bold text-white text-left">
+          <span class="block">Connect EVM wallet</span>
+          <span class="block text-[10px] font-mono font-normal opacity-80">MetaMask, Rabby, Coinbase · subscriptions</span>
+        </button>
+      </div>
 
       <button id="guestBtn" onclick="activateGuestMode()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-400/40 flex items-center justify-between text-xs font-bold text-emerald-200">
-        <span>🕵️ Guest Mode (no wallet)</span>
+        <span class="text-left">🕵️ Guest mode (no wallet)</span>
         <span class="font-mono">Free · 24h</span>
       </button>
-      <p class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Tips and deploying companions need a connected wallet; subscriptions work either way.</p>
+      <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Tips and deploying companions use Starknet; subscriptions work with any option.</p>
     </div>
   </div>
 

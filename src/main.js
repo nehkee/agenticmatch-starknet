@@ -103,7 +103,7 @@ async function compressImage(src, max = 640, quality = 0.82) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
-const billing = createBilling({ $, showToast, closeModal: (id) => closeModal(id), storage, sessionToken: () => sessionToken(), escapeHtml });
+const billing = createBilling({ $, showToast, closeModal: (id) => closeModal(id), storage, sessionToken: () => sessionToken(), escapeHtml, evmAddress: () => (getVault()?.kind === 'evm' ? getVault().address : null) });
 
 // ==================== STATE ====================
 let appData = {
@@ -372,13 +372,16 @@ function updateHeaderUI() {
       !net ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : net.key === 'mainnet' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
     }`;
   } else {
-    badge.textContent = v?.kind === 'guest' ? 'GUEST' : 'OFFLINE';
+    badge.textContent = v?.kind === 'guest' ? 'GUEST' : v?.kind === 'evm' ? 'EVM' : 'OFFLINE';
     badge.className = 'hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
   }
 
   if (!v) {
     dot.className = 'w-2 h-2 rounded-full bg-amber-400';
     lbl.textContent = 'Connect';
+  } else if (v.kind === 'evm') {
+    dot.className = `w-2 h-2 rounded-full ${sessionToken() ? 'bg-emerald-400' : 'bg-amber-400'}`;
+    lbl.textContent = shortAddr(v.address);
   } else if (v.kind === 'guest') {
     const rem = Math.max(0, v.expiresAt - Date.now());
     dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
@@ -470,11 +473,21 @@ async function activateVault(id, { quiet = false } = {}) {
 
 function openWalletModal() {
   const v = getVault();
-  const connected = Boolean(chain.wallet.address);
+  const evm = v?.kind === 'evm' && !chain.wallet.address;
+  const connected = Boolean(chain.wallet.address) || evm;
   $('walletConnectedBox').classList.toggle('hidden', !connected);
-  $('connectWalletBtn').classList.toggle('hidden', connected);
+  $('connectButtons').classList.toggle('hidden', connected);
   $('guestBtn').classList.toggle('hidden', connected);
-  if (connected) {
+  $('walletHint').classList.toggle('hidden', connected);
+  ['vqHuman', 'vqAgents', 'identityBtn'].forEach((id) => $(id).classList.toggle('hidden', evm));
+  if (evm) {
+    const s = sessionToken();
+    $('wcAddress').textContent = shortAddr(v.address);
+    $('wcNetwork').textContent = 'EVM wallet · subscriptions only (tips use Starknet)';
+    $('wcBalance').textContent = '';
+    $('vqSession').textContent = s ? 'Signed in' : 'Session expired — sign in again';
+    $('signInBtn').classList.toggle('hidden', Boolean(s));
+  } else if (connected) {
     const net = currentNet();
     $('wcAddress').textContent = shortAddr(chain.wallet.address);
     $('wcNetwork').textContent = net ? `Starknet ${net.label}` : 'Unsupported network — switch to Mainnet or Sepolia';
@@ -510,9 +523,45 @@ async function connectWalletUI() {
 }
 
 async function disconnectWalletUI() {
+  if (getVault()?.kind === 'evm' && !chain.wallet.address) {
+    appData.activeVaultId = null;
+    saveAppData();
+    await activateVault(null, { quiet: true });
+    billing.refreshStatus().catch(() => {});
+    closeModal('walletModal');
+    return showToast('Signed out');
+  }
   await chain.disconnectWallet();
   closeModal('walletModal');
   showToast('Wallet disconnected');
+}
+
+/** Sign in with an Ethereum-style wallet (MetaMask, Rabby, Coinbase Wallet...). */
+async function connectEvmWallet({ reuseVault = false } = {}) {
+  const eth = window.ethereum;
+  if (!eth) {
+    return showToast('No EVM wallet found. On mobile, open this site in your wallet app\'s browser (MetaMask, Coinbase Wallet, Trust).');
+  }
+  if (!ui.health?.sessions) return showToast('Wallet sign-in is not configured on this deployment');
+  try {
+    const [address] = await eth.request({ method: 'eth_requestAccounts' });
+    if (!address) return;
+    const { token, message } = await api.evmChallenge(address);
+    const hexMsg = '0x' + Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, '0')).join('');
+    const signature = await eth.request({ method: 'personal_sign', params: [hexMsg, address] });
+    const res = await api.evmVerify(token, signature, message);
+    const id = `evm:${res.address}`;
+    if (!appData.vaults[id]) appData.vaults[id] = makeVault(id, { label: 'EVM wallet', kind: 'evm', address: res.address });
+    appData.vaults[id].session = { token: res.session, exp: res.exp };
+    saveAppData();
+    closeModal('walletModal');
+    if (!reuseVault || appData.activeVaultId !== id) await activateVault(id, { quiet: true });
+    updateHeaderUI();
+    billing.refreshStatus().catch(() => {});
+    showToast(`Signed in with ${shortAddr(res.address)}`);
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : /reject|denied|cancel/i.test(err?.message || '') ? 'Sign-in cancelled' : 'Could not sign in with that wallet');
+  }
 }
 
 function activateGuestMode() {
@@ -533,6 +582,7 @@ function sessionToken() {
 
 async function signInWithWallet({ quiet = false } = {}) {
   const v = getVault();
+  if (v?.kind === 'evm' && !chain.wallet.address) return connectEvmWallet({ reuseVault: true });
   const net = currentNet();
   if (!isWalletVault(v) || !net) return null;
   if (!ui.health?.sessions) {
@@ -614,7 +664,8 @@ function explainPaymentsUnavailable() {
   const v = getVault();
   const net = currentNet();
   let reason = null;
-  if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
+  if (v?.kind === 'evm' && !chain.wallet.address) reason = 'Tips and companions settle on Starknet — connect a Starknet wallet for those';
+  else if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
   else if (!net) reason = 'Switch your wallet to Starknet Mainnet or Sepolia';
   else if (!chain.contractAddressFor(net)) reason = `The protocol contract isn't deployed on ${net.label} yet`;
   else if (!ui.config) reason = 'Still loading protocol prices — try again in a moment';
@@ -1818,6 +1869,7 @@ Object.assign(window, {
   closeModal,
   openWalletModal,
   connectWallet: connectWalletUI,
+  connectEvmWallet: () => connectEvmWallet(),
   disconnectWallet: disconnectWalletUI,
   signInWithWallet: () => signInWithWallet(),
   activateGuestMode,
