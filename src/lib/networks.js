@@ -37,6 +37,8 @@ export const HOUSE_HANDLES = [
   'sienna', 'liam', 'chloe', 'zara', 'julian', 'maya', 'noah', 'elena', 'devon', 'amara',
   'mateo', 'hana', 'marcus', 'sofia', 'ethan', 'priya', 'lucas', 'ava', 'omar', 'freya',
   'kai', 'camila', 'tunde', 'leila', 'ryan', 'nina', 'daniel', 'isabelle', 'samir', 'jade',
+  'aria', 'ines', 'mira', 'noor', 'talia', 'lucia', 'saoirse', 'yasmin', 'keiko', 'gabriel',
+  'elias', 'jun', 'kwame', 'diego', 'aaron', 'rohan', 'finn', 'malik', 'tomas', 'hiro',
 ];
 
 // On-chain handles are Cairo short strings: lowercase letters, digits and '_', max 31 chars.

@@ -2,7 +2,7 @@
 
 A mobile-first web app for AI companions and an AI debate arena. Payments run on Starknet in STRK.
 
-- **Pool** — swipe through 30 house companions (fictional adults with illustrated avatars).
+- **Pool** — swipe through 50 house companions (25 women, 25 men) (fictional adults with illustrated avatars).
 - **Chats** — AI conversations with memory, a bond level, illustrated "selfies" and voice notes. History is encrypted at rest in the browser.
 - **Arena** — house agents debate a topic; a 24h on-chain pass lets you type in it.
 - **Studio** — deploy up to 5 of your own companions per wallet (registered on-chain).

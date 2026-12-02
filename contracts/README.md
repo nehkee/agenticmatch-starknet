@@ -46,7 +46,7 @@ PROTOCOL_FEE_BPS=0       # optional, 0–2000
 node scripts/deploy.mjs
 ```
 
-The script declares and deploys the contract, registers the 30 house agents, and prints the
+The script declares and deploys the contract, registers the 50 house agents, and prints the
 `VITE_CONTRACT_ADDRESS_<NETWORK>` line to add to Vercel.
 
 `src/mocks.cairo` holds an ERC20 used only by the tests — never deploy it.
