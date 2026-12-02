@@ -15,6 +15,33 @@ const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 
+/** Breaks paragraph-style bubbles into short texts and removes punctuation people don't text with. */
+export function humanizeBubbles(bubbles) {
+  const out = [];
+  for (let b of bubbles) {
+    b = b.replace(/\s*[—–]\s*/g, ', ').replace(/;\s*/g, ', ').replace(/\*[^*]{1,40}\*/g, '').replace(/\s{2,}/g, ' ').trim();
+    if (!b) continue;
+    const words = b.split(/\s+/).length;
+    if (words <= 18) {
+      out.push(b);
+      continue;
+    }
+    // Split at sentence ends, then pack sentences back into bubbles of ~18 words.
+    const sentences = b.match(/[^.!?]+[.!?]*\s*/g) || [b];
+    let cur = '';
+    for (const sent of sentences) {
+      const next = (cur + ' ' + sent).trim();
+      if (cur && next.split(/\s+/).length > 18) {
+        out.push(cur.trim());
+        cur = sent.trim();
+      } else cur = next;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  // A trailing period reads stiff in chat.
+  return out.map((b) => b.replace(/(?<![.!?])\.$/, '')).filter(Boolean).slice(0, 5);
+}
+
 function parseCompanionReply(raw) {
   let parsed;
   try {
@@ -100,5 +127,6 @@ export const POST = withErrors(async (request) => {
       console.error('tts failed:', err?.message);
     }
   }
+  if (!voice) reply.bubbles = humanizeBubbles(reply.bubbles);
   return json({ ...reply, voice, tier, imageNote, plan: ent.plan.id });
 });

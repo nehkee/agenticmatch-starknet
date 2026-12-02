@@ -165,3 +165,20 @@ test('Google sign-in: verifies RS256 ID tokens for our client id only', async ()
   const { accountIds } = await import('../server/billing.js');
   assert.deepEqual(accountIds(req), ['g:1234567890']);
 });
+
+test('texting style: long paragraphs are split into short bubbles without AI punctuation', async () => {
+  process.env.SESSION_SECRET ||= 'x'.repeat(40);
+  const { humanizeBubbles } = await import('../api/chat.js');
+  const out = humanizeBubbles([
+    'Beyond that? Good light, the crackle of a vinyl record playing too loud, and finding beauty in ordinary chaos. Oh, and absolutely zero patience for boring small talk — seriously; none.',
+    'lol',
+    'gotcha.',
+  ]);
+  assert.ok(out.length >= 3);
+  for (const b of out) {
+    assert.ok(b.split(/\s+/).length <= 22, b);
+    assert.doesNotMatch(b, /[—;]/);
+  }
+  assert.equal(out.at(-1), 'gotcha');
+  assert.ok(out.includes('lol'));
+});

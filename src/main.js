@@ -1460,7 +1460,9 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     for (let i = 0; i < (res.voice?.data ? 0 : res.bubbles.length); i++) {
       if (i > 0) {
         if (isActive()) await renderChatMessages(true);
-        await new Promise((r) => setTimeout(r, 750 + Math.random() * 550));
+        // Pause like someone typing: longer texts take longer.
+        const len = res.bubbles[i].length;
+        await new Promise((r) => setTimeout(r, Math.min(2800, 450 + len * 38 + Math.random() * 500)));
       }
       await appendMessage(agentId, { from: 'them', text: res.bubbles[i] });
       if (isActive()) await renderChatMessages(false);
