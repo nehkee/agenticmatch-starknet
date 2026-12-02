@@ -1,21 +1,25 @@
-// Subscription UI: plans, crypto checkout across chains, and plan status.
-import { CallData, cairo } from 'starknet';
+// Subscription sheet: plans, wallet-first crypto checkout, manual fallback with QR.
+import qrcode from 'qrcode-generator';
 import { api, ApiError, setAccountToken } from './lib/api.js';
-import { CHAINS, ADDRESS_RE, formatUnits } from './lib/payments.js';
+import { CHAINS, ADDRESS_RE } from './lib/payments.js';
 import { PLANS } from './lib/plans.js';
-import { NETWORKS } from './lib/networks.js';
+import * as payers from './lib/payers.js';
 import * as chain from './lib/chain.js';
+import { COIN_ICONS, FEATURE_ICONS, NETWORK_ICONS } from './ui/icons.js';
 
 const ACCOUNT_KEY = 'agenticmatch_account';
+const CHAIN_ORDER = ['base', 'solana', 'starknet', 'ethereum', 'bitcoin'];
 
-export function createBilling({ $, showToast, closeModal, storage, sessionToken, escapeHtml, evmAddress = () => null }) {
+export function createBilling({ $, showToast, storage, sessionToken, escapeHtml, evmAddress = () => null }) {
   const state = {
     plans: PLANS,
     assets: [],
     enabled: false,
     status: null,
+    view: 'plans', // plans | pay | manual | quote | working | done
     sel: { plan: null, chain: null, asset: null },
     quote: null, // { token, quote }
+    working: { text: '', hash: null },
     timer: null,
   };
 
@@ -50,7 +54,7 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
       await refreshStatus();
       storage.set(ACCOUNT_KEY, t);
       showToast('Account restored');
-      renderStatus();
+      render();
     } catch {
       setAccountToken(storage.get(ACCOUNT_KEY));
       showToast('That key was not recognised');
@@ -60,72 +64,237 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
   // ---------------------------------------------------------------- status
 
   async function refreshStatus() {
-    const s = await api.billing({ action: 'status' }, sessionToken());
-    state.status = s;
+    state.status = await api.billing({ action: 'status' }, sessionToken());
     updateBadge();
-    return s;
+    return state.status;
   }
 
   function updateBadge() {
     const s = state.status;
     const label = $('planLabel');
-    if (!label) return;
-    label.textContent = s && s.plan !== 'free' ? state.plans[s.plan]?.name || 'Plans' : 'Plans';
+    if (label) label.textContent = s && s.plan !== 'free' ? state.plans[s.plan]?.name || 'Upgrade' : 'Upgrade';
   }
 
-  function renderStatus() {
-    const s = state.status;
-    const el = $('planStatus');
-    if (!state.enabled) {
-      el.innerHTML = 'Subscriptions are not set up on this deployment yet.';
-      return;
-    }
-    if (!s) {
-      el.textContent = 'Loading your plan…';
-      return;
-    }
-    const plan = state.plans[s.plan] || state.plans.free;
-    const until = s.expiresAt ? new Date(s.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
-    const images = s.imagesPerDay > 0 ? `${Math.max(0, s.imagesPerDay - s.imagesToday)}/${s.imagesPerDay} photos left today` : 'No photos on this plan';
-    const msgs = s.plan === 'free' && s.freeMessagesPerDay != null
-      ? ` · ${Math.max(0, s.freeMessagesPerDay - s.messagesToday)}/${s.freeMessagesPerDay} free messages left today`
-      : s.plan !== 'free' ? ' · Unlimited texting' : '';
-    el.innerHTML = `<div class="font-bold text-white text-xs">${escapeHtml(plan.name)}${until ? ` <span class="font-normal text-slate-400">· active until ${until}</span>` : ''}</div><div class="mt-0.5">${images}${msgs}</div>`;
-  }
+  // ---------------------------------------------------------------- rendering helpers
 
-  // ---------------------------------------------------------------- modal steps
+  const money = (usd) => `$${Number(usd).toFixed(2)}`;
+  const chainsAvailable = () => CHAIN_ORDER.filter((c) => state.assets.some((a) => a.chain === c));
+  const assetsFor = (c) => state.assets.filter((a) => a.chain === c);
 
-  function step(n) {
-    [1, 2, 3].forEach((i) => $(`planStep${i}`).classList.toggle('hidden', i !== n));
-    if (n !== 3) clearInterval(state.timer);
-  }
-
-  function renderPlans() {
-    const cur = state.status?.plan;
-    $('planCards').innerHTML = ['buddy', 'companion']
-      .map((id) => {
-        const p = state.plans[id];
-        const accent = id === 'companion' ? 'border-coral/60 bg-coral/10' : 'border-white/15 bg-white/5';
-        return `
-        <button onclick="choosePlan('${id}')" ${state.enabled ? '' : 'disabled'} class="text-left rounded-2xl p-3 border ${accent} space-y-1.5 hover:border-coral">
-          <div class="flex items-center justify-between"><span class="text-xs font-extrabold">${p.name}</span>${cur === id ? '<span class="text-[9px] font-bold text-emerald-300">CURRENT</span>' : ''}</div>
-          <div class="text-lg font-extrabold">$${p.usd.toFixed(2)}<span class="text-[10px] font-normal text-slate-400">/month</span></div>
-          <ul class="text-[10px] text-slate-300 space-y-0.5">
-            <li>✓ Unlimited texting</li>
-            <li>✓ ${p.imagesPerDay} photos a day</li>
-            <li>✓ Pay in crypto</li>
-          </ul>
-          <div class="text-[10px] font-bold text-coral">${cur === id ? 'Extend 30 days →' : 'Choose →'}</div>
-        </button>`;
+  function renderSteps() {
+    const idx = { plans: 0, pay: 1, manual: 1, quote: 2, working: 2, done: 2 }[state.view];
+    $('planSteps').innerHTML = ['Plan', 'Coin', 'Pay']
+      .map((label, i) => {
+        const on = i <= idx;
+        return `<li class="flex flex-col gap-1">
+          <span class="h-1 rounded-full ${on ? 'bg-gradient-to-r from-coral to-violetGlow' : 'bg-white/10'}"></span>
+          <span class="text-[10px] font-bold ${on ? 'text-white' : 'text-slate-500'}">${label}</span>
+        </li>`;
       })
       .join('');
   }
 
+  function meter(used, total, color) {
+    const pct = total > 0 ? Math.max(0, Math.min(100, ((total - used) / total) * 100)) : 0;
+    return `<div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full ${color}" style="width:${pct}%"></div></div>`;
+  }
+
+  function statusCard() {
+    const s = state.status;
+    if (!state.enabled) return `<div class="rounded-2xl bg-white/5 border border-white/10 p-3 text-[11px] text-slate-400">Subscriptions aren't set up on this deployment yet.</div>`;
+    if (!s) return `<div class="rounded-2xl bg-white/5 border border-white/10 p-3 text-[11px] text-slate-400">Loading your plan…</div>`;
+    const plan = state.plans[s.plan] || state.plans.free;
+    const until = s.expiresAt ? new Date(s.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null;
+    const rows = [];
+    if (s.imagesPerDay > 0) {
+      rows.push(`<div class="space-y-1"><div class="flex justify-between text-[10px] text-slate-400"><span>Photos today</span><span class="font-mono text-slate-200">${Math.max(0, s.imagesPerDay - s.imagesToday)} / ${s.imagesPerDay} left</span></div>${meter(s.imagesToday, s.imagesPerDay, 'bg-gradient-to-r from-coral to-violetGlow')}</div>`);
+    }
+    if (s.plan === 'free' && s.freeMessagesPerDay != null) {
+      rows.push(`<div class="space-y-1"><div class="flex justify-between text-[10px] text-slate-400"><span>Free messages today</span><span class="font-mono text-slate-200">${Math.max(0, s.freeMessagesPerDay - s.messagesToday)} / ${s.freeMessagesPerDay} left</span></div>${meter(s.messagesToday, s.freeMessagesPerDay, 'bg-emerald-400')}</div>`);
+    }
+    return `<div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Your plan</span>
+        <span class="text-xs font-extrabold ${s.plan === 'free' ? 'text-slate-200' : 'text-transparent bg-clip-text bg-gradient-to-r from-coral to-violetGlow'}">${escapeHtml(plan.name)}${until ? ` <span class="font-semibold text-slate-400">· renews by ${until}</span>` : ''}</span>
+      </div>
+      ${rows.join('') || '<p class="text-[11px] text-slate-400">No photos on the free plan.</p>'}
+    </div>`;
+  }
+
+  function planCard(id) {
+    const p = state.plans[id];
+    const current = state.status?.plan === id;
+    const hero = id === 'companion';
+    const features = [
+      [FEATURE_ICONS.chat, 'Unlimited texting'],
+      [FEATURE_ICONS.voice, 'Voice notes both ways'],
+      [FEATURE_ICONS.photo, `${p.imagesPerDay} photos a day, on request`],
+      [FEATURE_ICONS.lock, 'Chats encrypted on your device'],
+    ];
+    const inner = `
+      <div class="relative rounded-[22px] p-4 space-y-3 ${hero ? 'bg-[#15101f]' : 'bg-white/[0.04] border border-white/10'}">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-extrabold">${p.name}</span>
+          ${current ? '<span class="px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 text-[9px] font-bold tracking-wide">CURRENT</span>' : hero ? '<span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-coral to-violetGlow text-white text-[9px] font-bold tracking-wide">MOST POPULAR</span>' : ''}
+        </div>
+        <div class="flex items-baseline gap-1"><span class="text-3xl font-extrabold tracking-tight">${money(p.usd)}</span><span class="text-[11px] text-slate-400">/ 30 days</span></div>
+        <ul class="space-y-1.5">${features.map(([icon, text]) => `<li class="flex items-center gap-2 text-[12px] text-slate-200"><span class="${hero ? 'text-coral' : 'text-slate-400'}">${icon}</span>${text}</li>`).join('')}</ul>
+        <button onclick="choosePlan('${id}')" ${state.enabled ? '' : 'disabled'} class="w-full py-2.5 rounded-xl text-xs font-extrabold ${hero ? 'bg-gradient-to-r from-coral to-violetGlow text-white shadow-lg shadow-coral/30' : 'bg-white/10 hover:bg-white/15 text-white'}">${current ? 'Add 30 days' : `Get ${p.name}`}</button>
+      </div>`;
+    return hero ? `<div class="plan-glow rounded-[24px] p-[1.5px]">${inner}</div>` : inner;
+  }
+
+  function viewPlans() {
+    return `${statusCard()}
+      ${planCard('companion')}
+      ${planCard('buddy')}
+      <p class="text-[10px] text-slate-500 text-center">Pay with crypto on Base, Solana, Starknet, Ethereum or Bitcoin. No auto-renew — paying again adds 30 days.</p>`;
+  }
+
+  function viewPay() {
+    const p = state.plans[state.sel.plan];
+    const chains = chainsAvailable();
+    const opt = payers.walletOption(state.sel.chain);
+    const tile = (c) => {
+      const on = c === state.sel.chain;
+      return `<button onclick="choosePayChain('${c}')" class="flex flex-col items-center gap-1 py-2.5 rounded-2xl border ${on ? 'border-coral bg-coral/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'}">${NETWORK_ICONS[c]}<span class="text-[10px] font-bold ${on ? 'text-white' : 'text-slate-400'}">${CHAINS[c].name}</span></button>`;
+    };
+    const chip = (a) => {
+      const on = a.asset === state.sel.asset;
+      return `<button onclick="choosePayAsset('${a.asset}')" class="flex items-center gap-1.5 pl-1.5 pr-3 py-1.5 rounded-full border text-[12px] font-bold ${on ? 'border-coral bg-coral/10 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300'}">${COIN_ICONS[a.asset] || ''}${a.asset}</button>`;
+    };
+    let cta;
+    if (opt.ok) {
+      cta = `<button onclick="payWithWallet()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-sm font-extrabold text-white shadow-lg shadow-coral/30 flex items-center justify-center gap-2">${FEATURE_ICONS.wallet}Pay ${money(p.usd)} with ${escapeHtml(opt.walletName)}</button>`;
+    } else if (opt.openIn?.length) {
+      cta = `<div class="space-y-2">${opt.openIn.map((o) => `<a href="${o.url}" class="block w-full py-3 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-center text-sm font-extrabold text-white">${escapeHtml(o.label)}</a>`).join('')}
+        <p class="text-[10px] text-slate-500 text-center">Opens this page inside the wallet app so you can pay in one tap.</p></div>`;
+    } else {
+      cta = `<button onclick="payManually()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-sm font-extrabold text-white">Continue to payment</button>`;
+    }
+    const manualLink = opt.ok || opt.openIn?.length ? `<button onclick="payManually()" class="w-full text-[11px] text-slate-400 hover:text-white py-1">Pay another way (send from any wallet)</button>` : '';
+    return `
+      <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
+        <button onclick="planBack('plans')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}Plans</button>
+        <span class="text-xs font-extrabold">${p.name} · ${money(p.usd)}</span>
+      </div>
+      <div class="space-y-1.5">
+        <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Network</span>
+        <div class="grid grid-cols-5 gap-1.5">${chains.map(tile).join('')}</div>
+      </div>
+      <div class="space-y-1.5">
+        <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Coin</span>
+        <div class="flex flex-wrap gap-1.5">${assetsFor(state.sel.chain).map(chip).join('')}</div>
+      </div>
+      <div class="pt-1 space-y-1">${cta}${manualLink}</div>`;
+  }
+
+  function viewManual() {
+    const c = state.sel.chain;
+    const prefill = c === 'starknet' && chain.wallet.address ? chain.wallet.address : (c === 'ethereum' || c === 'base') && evmAddress() ? evmAddress() : '';
+    return `
+      <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
+        <button onclick="planBack('pay')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}Back</button>
+        <span class="flex items-center gap-1.5 text-xs font-extrabold">${COIN_ICONS[state.sel.asset] || ''}${state.sel.asset} on ${CHAINS[c].name}</span>
+      </div>
+      <div class="space-y-1.5">
+        <label for="payFrom" class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Address you'll pay from</label>
+        <input id="payFrom" type="text" value="${escapeHtml(prefill)}" autocomplete="off" spellcheck="false" placeholder="Your ${CHAINS[c].name} wallet address" class="w-full font-mono text-[12px] bg-white/5 border border-white/10 focus:border-coral rounded-xl px-3 py-2.5 outline-none" />
+        <p class="text-[10px] text-slate-500">We match your payment by this address. Send from a wallet you control, not an exchange.</p>
+      </div>
+      <button id="quoteBtn" onclick="requestQuote()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-sm font-extrabold text-white">Show payment details</button>`;
+  }
+
+  function qrSvg(text) {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+
+  function paymentUri(q) {
+    if (q.chain === 'bitcoin') return `bitcoin:${q.payTo}?amount=${q.display}`;
+    if (q.chain === 'solana') return `solana:${q.payTo}?amount=${q.display}${q.token ? `&spl-token=${q.token}` : ''}`;
+    return q.payTo;
+  }
+
+  function viewQuote() {
+    const q = state.quote.quote;
+    return `
+      <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
+        <button onclick="planBack('manual')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}Back</button>
+        <span class="flex items-center gap-1.5 text-xs font-extrabold">${NETWORK_ICONS[q.chain].replace(/width="28" height="28"/, 'width="18" height="18"')}${CHAINS[q.chain].name}</span>
+      </div>
+      <div class="rounded-3xl bg-white/[0.04] border border-white/10 p-4 flex flex-col items-center gap-3">
+        <div class="w-40 h-40 rounded-2xl bg-white p-1.5 [&>svg]:w-full [&>svg]:h-full">${qrSvg(paymentUri(q))}</div>
+        <button onclick="copyText('amount')" class="flex items-center gap-2 text-2xl font-extrabold tracking-tight">${COIN_ICONS[q.asset] || ''}<span>${escapeHtml(q.display)} ${q.asset}</span><span class="text-slate-500">${FEATURE_ICONS.copy}</span></button>
+        <button onclick="copyText('address')" class="w-full text-left rounded-xl bg-black/40 px-3 py-2 font-mono text-[10px] text-emerald-300 break-all flex items-center gap-2"><span class="flex-1">${escapeHtml(q.payTo)}</span><span class="text-slate-500">${FEATURE_ICONS.copy}</span></button>
+        <div class="flex items-center gap-2 text-[11px] text-slate-400"><svg width="18" height="18" viewBox="0 0 36 36" class="-rotate-90"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4"/><circle id="quoteRing" cx="18" cy="18" r="15" fill="none" stroke="#ff4d6d" stroke-width="4" stroke-dasharray="94.25" stroke-dashoffset="0" stroke-linecap="round"/></svg><span id="quoteTimer">Price held for 30:00</span></div>
+      </div>
+      <p class="text-[10px] text-slate-500 text-center">Send exactly this amount from <span class="font-mono">${escapeHtml(q.payer.slice(0, 10))}…</span>, then paste the transaction ID.</p>
+      <input id="payTx" type="text" autocomplete="off" spellcheck="false" placeholder="Transaction hash / signature / txid" class="w-full font-mono text-[12px] bg-white/5 border border-white/10 focus:border-coral rounded-xl px-3 py-2.5 outline-none" />
+      <button id="claimBtn" onclick="claimPayment()" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-sm font-extrabold text-white">Verify payment</button>
+      <div id="payMsg" class="hidden text-[11px] rounded-xl p-2.5 break-words"></div>`;
+  }
+
+  function viewWorking() {
+    const w = state.working;
+    return `<div class="rounded-3xl bg-white/[0.04] border border-white/10 p-6 flex flex-col items-center gap-3 text-center">
+      ${w.error ? `<div class="w-12 h-12 rounded-full bg-rose-500/15 text-rose-300 flex items-center justify-center text-xl">!</div>` : '<div class="spinner"></div>'}
+      <div class="text-sm font-extrabold">${escapeHtml(w.title || 'Processing payment')}</div>
+      <p class="text-[12px] text-slate-400">${escapeHtml(w.text || '')}</p>
+      ${w.hash ? `<a target="_blank" rel="noopener" href="${CHAINS[state.sel.chain].explorerTx}${encodeURIComponent(w.hash)}" class="text-[11px] text-coral underline">View transaction</a>` : ''}
+      ${w.hash && !w.error ? '<p class="text-[10px] text-slate-500">You can close this — we\'ll keep checking and let you know when it\'s active.</p>' : ''}
+      ${w.error ? `<div class="w-full grid grid-cols-2 gap-2 pt-1"><button onclick="planBack('pay')" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold">Back</button>${w.hash ? '<button onclick="retryClaim()" class="py-2.5 rounded-xl bg-coral text-xs font-bold text-white">Check again</button>' : '<button onclick="payWithWallet()" class="py-2.5 rounded-xl bg-coral text-xs font-bold text-white">Try again</button>'}</div>` : ''}
+    </div>`;
+  }
+
+  function viewDone() {
+    const s = state.status;
+    const plan = state.plans[s?.plan] || state.plans[state.sel.plan];
+    const until = s?.expiresAt ? new Date(s.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
+    return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
+      <div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-white [&>svg]:w-7 [&>svg]:h-7">${FEATURE_ICONS.check}</div>
+      <div class="text-lg font-extrabold">${escapeHtml(plan?.name || '')} is active</div>
+      <p class="text-[12px] text-slate-400">${until ? `Good until ${until}. ` : ''}Unlimited texting and ${plan?.imagesPerDay ?? ''} photos a day — just ask.</p>
+      <button onclick="closeModal('plansModal')" class="mt-2 w-full py-3 rounded-2xl bg-white text-black text-sm font-extrabold">Start chatting</button>
+    </div></div>`;
+  }
+
+  function render() {
+    renderSteps();
+    const views = { plans: viewPlans, pay: viewPay, manual: viewManual, quote: viewQuote, working: viewWorking, done: viewDone };
+    $('planBody').innerHTML = views[state.view]();
+    if (state.view === 'quote') startTimer();
+    else clearInterval(state.timer);
+  }
+
+  function go(view) {
+    state.view = view;
+    render();
+  }
+
+  function startTimer() {
+    clearInterval(state.timer);
+    const q = state.quote.quote;
+    const total = q.exp - q.iat;
+    const tick = () => {
+      const left = Math.max(0, q.exp - Date.now());
+      const t = $('quoteTimer');
+      const ring = $('quoteRing');
+      if (!t || !ring) return clearInterval(state.timer);
+      t.textContent = left > 0 ? `Price held for ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` : 'Price expired — go back for a fresh quote';
+      ring.setAttribute('stroke-dashoffset', String(94.25 * (1 - left / total)));
+    };
+    tick();
+    state.timer = setInterval(tick, 1000);
+  }
+
+  // ---------------------------------------------------------------- actions
+
   async function openPlansModal() {
     $('plansModal').classList.remove('hidden');
-    step(1);
-    renderStatus();
-    renderPlans();
+    go('plans');
     try {
       const info = await api.billing({ action: 'plans' });
       state.plans = info.plans;
@@ -137,41 +306,88 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
       state.enabled = false;
       if (err instanceof ApiError && err.status !== 503) showToast(err.message);
     }
-    renderStatus();
-    renderPlans();
+    if (state.view === 'plans') render();
   }
 
   function choosePlan(id) {
     if (!state.assets.length) return showToast('No payment methods are configured yet');
-    state.sel = { plan: id, chain: state.sel.chain || state.assets[0].chain, asset: null };
-    $('payTitle').textContent = `${state.plans[id].name} · $${state.plans[id].usd.toFixed(2)} for 30 days`;
-    step(2);
-    renderPayOptions();
+    const chains = chainsAvailable();
+    const c = chains.includes(state.sel.chain) ? state.sel.chain : chains[0];
+    state.sel = { plan: id, chain: c, asset: pickAsset(c) };
+    go('pay');
   }
 
-  function renderPayOptions() {
-    const chains = [...new Set(state.assets.map((a) => a.chain))];
-    if (!chains.includes(state.sel.chain)) state.sel.chain = chains[0];
-    const assets = state.assets.filter((a) => a.chain === state.sel.chain);
-    if (!assets.some((a) => a.asset === state.sel.asset)) state.sel.asset = assets[0].asset;
-    const chip = (active) => `px-2.5 py-1 rounded-full text-[11px] font-bold border ${active ? 'bg-coral text-white border-coral' : 'bg-white/5 text-slate-300 border-white/10'}`;
-    $('payChains').innerHTML = chains.map((c) => `<button onclick="choosePayChain('${c}')" class="${chip(c === state.sel.chain)}">${CHAINS[c].name}</button>`).join('');
-    $('payAssets').innerHTML = assets.map((a) => `<button onclick="choosePayAsset('${a.asset}')" class="${chip(a.asset === state.sel.asset)}">${a.asset}</button>`).join('');
-    // Prefill the payer when we already know it.
-    const from = $('payFrom');
-    if (state.sel.chain === 'starknet' && chain.wallet.address) from.value = chain.wallet.address;
-    else if ((state.sel.chain === 'ethereum' || state.sel.chain === 'base') && evmAddress()) from.value = evmAddress();
-    else if (!ADDRESS_RE[state.sel.chain].test(from.value.trim())) from.value = '';
+  function pickAsset(c, prefer) {
+    const list = assetsFor(c);
+    return (list.find((a) => a.asset === prefer) || list.find((a) => a.stable) || list[0]).asset;
   }
 
   function choosePayChain(c) {
     state.sel.chain = c;
-    state.sel.asset = null;
-    renderPayOptions();
+    state.sel.asset = pickAsset(c, state.sel.asset);
+    render();
   }
   function choosePayAsset(a) {
     state.sel.asset = a;
-    renderPayOptions();
+    render();
+  }
+
+  async function getQuote(payer) {
+    await ensureAccount();
+    state.quote = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer }, sessionToken());
+    return state.quote.quote;
+  }
+
+  function working(title, text, extra = {}) {
+    state.working = { title, text, ...extra };
+    go('working');
+  }
+
+  /** Wallet-first: connect, quote for that address, send, then verify automatically. */
+  async function payWithWallet() {
+    const c = state.sel.chain;
+    try {
+      working('Connect your wallet', 'Approve the connection in your wallet.');
+      const { address, walletName } = await payers.connect(c);
+      working('Preparing', 'Locking in the price…');
+      const q = await getQuote(address);
+      working('Confirm in your wallet', `Send ${q.display} ${q.asset} with ${walletName}.`);
+      const hash = await payers.pay(c, q);
+      state.working.hash = hash;
+      await claim(hash, { retries: 18 });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : /reject|denied|cancel|closed/i.test(err?.message || '') ? 'Payment cancelled in your wallet.' : err?.message || 'Payment failed';
+      working('Payment not completed', msg, { error: true, hash: state.working.hash });
+    }
+  }
+
+  async function claim(txHash, { retries = 0 } = {}) {
+    working('Confirming on-chain', 'Waiting for the network to confirm your payment. This usually takes under a minute.', { hash: txHash });
+    for (let i = 0; ; i++) {
+      try {
+        const res = await api.billing({ action: 'claim', token: state.quote.token, txHash }, sessionToken());
+        state.status = res.status;
+        updateBadge();
+        showToast(`${state.plans[res.plan]?.name || 'Subscription'} active`);
+        return go('done');
+      } catch (err) {
+        const pending = err instanceof ApiError && /not confirmed|not found yet|look up/.test(err.message);
+        if (!pending || i >= retries) throw err;
+        await new Promise((r) => setTimeout(r, 10_000));
+      }
+    }
+  }
+
+  async function retryClaim() {
+    try {
+      await claim(state.working.hash, { retries: 6 });
+    } catch (err) {
+      working('Not confirmed yet', err.message || 'Try again in a minute.', { error: true, hash: state.working.hash });
+    }
+  }
+
+  function payManually() {
+    go('manual');
   }
 
   async function requestQuote() {
@@ -180,117 +396,40 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
     const btn = $('quoteBtn');
     btn.disabled = true;
     try {
-      await ensureAccount();
-      state.quote = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer }, sessionToken());
-      renderQuote();
-      step(3);
+      await getQuote(payer);
+      go('quote');
     } catch (err) {
       showToast(err.message || 'Could not get a quote');
-    } finally {
       btn.disabled = false;
     }
   }
 
-  function renderQuote() {
-    const q = state.quote.quote;
-    $('payAmount').textContent = `${q.display} ${q.asset}`;
-    $('payToAddr').textContent = q.payTo;
-    $('payNetLabel').textContent = `on ${CHAINS[q.chain].name}`;
-    $('payTx').value = '';
-    $('payMsg').classList.add('hidden');
-    const tick = () => {
-      const left = q.exp - Date.now();
-      $('payExpiry').textContent = left > 0 ? `price held ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` : 'price expired — get new details';
-    };
-    tick();
-    clearInterval(state.timer);
-    state.timer = setInterval(tick, 1000);
-
-    const direct = [];
-    if (q.chain === 'starknet' && chain.wallet.address && chain.wallet.network?.key === 'mainnet' && BigInt(chain.wallet.address) === BigInt(q.payer)) {
-      direct.push(`<button onclick="payDirect()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white">Pay with connected Starknet wallet</button>`);
-    }
-    if ((q.chain === 'ethereum' || q.chain === 'base') && window.ethereum) {
-      direct.push(`<button onclick="payDirect()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white">Pay with browser wallet (${CHAINS[q.chain].name})</button>`);
-    }
-    $('payDirect').innerHTML = direct.join('') || `<p class="text-[10px] text-slate-500">Send the exact amount from <span class="font-mono">${escapeHtml(q.payer.slice(0, 8))}…</span> with your wallet app, then paste the transaction hash below.</p>`;
-  }
-
-  function payMsg(text, tone = 'text-slate-300') {
+  function payMsg(text, ok = false) {
     const el = $('payMsg');
-    el.className = `text-[11px] font-mono ${tone} bg-black/40 rounded-xl p-2.5 break-words`;
+    el.className = `text-[11px] rounded-xl p-2.5 break-words ${ok ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`;
     el.textContent = text;
   }
 
-  /** Pays straight from a connected wallet, then claims automatically. */
-  async function payDirect() {
-    const q = state.quote.quote;
-    try {
-      let txHash;
-      if (q.chain === 'starknet') {
-        payMsg('Approve the transfer in your Starknet wallet…');
-        const { transaction_hash } = await chain.wallet.account.execute([
-          { contractAddress: q.token, entrypoint: 'transfer', calldata: CallData.compile({ recipient: q.payTo, amount: cairo.uint256(q.amount) }) },
-        ]);
-        txHash = transaction_hash;
-        payMsg('Sent. Waiting for confirmation…');
-        await chain.providerFor(NETWORKS.mainnet).waitForTransaction(txHash).catch(() => {});
-      } else {
-        const eth = window.ethereum;
-        const [from] = await eth.request({ method: 'eth_requestAccounts' });
-        if (from.toLowerCase() !== q.payer.toLowerCase()) throw new Error(`Switch your wallet to ${q.payer.slice(0, 8)}… (the address you entered)`);
-        await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAINS[q.chain].evmChainId }] });
-        payMsg('Approve the payment in your wallet…');
-        const amountHex = '0x' + BigInt(q.amount).toString(16);
-        const tx = q.token
-          ? { from, to: q.token, data: '0xa9059cbb' + q.payTo.slice(2).toLowerCase().padStart(64, '0') + BigInt(q.amount).toString(16).padStart(64, '0') }
-          : { from, to: q.payTo, value: amountHex };
-        txHash = await eth.request({ method: 'eth_sendTransaction', params: [tx] });
-        payMsg(`Sent ${txHash.slice(0, 12)}… — waiting for confirmations (this can take a minute)…`);
-      }
-      $('payTx').value = txHash;
-      await claimPayment({ retries: 12 });
-    } catch (err) {
-      payMsg(err?.message || 'Payment cancelled', 'text-rose-300');
-    }
-  }
-
-  /** Verifies the payment on-chain. Retries while it's still confirming. */
-  async function claimPayment({ retries = 0 } = {}) {
+  async function claimPayment() {
     const txHash = $('payTx').value.trim();
-    if (!txHash) return showToast('Paste the transaction hash first');
+    if (!txHash) return showToast('Paste the transaction ID first');
     const btn = $('claimBtn');
     btn.disabled = true;
+    btn.textContent = 'Checking…';
     try {
-      for (let i = 0; ; i++) {
-        try {
-          payMsg('Checking the blockchain…');
-          const res = await api.billing({ action: 'claim', token: state.quote.token, txHash }, sessionToken());
-          state.status = res.status;
-          updateBadge();
-          renderStatus();
-          renderPlans();
-          clearInterval(state.timer);
-          payMsg(`✓ ${state.plans[res.plan]?.name || 'Subscription'} active until ${new Date(res.expiresAt).toLocaleDateString()}`, 'text-emerald-300');
-          showToast('Subscription active — enjoy!');
-          return;
-        } catch (err) {
-          const pending = err instanceof ApiError && /not confirmed|not found yet|look up/.test(err.message);
-          if (!pending || i >= retries) throw err;
-          await new Promise((r) => setTimeout(r, 10_000));
-        }
-      }
+      state.working = { hash: txHash };
+      await claim(txHash, { retries: 3 });
     } catch (err) {
-      payMsg(err.message || 'Verification failed', 'text-rose-300');
-    } finally {
-      btn.disabled = false;
+      go('quote');
+      $('payTx').value = txHash;
+      payMsg(err.message || 'Verification failed');
     }
   }
 
-  function copyText(id) {
-    const text = $(id).textContent.split(' ')[0];
-    navigator.clipboard?.writeText(id === 'payAmount' ? text : $(id).textContent);
-    showToast('Copied');
+  function copyText(which) {
+    const q = state.quote.quote;
+    navigator.clipboard?.writeText(which === 'amount' ? q.display : q.payTo);
+    showToast(which === 'amount' ? 'Amount copied' : 'Address copied');
   }
 
   return {
@@ -303,10 +442,12 @@ export function createBilling({ $, showToast, closeModal, storage, sessionToken,
       choosePlan,
       choosePayChain,
       choosePayAsset,
+      payWithWallet,
+      payManually,
       requestQuote,
-      payDirect,
-      claimPayment: () => claimPayment(),
-      planBack: (n) => step(n),
+      claimPayment,
+      retryClaim,
+      planBack: (v) => go(v),
       copyText,
       copyAccountKey,
       restoreAccountKey,

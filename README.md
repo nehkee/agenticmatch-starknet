@@ -18,7 +18,8 @@ A mobile-first web app for AI companions. Payments run on Starknet in STRK.
 
 - Photos are generated **only when the user asks** for one (the server checks the message), and each one counts toward the day's allowance (UTC).
 - Pay in crypto: STRK/ETH/USDC/USDT on Starknet, ETH/USDC/USDT on Ethereum, ETH/USDC on Base, SOL/USDC/USDT on Solana, BTC on Bitcoin. Payments go straight to your addresses (`PAY_TO_*`); nothing is custodied.
-- Checkout: the server quotes the USD price in the chosen coin (CoinGecko, held 30 min). The user pays from the address they entered and submits the tx hash, either automatically from a connected Starknet/EVM wallet or by pasting it. The server then verifies on-chain that the right amount went from that address to yours, and that the hash hasn't been used before.
+- Checkout is wallet-first. The user picks a network and coin, taps "Pay with <wallet>" (Starknet wallet, MetaMask/Rabby/Coinbase, Phantom/Solflare/Backpack), approves one transfer, and the plan activates automatically. On phones without an injected wallet, "Open in Phantom / MetaMask / Coinbase Wallet" reopens the page in the wallet's browser. Bitcoin, and anyone who prefers it, uses "Pay another way": a QR code, exact amount and a pasted transaction ID.
+- Either way, the server quotes the USD price in the chosen coin (CoinGecko, held 30 min) and verifies on-chain that the right amount went from the payer's address to yours, and that the transaction hasn't been used before.
 - Subscriptions attach to the signed-in Starknet wallet, or to an anonymous account key kept in the browser (exportable under "Using another device?").
 - State lives in Supabase (`subscriptions`, `payments`, `usage_daily`), with RLS on and no policies. The server calls secret-gated `am_*` functions.
 - Not supported: Base USDT (no official Tether deployment on Base), auto-renewal, and refunds (handle manually).

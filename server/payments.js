@@ -238,6 +238,20 @@ async function verifyBitcoin(q, txid) {
   return { success: true, confirmed: Boolean(tx.status?.confirmed), amount, timestamp: tx.status?.block_time || 0 };
 }
 
+/** Recent blockhash for building Solana payments in the browser (public RPCs often block browsers). */
+export async function solanaBlockhash() {
+  const url = env('RPC_URL_SOLANA') || 'https://api.mainnet-beta.solana.com';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestBlockhash', params: [{ commitment: 'confirmed' }] }),
+    signal: AbortSignal.timeout(8000),
+  });
+  const { result, error } = await res.json();
+  if (error || !result) throw new HttpError(502, 'Solana network unavailable, try again');
+  return { blockhash: result.value.blockhash, lastValidBlockHeight: result.value.lastValidBlockHeight };
+}
+
 const VERIFIERS = { starknet: verifyStarknet, ethereum: verifyEvm, base: verifyEvm, solana: verifySolana, bitcoin: verifyBitcoin };
 
 export async function verifyPayment(q, txHash) {

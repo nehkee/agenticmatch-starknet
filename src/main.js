@@ -1467,7 +1467,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     }
 
     if (res.imageNote) {
-      await appendMessage(agentId, { from: 'sys', text: `📷 ${res.imageNote} Tap ⭐ Plans to upgrade.` });
+      await appendMessage(agentId, { from: 'sys', text: `${res.imageNote} Tap Upgrade to unlock photos.` });
       if (isActive()) await renderChatMessages(false);
     }
     if (res.media?.scene) {
@@ -1480,7 +1480,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
       } catch (err) {
         // Over the daily photo allowance (or no photos on this plan): say so instead of faking a photo.
         const note = err instanceof ApiError && err.status === 402 ? err.message : 'Photo failed to send — try asking again.';
-        await appendMessage(agentId, { from: 'sys', text: `📷 ${note}` });
+        await appendMessage(agentId, { from: 'sys', text: note });
         if (isActive()) await renderChatMessages(false);
         return;
       }
@@ -1494,7 +1494,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
   } catch (err) {
     if (err instanceof ApiError && err.status === 402) {
       // Free daily allowance used up: an upsell, not an error to retry.
-      await appendMessage(agentId, { from: 'sys', text: `⭐ ${err.message}` });
+      await appendMessage(agentId, { from: 'sys', text: err.message });
       if (isActive()) await renderChatMessages(false);
       billing.openPlansModal();
       return;

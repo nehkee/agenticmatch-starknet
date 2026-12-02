@@ -1,7 +1,7 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans } from '../server/billing.js';
 import { dbConfigured, recordPayment, usageToday } from '../server/db.js';
-import { availableAssets, createQuote, openQuote, verifyPayment } from '../server/payments.js';
+import { availableAssets, createQuote, openQuote, solanaBlockhash, verifyPayment } from '../server/payments.js';
 import { sessionsEnabled } from '../server/session.js';
 import { PAID_PLAN_IDS, PLAN_DAYS } from '../src/lib/plans.js';
 import { formatUnits, findAsset } from '../src/lib/payments.js';
@@ -41,6 +41,9 @@ export const POST = withErrors(async (request) => {
       if (!accountLimit(clientIp(request))) throw new HttpError(429, 'Too many new accounts from this network');
       return json(createAnonAccount());
     }
+
+    case 'solana-blockhash':
+      return json(await solanaBlockhash());
 
     case 'status':
       return json(await status(request));

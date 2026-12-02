@@ -78,3 +78,23 @@ body {
 }
 .wbar:nth-child(odd) { animation-delay: 0.15s; }
 .wbar:nth-child(3n) { animation-delay: 0.3s; }
+
+/* Subscription sheet */
+.plan-glow {
+  background: linear-gradient(120deg, #ff4d6d, #ec4899, #8b5cf6, #ff4d6d);
+  background-size: 300% 300%;
+  animation: planGlow 6s ease infinite;
+  box-shadow: 0 0 40px -12px rgba(255, 77, 109, 0.55);
+}
+@keyframes planGlow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.spinner {
+  width: 44px; height: 44px; border-radius: 9999px;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-top-color: #ff4d6d; border-right-color: #8b5cf6;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .plan-glow, .spinner { animation-duration: 0s; } }
