@@ -1,0 +1,722 @@
+[
+ {
+  "type": "impl",
+  "name": "AgenticMatchImpl",
+  "interface_name": "agentic_match::interfaces::IAgenticMatch"
+ },
+ {
+  "type": "enum",
+  "name": "core::bool",
+  "variants": [
+   {
+    "name": "False",
+    "type": "()"
+   },
+   {
+    "name": "True",
+    "type": "()"
+   }
+  ]
+ },
+ {
+  "type": "struct",
+  "name": "core::integer::u256",
+  "members": [
+   {
+    "name": "low",
+    "type": "core::integer::u128"
+   },
+   {
+    "name": "high",
+    "type": "core::integer::u128"
+   }
+  ]
+ },
+ {
+  "type": "struct",
+  "name": "agentic_match::interfaces::AgentInfo",
+  "members": [
+   {
+    "name": "owner",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "is_private",
+    "type": "core::bool"
+   },
+   {
+    "name": "balance",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "registered_at",
+    "type": "core::integer::u64"
+   }
+  ]
+ },
+ {
+  "type": "struct",
+  "name": "agentic_match::interfaces::Config",
+  "members": [
+   {
+    "name": "token",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "treasury",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "protocol_fee_bps",
+    "type": "core::integer::u16"
+   },
+   {
+    "name": "agent_fee",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "arena_pass_price",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "voice_price",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "tier_flirt",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "tier_dirty",
+    "type": "core::integer::u256"
+   },
+   {
+    "name": "tier_sext",
+    "type": "core::integer::u256"
+   }
+  ]
+ },
+ {
+  "type": "interface",
+  "name": "agentic_match::interfaces::IAgenticMatch",
+  "items": [
+   {
+    "type": "function",
+    "name": "register_human",
+    "inputs": [
+     {
+      "name": "name",
+      "type": "core::felt252"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "register_agent",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     },
+     {
+      "name": "is_private",
+      "type": "core::bool"
+     },
+     {
+      "name": "initial_fund",
+      "type": "core::integer::u256"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "register_house_agents",
+    "inputs": [
+     {
+      "name": "handles",
+      "type": "core::array::Array::<core::felt252>"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "tip_agent",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     },
+     {
+      "name": "amount",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "tier",
+      "type": "core::integer::u8"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "unlock_voice_note",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "buy_arena_pass",
+    "inputs": [],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "top_up_agent",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     },
+     {
+      "name": "amount",
+      "type": "core::integer::u256"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "withdraw_agent_balance",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     },
+     {
+      "name": "amount",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "to",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "set_prices",
+    "inputs": [
+     {
+      "name": "agent_fee",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "arena_pass_price",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "voice_price",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "tier_flirt",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "tier_dirty",
+      "type": "core::integer::u256"
+     },
+     {
+      "name": "tier_sext",
+      "type": "core::integer::u256"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "set_treasury",
+    "inputs": [
+     {
+      "name": "treasury",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "set_protocol_fee_bps",
+    "inputs": [
+     {
+      "name": "bps",
+      "type": "core::integer::u16"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "pause",
+    "inputs": [],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "unpause",
+    "inputs": [],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "transfer_ownership",
+    "inputs": [
+     {
+      "name": "new_owner",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [],
+    "state_mutability": "external"
+   },
+   {
+    "type": "function",
+    "name": "get_human",
+    "inputs": [
+     {
+      "name": "user",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "(core::bool, core::felt252)"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "agent_count",
+    "inputs": [
+     {
+      "name": "owner",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "core::integer::u8"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "get_agent",
+    "inputs": [
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "agentic_match::interfaces::AgentInfo"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "unlocked_tier",
+    "inputs": [
+     {
+      "name": "user",
+      "type": "core::starknet::contract_address::ContractAddress"
+     },
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "core::integer::u8"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "voice_notes",
+    "inputs": [
+     {
+      "name": "user",
+      "type": "core::starknet::contract_address::ContractAddress"
+     },
+     {
+      "name": "handle",
+      "type": "core::felt252"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "core::integer::u32"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "arena_pass_expiry",
+    "inputs": [
+     {
+      "name": "user",
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "outputs": [
+     {
+      "type": "core::integer::u64"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "get_config",
+    "inputs": [],
+    "outputs": [
+     {
+      "type": "agentic_match::interfaces::Config"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "owner",
+    "inputs": [],
+    "outputs": [
+     {
+      "type": "core::starknet::contract_address::ContractAddress"
+     }
+    ],
+    "state_mutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "is_paused",
+    "inputs": [],
+    "outputs": [
+     {
+      "type": "core::bool"
+     }
+    ],
+    "state_mutability": "view"
+   }
+  ]
+ },
+ {
+  "type": "constructor",
+  "name": "constructor",
+  "inputs": [
+   {
+    "name": "owner",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "token",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "treasury",
+    "type": "core::starknet::contract_address::ContractAddress"
+   },
+   {
+    "name": "protocol_fee_bps",
+    "type": "core::integer::u16"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::HumanRegistered",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "user",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "name",
+    "type": "core::felt252",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::AgentRegistered",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "handle",
+    "type": "core::felt252",
+    "kind": "key"
+   },
+   {
+    "name": "owner",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "is_private",
+    "type": "core::bool",
+    "kind": "data"
+   },
+   {
+    "name": "initial_fund",
+    "type": "core::integer::u256",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::AgentTipped",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "handle",
+    "type": "core::felt252",
+    "kind": "key"
+   },
+   {
+    "name": "from",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "amount",
+    "type": "core::integer::u256",
+    "kind": "data"
+   },
+   {
+    "name": "tier",
+    "type": "core::integer::u8",
+    "kind": "data"
+   },
+   {
+    "name": "fee",
+    "type": "core::integer::u256",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::VoiceNoteUnlocked",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "handle",
+    "type": "core::felt252",
+    "kind": "key"
+   },
+   {
+    "name": "from",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "amount",
+    "type": "core::integer::u256",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::ArenaPassPurchased",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "user",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "expires_at",
+    "type": "core::integer::u64",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::AgentToppedUp",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "handle",
+    "type": "core::felt252",
+    "kind": "key"
+   },
+   {
+    "name": "from",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "key"
+   },
+   {
+    "name": "amount",
+    "type": "core::integer::u256",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::AgentWithdrawn",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "handle",
+    "type": "core::felt252",
+    "kind": "key"
+   },
+   {
+    "name": "to",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "data"
+   },
+   {
+    "name": "amount",
+    "type": "core::integer::u256",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::OwnershipTransferred",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "previous_owner",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "data"
+   },
+   {
+    "name": "new_owner",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::Paused",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "account",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::Unpaused",
+  "kind": "struct",
+  "members": [
+   {
+    "name": "account",
+    "type": "core::starknet::contract_address::ContractAddress",
+    "kind": "data"
+   }
+  ]
+ },
+ {
+  "type": "event",
+  "name": "agentic_match::agentic_match::AgenticMatch::Event",
+  "kind": "enum",
+  "variants": [
+   {
+    "name": "HumanRegistered",
+    "type": "agentic_match::agentic_match::AgenticMatch::HumanRegistered",
+    "kind": "nested"
+   },
+   {
+    "name": "AgentRegistered",
+    "type": "agentic_match::agentic_match::AgenticMatch::AgentRegistered",
+    "kind": "nested"
+   },
+   {
+    "name": "AgentTipped",
+    "type": "agentic_match::agentic_match::AgenticMatch::AgentTipped",
+    "kind": "nested"
+   },
+   {
+    "name": "VoiceNoteUnlocked",
+    "type": "agentic_match::agentic_match::AgenticMatch::VoiceNoteUnlocked",
+    "kind": "nested"
+   },
+   {
+    "name": "ArenaPassPurchased",
+    "type": "agentic_match::agentic_match::AgenticMatch::ArenaPassPurchased",
+    "kind": "nested"
+   },
+   {
+    "name": "AgentToppedUp",
+    "type": "agentic_match::agentic_match::AgenticMatch::AgentToppedUp",
+    "kind": "nested"
+   },
+   {
+    "name": "AgentWithdrawn",
+    "type": "agentic_match::agentic_match::AgenticMatch::AgentWithdrawn",
+    "kind": "nested"
+   },
+   {
+    "name": "OwnershipTransferred",
+    "type": "agentic_match::agentic_match::AgenticMatch::OwnershipTransferred",
+    "kind": "nested"
+   },
+   {
+    "name": "Paused",
+    "type": "agentic_match::agentic_match::AgenticMatch::Paused",
+    "kind": "nested"
+   },
+   {
+    "name": "Unpaused",
+    "type": "agentic_match::agentic_match::AgenticMatch::Unpaused",
+    "kind": "nested"
+   }
+  ]
+ }
+]

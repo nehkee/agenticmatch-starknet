@@ -1,0 +1,1971 @@
+import './style.css';
+import { ARENA_TOPICS, HOUSE_AGENTS } from './data/agents.js';
+import { HANDLE_RE, NETWORKS, STRK_TOKEN, TIERS, normalizeHandle } from './lib/networks.js';
+import { api, ApiError } from './lib/api.js';
+import * as chain from './lib/chain.js';
+
+// ==================== SAFE STORAGE ====================
+// Falls back to memory when localStorage is unavailable, and reports quota failures
+// instead of silently losing data.
+const storage = (() => {
+  let ls = null;
+  try {
+    ls = window.localStorage;
+    ls.setItem('__probe', '1');
+    ls.removeItem('__probe');
+  } catch {
+    ls = null;
+  }
+  const mem = {};
+  return {
+    persistent: Boolean(ls),
+    get: (k) => (ls ? ls.getItem(k) : mem[k] ?? null),
+    set(k, v) {
+      if (!ls) {
+        mem[k] = v;
+        return true;
+      }
+      try {
+        ls.setItem(k, v);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+})();
+
+const STORAGE_KEY = 'agenticmatch_v8';
+const AGE_KEY = 'agenticmatch_age_ok';
+const GUEST_TTL = 24 * 60 * 60 * 1000;
+
+const FALLBACK_SVG = (name) => {
+  const ch = (name || 'C').slice(0, 2).toUpperCase();
+  return (
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs><rect width="400" height="500" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="96" font-weight="800">${ch.replace(/[<&>]/g, '')}</text></svg>`,
+    )
+  );
+};
+
+const $ = (id) => document.getElementById(id);
+const shortAddr = (a) => (a ? String(a).slice(0, 6) + '...' + String(a).slice(-4) : '');
+const randId = () => Math.random().toString(36).slice(2, 8);
+const normAddr = (a) => '0x' + BigInt(a).toString(16);
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+function closeModal(id) {
+  $(id).classList.add('hidden');
+}
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+/** <img> with a safe src and a generated fallback if it fails to load. */
+function imgTag(src, name, cls, extra = '') {
+  return `<img src="${escapeHtml(src)}" data-fallback="${escapeHtml(name)}" alt="" class="${cls}" ${extra} />`;
+}
+document.addEventListener(
+  'error',
+  (e) => {
+    const img = e.target;
+    if (img?.tagName === 'IMG' && img.dataset.fallback !== undefined && !img.dataset.failed) {
+      img.dataset.failed = '1';
+      img.src = FALLBACK_SVG(img.dataset.fallback);
+    }
+  },
+  true,
+);
+
+/** Downscales an image (data URL or URL) to a compact JPEG so it fits in local storage. */
+async function compressImage(src, max = 640, quality = 0.82) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+// ==================== STATE ====================
+let appData = {
+  activeVaultId: null,
+  vaults: {},
+  arena: { topicIdx: 0, messages: [], auto: true },
+};
+
+const ui = {
+  tab: 'pool',
+  genderFilter: 'all',
+  deckOrder: HOUSE_AGENTS.map((a) => a.id),
+  cardIdx: 0,
+  cardSlide: 0,
+  historyStack: [],
+  activeChatId: null,
+  replyQuote: null,
+  studioType: 'pool',
+  storyAgentId: null,
+  storyTimer: null,
+  storyPaused: false,
+  storyPct: 0,
+  arenaTimer: null,
+  arenaBusy: false,
+  arenaAutoLeft: 0,
+  e2eeKeyObj: null,
+  e2eeFingerprint: '',
+  decryptedCache: {},
+  replyBusy: {},
+  health: null,
+  config: null, // on-chain prices for the current network
+  agentBalances: new Map(), // handle -> { at, wei }
+  renderMatchesToken: 0,
+};
+
+function makeVault(id, { label, kind, address = null, networkKey = null }) {
+  return {
+    id,
+    label,
+    kind, // 'wallet' | 'guest'
+    address,
+    networkKey,
+    expiresAt: kind === 'guest' ? Date.now() + GUEST_TTL : null,
+    human: null, // { name, vibe } — name mirrors the on-chain identity
+    deployedAgents: [],
+    matches: [],
+    tiers: {},
+    eqPosture: {},
+    bonds: {},
+    memories: {},
+    moments: {},
+    activities: {},
+    encryptedChats: {},
+    e2eeKeyRaw: null,
+    arenaPassExpiresAt: null,
+    session: null, // { token, exp }
+    txs: [],
+  };
+}
+
+function loadAppData() {
+  const raw = storage.get(STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      appData = { ...appData, ...parsed, arena: { ...appData.arena, ...(parsed.arena || {}) } };
+    } catch {
+      /* corrupted — start fresh */
+    }
+  }
+  // Drop expired guest vaults.
+  for (const v of Object.values(appData.vaults)) {
+    if (v.kind === 'guest' && v.expiresAt <= Date.now()) delete appData.vaults[v.id];
+  }
+  if (!appData.vaults[appData.activeVaultId]) appData.activeVaultId = null;
+}
+
+function saveAppData() {
+  if (!storage.set(STORAGE_KEY, JSON.stringify(appData))) {
+    showToast('Device storage is full — wipe old chats or moments to keep saving');
+    return false;
+  }
+  return true;
+}
+
+const getVault = () => appData.vaults[appData.activeVaultId] || null;
+const isWalletVault = (v) => v && v.kind === 'wallet';
+
+function getAllVisibleAgents() {
+  const v = getVault();
+  return [...(v ? v.deployedAgents : []), ...HOUSE_AGENTS];
+}
+
+function getPoolAgents() {
+  const all = getAllVisibleAgents().filter((a) => !a.isPrivate);
+  const byId = Object.fromEntries(all.map((a) => [a.id, a]));
+  const ordered = [];
+  ui.deckOrder.forEach((id) => byId[id] && ordered.push(byId[id]));
+  all.forEach((a) => !ordered.includes(a) && ordered.unshift(a));
+  return ui.genderFilter === 'all' ? ordered : ordered.filter((a) => a.gender === ui.genderFilter);
+}
+
+const findAgent = (id) => getAllVisibleAgents().find((a) => a.id === id) || null;
+
+/** What the API needs to know about an agent (house agents are resolved server-side). */
+function personaFor(a) {
+  if (a.house) return { handle: a.handle };
+  const { handle, name, age, gender, bio, activity, stats } = a;
+  return { handle, name, age, gender, bio, activity, stats };
+}
+
+// ==================== ON-DEVICE ENCRYPTION (AES-256-GCM) ====================
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+function b64ToBuf(b64) {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
+}
+
+async function ensureE2eeKey() {
+  const v = getVault();
+  ui.e2eeKeyObj = null;
+  ui.e2eeFingerprint = '';
+  if (!v) return;
+  if (!window.crypto?.subtle) {
+    ui.e2eeFingerprint = 'UNAVAILABLE (insecure context)';
+    return;
+  }
+  if (!v.e2eeKeyRaw) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    v.e2eeKeyRaw = bufToB64(await crypto.subtle.exportKey('raw', key));
+    saveAppData();
+  }
+  const rawBytes = b64ToBuf(v.e2eeKeyRaw);
+  ui.e2eeKeyObj = await crypto.subtle.importKey('raw', rawBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  const hash = await crypto.subtle.digest('SHA-256', rawBytes);
+  ui.e2eeFingerprint = Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()
+    .match(/.{1,4}/g)
+    .slice(0, 8)
+    .join(':');
+}
+
+async function encryptPayload(obj) {
+  const json = JSON.stringify(obj);
+  if (!ui.e2eeKeyObj) return { id: obj.id, iv: 'plain', ct: btoa(unescape(encodeURIComponent(json))) };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ui.e2eeKeyObj, new TextEncoder().encode(json));
+  return { id: obj.id, iv: bufToB64(iv), ct: bufToB64(ct) };
+}
+
+async function decryptPayload(rec) {
+  try {
+    if (rec.iv === 'plain') return JSON.parse(decodeURIComponent(escape(atob(rec.ct))));
+    if (!ui.e2eeKeyObj) return null;
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBuf(rec.iv) }, ui.e2eeKeyObj, b64ToBuf(rec.ct));
+    return JSON.parse(new TextDecoder().decode(plain));
+  } catch {
+    return null;
+  }
+}
+
+async function getDecryptedMessages(agentId) {
+  const v = getVault();
+  if (!v) return [];
+  if (ui.decryptedCache[agentId]) return ui.decryptedCache[agentId];
+  const out = [];
+  for (const rec of v.encryptedChats[agentId] || []) {
+    const msg = await decryptPayload(rec);
+    if (msg) out.push(msg);
+  }
+  ui.decryptedCache[agentId] = out;
+  return out;
+}
+
+async function appendMessage(agentId, msg) {
+  const v = getVault();
+  if (!v) return;
+  msg.id = msg.id || `m_${Date.now()}_${randId()}`;
+  msg.ts = msg.ts || Date.now();
+  const list = await getDecryptedMessages(agentId);
+  list.push(msg);
+  (v.encryptedChats[agentId] ||= []).push(await encryptPayload(msg));
+  saveAppData();
+}
+
+async function updateStoredMessage(agentId, msgId, updater) {
+  const v = getVault();
+  if (!v) return;
+  const list = await getDecryptedMessages(agentId);
+  const idx = list.findIndex((m) => m.id === msgId);
+  if (idx === -1) return;
+  updater(list[idx]);
+  const encIdx = v.encryptedChats[agentId].findIndex((r) => r.id === msgId);
+  if (encIdx !== -1) v.encryptedChats[agentId][encIdx] = await encryptPayload(list[idx]);
+  saveAppData();
+}
+
+async function openE2eeModal() {
+  const v = getVault();
+  $('e2eeFingerprint').textContent = ui.e2eeFingerprint || 'No local data yet';
+  const encList = (v && ui.activeChatId && v.encryptedChats[ui.activeChatId]) || [];
+  const last = encList[encList.length - 1];
+  $('e2eeCipherPreview').textContent = last
+    ? `IV: ${last.iv}\nCT: ${last.ct.slice(0, 120)}...`
+    : 'No encrypted payloads stored in this channel yet.';
+  $('e2eeModal').classList.remove('hidden');
+}
+
+async function rotateE2eeKey() {
+  const v = getVault();
+  if (!v) return;
+  const allPlain = {};
+  for (const aid of Object.keys(v.encryptedChats)) allPlain[aid] = await getDecryptedMessages(aid);
+  v.e2eeKeyRaw = null;
+  await ensureE2eeKey();
+  for (const aid of Object.keys(allPlain)) {
+    v.encryptedChats[aid] = [];
+    for (const m of allPlain[aid]) v.encryptedChats[aid].push(await encryptPayload(m));
+  }
+  saveAppData();
+  openE2eeModal();
+  showToast('Key rotated & history re-encrypted');
+}
+
+function burnSession() {
+  const v = getVault();
+  if (!v) return;
+  if (v.kind === 'guest') {
+    delete appData.vaults[v.id];
+    appData.activeVaultId = null;
+  } else {
+    Object.assign(v, { encryptedChats: {}, memories: {}, moments: {}, e2eeKeyRaw: null, bonds: {}, eqPosture: {} });
+  }
+  ui.decryptedCache = {};
+  saveAppData();
+  closeModal('e2eeModal');
+  closeChatRoom();
+  ensureE2eeKey().then(() => {
+    updateHeaderUI();
+    renderMatches();
+    showToast('Local chats, memories & keys wiped');
+  });
+}
+
+// ==================== WALLET, SESSION & IDENTITY ====================
+const currentNet = () => chain.wallet.network || null;
+
+function updateHeaderUI() {
+  const v = getVault();
+  const dot = $('walletDot');
+  const lbl = $('walletLabel');
+  const badge = $('netBadge');
+  const net = currentNet();
+
+  if (chain.wallet.address) {
+    badge.textContent = net ? net.label.toUpperCase() : 'WRONG NET';
+    badge.className = `px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider border ${
+      !net ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : net.key === 'mainnet' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+    }`;
+  } else {
+    badge.textContent = v?.kind === 'guest' ? 'GUEST' : 'OFFLINE';
+    badge.className = 'px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
+  }
+
+  if (!v) {
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    lbl.textContent = 'Connect';
+  } else if (v.kind === 'guest') {
+    const rem = Math.max(0, v.expiresAt - Date.now());
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+    lbl.textContent = `Guest · ${Math.floor(rem / 3600000)}h ${Math.floor((rem % 3600000) / 60000)}m`;
+  } else {
+    dot.className = `w-2 h-2 rounded-full ${net ? 'bg-emerald-400' : 'bg-rose-400'}`;
+    lbl.textContent = `${shortAddr(v.address)}${ui.walletBalance !== undefined ? ' · ' + chain.formatStrk(ui.walletBalance) + ' STRK' : ''}`;
+  }
+  const agents = v ? v.deployedAgents.length : 0;
+  $('studioQuotaLabel').innerHTML = `Agents: ${agents}/5 · Fee: <span data-price="agent_fee">10</span> STRK`;
+  applyPrices();
+}
+
+/** Writes on-chain prices into every [data-price] element. */
+function applyPrices() {
+  if (!ui.config) return;
+  document.querySelectorAll('[data-price]').forEach((el) => {
+    const wei = ui.config[el.dataset.price];
+    if (wei !== undefined) el.textContent = chain.formatStrk(wei);
+  });
+  $('arenaPriceLabel').textContent = `${chain.formatStrk(ui.config.arena_pass_price)} STRK`;
+}
+
+async function refreshChainState() {
+  const net = currentNet();
+  const v = getVault();
+  ui.walletBalance = undefined;
+  if (!net || !chain.wallet.address) {
+    updateHeaderUI();
+    return;
+  }
+  const hasContract = Boolean(chain.contractAddressFor(net));
+  const [bal, cfg, human, count, arena] = await Promise.allSettled([
+    chain.strkBalance(net, chain.wallet.address),
+    hasContract ? chain.getConfig(net) : Promise.reject(),
+    hasContract ? chain.getHuman(net, chain.wallet.address) : Promise.reject(),
+    hasContract ? chain.agentCount(net, chain.wallet.address) : Promise.reject(),
+    hasContract ? chain.arenaPassExpiry(net, chain.wallet.address) : Promise.reject(),
+  ]);
+  if (bal.status === 'fulfilled') ui.walletBalance = bal.value;
+  ui.config = cfg.status === 'fulfilled' ? cfg.value : null;
+  ui.onchain = {
+    human: human.status === 'fulfilled' ? human.value : null,
+    agentCount: count.status === 'fulfilled' ? count.value : null,
+  };
+  if (v && isWalletVault(v)) {
+    if (ui.onchain.human?.registered) {
+      v.human = { ...(v.human || {}), name: ui.onchain.human.name, vibe: v.human?.vibe || '' };
+    }
+    if (arena.status === 'fulfilled') v.arenaPassExpiresAt = arena.value;
+    saveAppData();
+  }
+  updateHeaderUI();
+  updateArenaPassUI();
+}
+
+async function onWalletChanged() {
+  const w = chain.wallet;
+  if (w.address) {
+    const netKey = w.network ? w.network.key : 'unknown';
+    const id = `${netKey}:${normAddr(w.address)}`;
+    if (!appData.vaults[id]) {
+      appData.vaults[id] = makeVault(id, {
+        label: `${w.network ? w.network.label : 'Unsupported network'} wallet`,
+        kind: 'wallet',
+        address: w.address,
+        networkKey: netKey,
+      });
+    }
+    await activateVault(id, { quiet: true });
+  } else if (isWalletVault(getVault())) {
+    appData.activeVaultId = null;
+    saveAppData();
+    await activateVault(null, { quiet: true });
+  }
+  refreshChainState();
+}
+
+async function activateVault(id, { quiet = false } = {}) {
+  appData.activeVaultId = id;
+  ui.decryptedCache = {};
+  ui.activeChatId = null;
+  saveAppData();
+  await ensureE2eeKey();
+  closeChatRoom();
+  updateHeaderUI();
+  renderCard();
+  renderMatches();
+  renderDeployedAgents();
+  renderLedger();
+  updateArenaPassUI();
+  if (!quiet && id) showToast(`Using ${appData.vaults[id].label}`);
+}
+
+function openWalletModal() {
+  const v = getVault();
+  const connected = Boolean(chain.wallet.address);
+  $('walletConnectedBox').classList.toggle('hidden', !connected);
+  $('connectWalletBtn').classList.toggle('hidden', connected);
+  $('guestBtn').classList.toggle('hidden', connected);
+  if (connected) {
+    const net = currentNet();
+    $('wcAddress').textContent = shortAddr(chain.wallet.address);
+    $('wcNetwork').textContent = net ? `Starknet ${net.label}` : 'Unsupported network — switch to Mainnet or Sepolia';
+    $('wcBalance').textContent = ui.walletBalance !== undefined ? `${chain.formatStrk(ui.walletBalance)} STRK` : '';
+    const human = ui.onchain?.human;
+    $('vqHuman').textContent = `Human ID: ${human?.registered ? '1/1 (' + human.name + ')' : human ? '0/1' : '—'}`;
+    $('vqAgents').textContent = `Agents: ${ui.onchain?.agentCount ?? v?.deployedAgents.length ?? 0}/5`;
+    const s = sessionToken();
+    $('vqSession').textContent = !ui.health?.sessions ? 'Sign-in unavailable' : s ? 'Signed in · tiers active' : 'Not signed in';
+    $('signInBtn').classList.toggle('hidden', !ui.health?.sessions || Boolean(s));
+  }
+  $('walletModal').classList.remove('hidden');
+}
+
+async function connectWalletUI() {
+  try {
+    const w = await chain.connectWallet();
+    if (!w) return;
+    closeModal('walletModal');
+    if (!w.network) {
+      showToast('Switch your wallet to Starknet Mainnet or Sepolia');
+      return;
+    }
+    if (!chain.contractAddressFor(w.network)) {
+      showToast(`Connected. The protocol isn't deployed on ${w.network.label} yet — payments are disabled.`);
+    } else {
+      showToast(`Connected ${shortAddr(w.address)} on ${w.network.label}`);
+    }
+    if (ui.health?.sessions && !sessionToken()) signInWithWallet({ quiet: true });
+  } catch (err) {
+    showToast(chain.friendlyRevert(err?.message || err));
+  }
+}
+
+async function disconnectWalletUI() {
+  await chain.disconnectWallet();
+  closeModal('walletModal');
+  showToast('Wallet disconnected');
+}
+
+function activateGuestMode() {
+  closeModal('walletModal');
+  const existing = Object.values(appData.vaults).find((v) => v.kind === 'guest' && v.expiresAt > Date.now());
+  if (existing) return activateVault(existing.id);
+  const code = Math.floor(1000 + Math.random() * 9000);
+  const id = `guest_${code}_${Date.now()}`;
+  appData.vaults[id] = makeVault(id, { label: `Guest #${code}`, kind: 'guest' });
+  saveAppData();
+  activateVault(id, { quiet: true }).then(() => showToast(`Guest #${code} active for 24h · stored on this device only`));
+}
+
+function sessionToken() {
+  const v = getVault();
+  return v?.session && v.session.exp > Date.now() + 60_000 ? v.session.token : null;
+}
+
+async function signInWithWallet({ quiet = false } = {}) {
+  const v = getVault();
+  const net = currentNet();
+  if (!isWalletVault(v) || !net) return null;
+  if (!ui.health?.sessions) {
+    if (!quiet) showToast('Wallet sign-in is not configured on this deployment');
+    return null;
+  }
+  try {
+    const { token, typedData } = await api.challenge(chain.wallet.address, net.chainId);
+    const signature = await chain.signTypedData(typedData);
+    const res = await api.verify(token, signature, chain.wallet.address);
+    v.session = { token: res.session, exp: res.exp };
+    saveAppData();
+    if (!$('walletModal').classList.contains('hidden')) openWalletModal();
+    showToast('Signed in — paid tiers are now active in chat');
+    return res.session;
+  } catch (err) {
+    if (!quiet) showToast(err instanceof ApiError ? err.message : chain.friendlyRevert(err?.message || err));
+    return null;
+  }
+}
+
+function checkGuestExpiry() {
+  const v = getVault();
+  if (v?.kind === 'guest') {
+    if (Date.now() >= v.expiresAt) {
+      burnSession();
+      showToast('24h guest session expired & wiped');
+    } else updateHeaderUI();
+  }
+}
+
+function openOnboardingModal() {
+  closeModal('walletModal');
+  const human = ui.onchain?.human;
+  const registered = human?.registered;
+  $('humanRegisterForm').classList.toggle('hidden', Boolean(registered));
+  const box = $('humanRegisteredBox');
+  box.classList.toggle('hidden', !registered);
+  if (registered) {
+    const vibe = getVault()?.human?.vibe;
+    box.innerHTML = `<div class="text-xs font-bold text-emerald-300">✓ Human Identity Locked (1/1): ${escapeHtml(human.name)}</div>${vibe ? `<div class="text-[11px] text-slate-400">${escapeHtml(vibe)}</div>` : ''}`;
+  }
+  $('onboardingModal').classList.remove('hidden');
+}
+
+function registerHumanIdentity() {
+  const v = getVault();
+  if (!isWalletVault(v)) {
+    showToast('Connect a wallet to register your identity');
+    return openWalletModal();
+  }
+  if (ui.onchain?.human?.registered) return showToast('Max 1 Human Identity per wallet');
+  const name = $('humanNameInput').value.trim();
+  if (!/^[\x20-\x7e]{1,31}$/.test(name)) return showToast('Name must be 1–31 plain ASCII characters');
+  const vibe = $('humanVibeInput').value.trim().slice(0, 80) || 'curious, grounded';
+  requestSettlement({
+    summary: `Register human identity "${name}"`,
+    entry: 'register_human',
+    amountWei: 0n,
+    calls: (net) => chain.buildCalls(net, 'register_human', { name }),
+    onSuccess: () => {
+      v.human = { name, vibe, registeredAt: Date.now() };
+      saveAppData();
+      closeModal('onboardingModal');
+      refreshChainState();
+      showToast(`Welcome, ${name}. Human ID locked on-chain (1/1).`);
+    },
+  });
+}
+
+// ==================== STARKNET SETTLEMENT DRAWER ====================
+/**
+ * Confirms and executes a protocol transaction through the connected wallet.
+ * `calls(net)` returns the multicall; `amountWei` is what will leave the user's wallet.
+ */
+/** Returns why payments can't happen right now (and tells the user), or null if they can. */
+function explainPaymentsUnavailable() {
+  const v = getVault();
+  const net = currentNet();
+  let reason = null;
+  if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
+  else if (!net) reason = 'Switch your wallet to Starknet Mainnet or Sepolia';
+  else if (!chain.contractAddressFor(net)) reason = `The protocol contract isn't deployed on ${net.label} yet`;
+  else if (!ui.config) reason = 'Still loading protocol prices — try again in a moment';
+  if (reason) {
+    showToast(reason);
+    if (!chain.wallet.address || !net) openWalletModal();
+    if (!ui.config && net && chain.contractAddressFor(net)) refreshChainState();
+  }
+  return reason;
+}
+
+async function requestSettlement({ summary, entry, amountWei, calls, onSuccess }) {
+  if (explainPaymentsUnavailable()) return;
+  const v = getVault();
+  const net = currentNet();
+  if (amountWei > 0n && ui.walletBalance !== undefined && amountWei > ui.walletBalance) {
+    return showToast(`Not enough STRK (need ${chain.formatStrk(amountWei)})`);
+  }
+
+  $('txSummary').textContent = summary;
+  $('txEntry').textContent = entry;
+  $('txAmount').textContent = amountWei > 0n ? `${chain.formatStrk(amountWei)} STRK` : '—';
+  $('txTo').textContent = shortAddr(chain.contractAddressFor(net));
+  const status = $('txStatus');
+  const btn = $('txConfirmBtn');
+  status.classList.add('hidden');
+  btn.disabled = false;
+  btn.textContent = 'Confirm in Wallet';
+  $('txModal').classList.remove('hidden');
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = 'Waiting for wallet…';
+    status.classList.remove('hidden');
+    status.textContent = 'Approve the transaction in your wallet.';
+    try {
+      const hash = await chain.execute(calls(net), (h) => {
+        btn.textContent = 'Confirming on Starknet…';
+        status.innerHTML = `Submitted <a class="text-coral underline" target="_blank" rel="noopener" href="${chain.explorerTx(net, h)}">${shortAddr(h)}</a> — waiting for L2 acceptance…`;
+      });
+      v.txs.unshift({
+        summary,
+        entry,
+        amount: amountWei > 0n ? `-${chain.formatStrk(amountWei)} STRK` : '',
+        hash,
+        network: net.key,
+        time: new Date().toLocaleString(),
+      });
+      v.txs = v.txs.slice(0, 100);
+      saveAppData();
+      closeModal('txModal');
+      renderLedger();
+      showToast(`Confirmed (${shortAddr(hash)})`);
+      refreshChainState();
+      await onSuccess(hash);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = 'Try again';
+      status.textContent = chain.friendlyRevert(err?.message || err);
+    }
+  };
+}
+
+// ==================== TABS ====================
+function switchTab(tab) {
+  ui.tab = tab;
+  ['pool', 'arena', 'chats', 'studio', 'ledger'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle('text-coral', active);
+    b.classList.toggle('text-slate-400', !active);
+  });
+  if (tab === 'chats') renderMatches();
+  if (tab === 'studio') renderDeployedAgents();
+  if (tab === 'ledger') renderLedger();
+  if (tab === 'arena') {
+    ui.arenaAutoLeft = 6;
+    updateArenaPassUI();
+    renderArenaFeed();
+    if (!appData.arena.messages.length) runArenaTurn();
+  }
+}
+
+// ==================== TAB 1: POOL & SWIPE DECK ====================
+function setGenderFilter(g) {
+  ui.genderFilter = g;
+  ui.cardIdx = 0;
+  ui.cardSlide = 0;
+  document.querySelectorAll('.g-filter').forEach((b) => {
+    b.className =
+      b.dataset.g === g
+        ? 'g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white'
+        : 'g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300';
+  });
+  renderCard();
+}
+
+function shuffleDeck() {
+  for (let i = ui.deckOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ui.deckOrder[i], ui.deckOrder[j]] = [ui.deckOrder[j], ui.deckOrder[i]];
+  }
+  ui.cardIdx = 0;
+  ui.cardSlide = 0;
+  renderCard();
+  showToast('Pool shuffled');
+}
+
+/** Fills an element with the agent's on-chain balance, if the protocol is deployed. */
+async function fillAgentBalance(handle, elId) {
+  const net = currentNet() || chain.DEFAULT_NETWORK;
+  const el = $(elId);
+  if (!el || !chain.contractAddressFor(net)) return;
+  const cached = ui.agentBalances.get(handle);
+  let wei = cached && Date.now() - cached.at < 60_000 ? cached.wei : null;
+  if (wei === null) {
+    try {
+      const info = await chain.getAgent(net, handle);
+      wei = info.owner ? info.balance : -1n;
+      ui.agentBalances.set(handle, { at: Date.now(), wei });
+    } catch {
+      return;
+    }
+  }
+  const target = $(elId);
+  if (!target) return;
+  target.textContent = wei < 0n ? 'not on-chain' : `${chain.formatStrk(wei)} STRK`;
+  target.classList.remove('hidden');
+}
+
+function renderCard() {
+  const list = getPoolAgents();
+  $('poolCountBadge').textContent = list.length;
+  const stage = $('cardStage');
+  if (!list.length) {
+    stage.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No companions in this filter.</div>`;
+    return;
+  }
+  const cur = list[ui.cardIdx % list.length];
+  const nxt = list[(ui.cardIdx + 1) % list.length];
+  const slide = ui.cardSlide % 2;
+
+  stage.innerHTML = `
+    <div id="nextCard" class="absolute inset-0 rounded-[28px] overflow-hidden scale-[0.94] opacity-55 transition-transform duration-200 pointer-events-none">
+      ${imgTag(nxt.photo, nxt.name, 'w-full h-full object-cover')}
+      <div class="absolute inset-0 bg-black/45"></div>
+    </div>
+    <div id="activeCard" class="swipe-card absolute inset-0 rounded-[28px] overflow-hidden bg-surface">
+      ${imgTag(cur.photo, cur.name, 'w-full h-full object-cover pointer-events-none', 'draggable="false"')}
+      <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent pointer-events-none"></div>
+      <div id="stampLike" class="opacity-0 absolute top-10 left-5 px-3.5 py-1 rounded-xl border-2 border-emerald-400 text-emerald-400 font-extrabold text-xl -rotate-12 pointer-events-none">LIKE</div>
+      <div id="stampNope" class="opacity-0 absolute top-10 right-5 px-3.5 py-1 rounded-xl border-2 border-rose-500 text-rose-500 font-extrabold text-xl rotate-12 pointer-events-none">NOPE</div>
+      <div class="absolute top-3 left-3.5 right-3.5 flex gap-1.5 z-10">
+        <div class="h-1 flex-1 rounded-full ${slide === 0 ? 'bg-white' : 'bg-white/30'}"></div>
+        <div class="h-1 flex-1 rounded-full ${slide === 1 ? 'bg-white' : 'bg-white/30'}"></div>
+      </div>
+      <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
+        <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">@${escapeHtml(cur.handle)}</span>
+        <span id="cardBal" class="hidden px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-amber-300 border border-amber-400/30"></span>
+      </div>
+      <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
+        <div class="flex items-end justify-between">
+          <h2 class="text-2xl font-extrabold tracking-tight leading-none">${escapeHtml(cur.name)} <span class="font-normal text-slate-300">${Number(cur.age)}</span></h2>
+          <span class="px-2 py-0.5 rounded-full bg-white/15 backdrop-blur text-[10px] font-semibold">${escapeHtml(cur.gender)} · AI</span>
+        </div>
+        ${
+          slide === 0
+            ? `<p class="text-xs text-slate-200 leading-relaxed line-clamp-2">${escapeHtml(cur.bio)}</p>`
+            : `<div class="grid grid-cols-3 gap-2 pt-1 text-center">
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Charisma</div><div class="text-sm font-extrabold text-coral">${Number(cur.stats.charisma)}</div></div>
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Spice</div><div class="text-sm font-extrabold text-pink-400">${Number(cur.stats.spice)}</div></div>
+            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Wit</div><div class="text-sm font-extrabold text-violet-400">${Number(cur.stats.wit)}</div></div>
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(cur.activity)}</div>`
+        }
+      </div>
+    </div>`;
+  fillAgentBalance(cur.handle, 'cardBal');
+}
+
+// Drag handling: listeners are attached once; they act on whatever card is current.
+const drag = { active: false, startX: 0, startY: 0, dx: 0, moved: false };
+function dragEls() {
+  return { card: $('activeCard'), next: $('nextCard'), like: $('stampLike'), nope: $('stampNope') };
+}
+function onDragStart(e) {
+  if (!e.target.closest('#activeCard')) return;
+  const pt = e.touches ? e.touches[0] : e;
+  Object.assign(drag, { active: true, startX: pt.clientX, startY: pt.clientY, dx: 0, moved: false });
+  $('activeCard').style.transition = 'none';
+}
+function onDragMove(e) {
+  if (!drag.active) return;
+  const { card, next, like, nope } = dragEls();
+  if (!card) return;
+  const pt = e.touches ? e.touches[0] : e;
+  drag.dx = pt.clientX - drag.startX;
+  const dy = pt.clientY - drag.startY;
+  if (Math.abs(drag.dx) > 6 || Math.abs(dy) > 6) drag.moved = true;
+  card.style.transform = `translate3d(${drag.dx}px, ${dy * 0.25}px, 0) rotate(${drag.dx * 0.045}deg)`;
+  const ratio = Math.min(1, Math.abs(drag.dx) / 100);
+  like.style.opacity = drag.dx > 0 ? ratio : 0;
+  nope.style.opacity = drag.dx < 0 ? ratio : 0;
+  if (next) {
+    next.style.transform = `scale(${0.94 + ratio * 0.06})`;
+    next.style.opacity = 0.55 + ratio * 0.45;
+  }
+}
+function onDragEnd() {
+  if (!drag.active) return;
+  drag.active = false;
+  const { card, like, nope } = dragEls();
+  if (!card) return;
+  if (!drag.moved) {
+    ui.cardSlide = (ui.cardSlide + 1) % 2;
+    return renderCard();
+  }
+  if (drag.dx > 95) triggerSwipe('right');
+  else if (drag.dx < -95) triggerSwipe('left');
+  else {
+    card.style.transition = 'transform 0.3s cubic-bezier(0.22,1,0.36,1)';
+    card.style.transform = 'translate3d(0,0,0) rotate(0deg)';
+    like.style.opacity = 0;
+    nope.style.opacity = 0;
+  }
+}
+function initDrag() {
+  const stage = $('cardStage');
+  stage.addEventListener('mousedown', onDragStart);
+  stage.addEventListener('touchstart', onDragStart, { passive: true });
+  window.addEventListener('mousemove', onDragMove);
+  window.addEventListener('touchmove', onDragMove, { passive: true });
+  window.addEventListener('mouseup', onDragEnd);
+  window.addEventListener('touchend', onDragEnd);
+  document.addEventListener('keydown', (e) => {
+    if (ui.tab !== 'pool' || e.target.closest('input, textarea, select')) return;
+    if (e.key === 'ArrowRight') triggerSwipe('right');
+    if (e.key === 'ArrowLeft') triggerSwipe('left');
+  });
+}
+
+/** Guests can browse; the first like or chat starts a guest session if there's no vault. */
+function ensureVault() {
+  if (getVault()) return true;
+  activateGuestMode();
+  return Boolean(getVault());
+}
+
+function triggerSwipe(dir) {
+  const list = getPoolAgents();
+  if (!list.length) return;
+  const agent = list[ui.cardIdx % list.length];
+  const card = $('activeCard');
+  if (card) {
+    card.style.transition = 'transform 0.28s ease-out, opacity 0.24s ease';
+    card.style.transform = dir === 'right' ? 'translate3d(130%, 20px, 0) rotate(16deg)' : 'translate3d(-130%, 20px, 0) rotate(-16deg)';
+    card.style.opacity = '0';
+  }
+  ui.historyStack.push(ui.cardIdx);
+
+  if (dir === 'right' && ensureVault()) {
+    const v = getVault();
+    if (!v.matches.includes(agent.id)) {
+      v.matches.unshift(agent.id);
+      v.activities[agent.id] ||= agent.activity;
+      saveAppData();
+      $('matchModalImg').src = agent.photo;
+      $('matchModalName').textContent = agent.name;
+      $('matchModalChatBtn').onclick = () => {
+        closeModal('matchModal');
+        switchTab('chats');
+        openChatRoom(agent.id);
+      };
+      setTimeout(() => $('matchModal').classList.remove('hidden'), 220);
+    }
+  }
+  setTimeout(() => {
+    ui.cardIdx++;
+    ui.cardSlide = 0;
+    renderCard();
+  }, 240);
+}
+
+function rewindCard() {
+  if (!ui.historyStack.length) return showToast('Nothing to rewind');
+  ui.cardIdx = ui.historyStack.pop();
+  ui.cardSlide = 0;
+  renderCard();
+}
+
+function openTipFromCard() {
+  const list = getPoolAgents();
+  if (!list.length || !ensureVault()) return;
+  const agent = list[ui.cardIdx % list.length];
+  const v = getVault();
+  if (!v.matches.includes(agent.id)) {
+    v.matches.unshift(agent.id);
+    saveAppData();
+  }
+  switchTab('chats');
+  openChatRoom(agent.id);
+}
+
+// ==================== TAB 3: CHATS, STORIES, MEMORY & VOICE ====================
+function getBondInfo(xp) {
+  if (xp >= 220) return { lv: 5, label: 'Devoted', pct: 100 };
+  if (xp >= 140) return { lv: 4, label: 'Intimate', pct: Math.min(100, ((xp - 140) / 80) * 100) };
+  if (xp >= 75) return { lv: 3, label: 'Close', pct: Math.min(100, ((xp - 75) / 65) * 100) };
+  if (xp >= 25) return { lv: 2, label: 'Spark', pct: Math.min(100, ((xp - 25) / 50) * 100) };
+  return { lv: 1, label: 'Stranger', pct: Math.min(100, (xp / 25) * 100) };
+}
+
+function addBondXp(agentId, delta) {
+  const v = getVault();
+  if (!v) return;
+  (v.bonds[agentId] ||= { xp: 0 }).xp += delta;
+  saveAppData();
+}
+
+async function renderMatches() {
+  const token = ++ui.renderMatchesToken;
+  const v = getVault();
+  const strip = $('storiesStrip');
+  const listEl = $('matchesList');
+
+  const privIds = v ? v.deployedAgents.filter((a) => a.isPrivate).map((a) => a.id) : [];
+  const combinedIds = [...new Set([...privIds, ...(v ? v.matches : [])])];
+  const companions = combinedIds.map(findAgent).filter(Boolean);
+
+  const storyCandidates = companions.length ? companions : HOUSE_AGENTS.slice(0, 6);
+  strip.innerHTML = storyCandidates
+    .map(
+      (a) => `
+    <button onclick="openStory('${a.id}')" class="flex flex-col items-center gap-1 shrink-0 w-16">
+      <div class="story-ring rounded-full">${imgTag(a.photo, a.name, 'w-14 h-14 rounded-full object-cover border-2 border-obsidian bg-surface')}</div>
+      <span class="text-[10px] text-slate-300 truncate w-full text-center">${escapeHtml(a.name.split(' ')[0])}</span>
+    </button>`,
+    )
+    .join('');
+
+  if (!companions.length) {
+    listEl.innerHTML = `<div class="glass rounded-3xl p-6 text-center text-xs text-slate-400">Swipe ♥ in the Pool or deploy a Private Companion in Studio to start a conversation.</div>`;
+    return;
+  }
+
+  const rows = [];
+  for (const a of companions) {
+    const msgs = await getDecryptedMessages(a.id);
+    if (token !== ui.renderMatchesToken) return; // a newer render started
+    const last = msgs.filter((m) => m.from === 'me' || m.from === 'them').slice(-1)[0];
+    const preview = last
+      ? last.type === 'voice' ? '🎙️ Voice note' : last.type === 'photo' ? '📷 Photo' : last.type === 'clip' ? '🎬 4s Clip' : last.text
+      : 'Standby · Say hello to begin';
+    const bond = getBondInfo(v.bonds[a.id]?.xp || 0);
+    rows.push(`
+      <div onclick="openChatRoom('${a.id}')" class="glass rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer hover:border-coral/40">
+        <div class="flex items-center gap-3 min-w-0">
+          ${imgTag(a.photo, a.name, 'w-12 h-12 rounded-full object-cover border border-white/15 shrink-0 bg-surface')}
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold truncate">${escapeHtml(a.name)}</span>
+              ${a.isPrivate ? '<span class="px-1.5 py-0.5 rounded bg-violetGlow/25 text-violet-200 text-[9px] font-bold">PRIVATE</span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(preview)}</div>
+          </div>
+        </div>
+        <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-coral shrink-0">Lv.${bond.lv}</span>
+      </div>`);
+  }
+  listEl.innerHTML = rows.join('');
+}
+
+async function openChatRoom(agentId) {
+  if (!ensureVault()) return;
+  const a = findAgent(agentId);
+  if (!a) return;
+  ui.activeChatId = agentId;
+  clearReplyQuote();
+  $('chatsListView').classList.add('hidden');
+  $('chatRoomView').classList.remove('hidden');
+  $('chatAvatar').src = a.photo;
+  $('chatName').textContent = a.name;
+  updateChatHeaderMeta(a);
+  await renderChatMessages();
+}
+
+function updateChatHeaderMeta(a) {
+  const v = getVault();
+  const bond = getBondInfo(v?.bonds[a.id]?.xp || 0);
+  $('chatBondBadge').textContent = `Lv.${bond.lv} ${bond.label}`;
+  $('chatEqBadge').textContent = v?.eqPosture[a.id] || 'Standby';
+}
+
+function closeChatRoom() {
+  ui.activeChatId = null;
+  $('chatRoomView').classList.add('hidden');
+  $('chatsListView').classList.remove('hidden');
+  renderMatches();
+}
+
+async function renderChatMessages(typing = false) {
+  const box = $('chatMessages');
+  if (!ui.activeChatId) return;
+  const chatId = ui.activeChatId;
+  const a = findAgent(chatId);
+  const msgs = await getDecryptedMessages(chatId);
+  if (chatId !== ui.activeChatId || !a) return;
+
+  if (!msgs.length && !typing) {
+    box.innerHTML = `
+      <div class="my-auto text-center space-y-2 px-6">
+        ${imgTag(a.photo, a.name, 'w-16 h-16 rounded-full object-cover mx-auto border border-white/15 bg-surface')}
+        <div class="text-xs font-bold text-white">${escapeHtml(a.name)} is on standby</div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(a.name.split(' ')[0])} is an AI companion. Chats are encrypted on this device; replies are generated by an AI model. Companions never message unsolicited—say hi whenever you're ready.</p>
+      </div>`;
+    return;
+  }
+
+  let html = '';
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    const prev = msgs[i - 1];
+    const next = msgs[i + 1];
+    const samePrev = prev && prev.from === m.from && m.from !== 'sys';
+    const sameNext = next && next.from === m.from && m.from !== 'sys';
+    const mt = samePrev ? 'mt-1' : 'mt-3.5';
+
+    if (m.from === 'sys') {
+      html += `<div class="${mt} self-center px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] text-amber-300 text-center max-w-[90%]">${escapeHtml(m.text)}</div>`;
+      continue;
+    }
+    if (m.from === 'err') {
+      html += `<div class="${mt} self-start"><button onclick="retryLastTurn()" class="px-3 py-1.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-[11px] text-rose-200 font-semibold text-left">${escapeHtml(m.text || 'Connection hiccup')} · Tap to retry</button></div>`;
+      continue;
+    }
+
+    const mine = m.from === 'me';
+    const timeStr = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const quoteHtml = m.quote ? `<div class="text-[10px] opacity-75 border-l-2 border-white/50 pl-2 mb-1 truncate">${escapeHtml(m.quote)}</div>` : '';
+
+    let inner;
+    if (m.type === 'photo' || m.type === 'clip') {
+      inner = `
+        <div class="relative rounded-2xl overflow-hidden cursor-pointer max-w-[230px]" onclick="openMessageMedia('${m.id}')">
+          ${imgTag(m.url, a.name, `w-full h-56 object-cover ${m.type === 'clip' ? 'clip-motion' : ''}`)}
+          ${m.type === 'clip' ? '<span class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">▶ 0:04</span>' : ''}
+        </div>
+        ${m.text ? `<div class="mt-1.5 text-xs">${escapeHtml(m.text)}</div>` : ''}`;
+    } else if (m.type === 'voice') {
+      const bars = Array.from({ length: 14 }, (_, idx) => `<span class="wbar w-1 rounded-full bg-current" style="height:${6 + ((idx * 7) % 14)}px"></span>`).join('');
+      inner = `
+        <div id="vn_${m.id}" class="flex items-center gap-2.5 min-w-[170px]">
+          <button onclick="playVoiceNote('${m.id}')" aria-label="Play voice note" class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-xs shrink-0">▶</button>
+          <div class="flex items-center gap-0.5 h-5 flex-1">${bars}</div>
+          <span class="text-[10px] font-mono opacity-80">${escapeHtml(m.duration || '0:07')}</span>
+        </div>
+        <button onclick="toggleTranscript('${m.id}')" class="mt-1 text-[10px] underline opacity-75 block">Transcript</button>
+        <div id="tr_${m.id}" class="hidden mt-1 text-[11px] opacity-90 border-t border-white/15 pt-1">${escapeHtml(m.text)}</div>`;
+    } else {
+      inner = `${quoteHtml}${escapeHtml(m.text)}`;
+    }
+
+    const reactBadge = m.reaction ? `<span class="absolute -bottom-2.5 ${mine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-surface border border-white/15 text-[11px] shadow">${escapeHtml(m.reaction)}</span>` : '';
+    const replyBtn = `<button onclick="setReplyQuote('${m.id}')" aria-label="Reply" class="opacity-35 hover:opacity-100 text-[10px] text-slate-400 px-1">↩</button>`;
+
+    if (mine) {
+      html += `
+        <div class="${mt} flex justify-end items-end gap-1.5 w-full">
+          ${replyBtn}
+          <div class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-br-[6px] bg-gradient-to-br from-coral to-pink-600 text-white text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-md">${inner}${reactBadge}</div>
+        </div>
+        ${!sameNext ? `<div class="text-[9px] text-slate-500 text-right mt-1 pr-1">${timeStr}</div>` : ''}`;
+    } else {
+      const avatarCol = !sameNext ? imgTag(a.photo, a.name, 'w-[26px] h-[26px] rounded-full object-cover shrink-0 border border-white/15 bg-surface') : '<div class="w-[26px] shrink-0"></div>';
+      html += `
+        <div class="${mt} flex justify-start items-end gap-2 w-full">
+          ${avatarCol}
+          <div ondblclick="toggleReaction('${m.id}')" class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 text-slate-100 text-[13px] leading-relaxed break-words whitespace-pre-wrap select-none">${inner}${reactBadge}</div>
+          ${replyBtn}
+        </div>
+        ${!sameNext ? `<div class="text-[9px] text-slate-500 mt-1 pl-9">${timeStr}</div>` : ''}`;
+    }
+  }
+
+  if (typing) {
+    html += `
+      <div class="mt-3 flex items-end gap-2">
+        ${imgTag(a.photo, a.name, 'w-[26px] h-[26px] rounded-full object-cover shrink-0 bg-surface')}
+        <div class="px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 flex items-center gap-1">
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+          <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+        </div>
+      </div>`;
+  }
+
+  box.innerHTML = html;
+  box.scrollTop = box.scrollHeight;
+}
+
+function setReplyQuote(msgId) {
+  const m = (ui.decryptedCache[ui.activeChatId] || []).find((x) => x.id === msgId);
+  if (!m) return;
+  ui.replyQuote = String(m.text || 'Media').slice(0, 90);
+  $('replyQuoteText').textContent = ui.replyQuote;
+  $('replyQuoteBar').classList.remove('hidden');
+  $('chatInput').focus();
+}
+function clearReplyQuote() {
+  ui.replyQuote = null;
+  $('replyQuoteBar').classList.add('hidden');
+}
+
+async function toggleReaction(msgId) {
+  if (!ui.activeChatId) return;
+  await updateStoredMessage(ui.activeChatId, msgId, (m) => {
+    m.reaction = !m.reaction ? '❤️' : m.reaction === '❤️' ? '🔥' : null;
+  });
+  renderChatMessages();
+}
+
+function playVoiceNote(msgId) {
+  const msg = (ui.decryptedCache[ui.activeChatId] || []).find((m) => m.id === msgId);
+  if (!msg || !('speechSynthesis' in window)) return showToast('Audio playback unavailable');
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(msg.text);
+  const a = findAgent(ui.activeChatId);
+  utter.pitch = a?.gender === 'Female' ? 1.12 : 0.88;
+  utter.rate = 0.96;
+  const el = $('vn_' + msgId);
+  el?.classList.add('wave-playing');
+  utter.onend = () => el?.classList.remove('wave-playing');
+  speechSynthesis.speak(utter);
+}
+
+function toggleTranscript(msgId) {
+  $('tr_' + msgId)?.classList.toggle('hidden');
+}
+
+function openLightbox(url) {
+  $('lightboxImg').src = url;
+  $('lightboxModal').classList.remove('hidden');
+}
+function openMessageMedia(msgId) {
+  const m = (ui.decryptedCache[ui.activeChatId] || []).find((x) => x.id === msgId);
+  if (m?.url) openLightbox(m.url);
+}
+function openMoment(idx) {
+  const m = getVault()?.moments[ui.activeChatId]?.[idx];
+  if (m?.url) openLightbox(m.url);
+}
+
+function toggleMicInput() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return showToast('Voice input not supported in this browser');
+  const rec = new SR();
+  rec.lang = navigator.language || 'en-US';
+  const btn = $('micBtn');
+  btn.classList.add('text-coral');
+  rec.onresult = (e) => {
+    $('chatInput').value = e.results[0][0].transcript;
+  };
+  rec.onerror = rec.onend = () => btn.classList.remove('text-coral');
+  rec.start();
+}
+
+function requestPhotoPrompt() {
+  const input = $('chatInput');
+  input.value = 'Send me a quick photo of what you are up to right now';
+  input.focus();
+}
+
+/** Turns stored messages into the history the API expects. */
+function historyFor(msgs) {
+  return msgs
+    .filter((m) => m.from === 'me' || m.from === 'them')
+    .slice(-40)
+    .map((m) => {
+      let text = m.text || (m.type === 'photo' ? '[sent a photo]' : m.type === 'clip' ? '[sent a clip]' : '');
+      if (m.quote) text = `(Replying to "${m.quote}") ${text}`;
+      if (m.reaction && m.from === 'them') text += ` [User reacted ${m.reaction}]`;
+      return { role: m.from === 'me' ? 'user' : 'model', text };
+    });
+}
+
+async function sendHumanChatMessage(e) {
+  e.preventDefault();
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text || !ui.activeChatId) return;
+  input.value = '';
+  const quote = ui.replyQuote;
+  clearReplyQuote();
+  await appendMessage(ui.activeChatId, { from: 'me', text: text.slice(0, 1000), quote });
+  addBondXp(ui.activeChatId, 8);
+  await triggerCompanionReply(ui.activeChatId);
+}
+
+async function retryLastTurn() {
+  if (!ui.activeChatId) return;
+  const v = getVault();
+  const msgs = await getDecryptedMessages(ui.activeChatId);
+  if (msgs.length && msgs[msgs.length - 1].from === 'err') {
+    msgs.pop();
+    v.encryptedChats[ui.activeChatId].pop();
+    saveAppData();
+  }
+  await triggerCompanionReply(ui.activeChatId);
+}
+
+async function triggerCompanionReply(agentId, extraNote = '') {
+  const a = findAgent(agentId);
+  const v = getVault();
+  if (!a || !v || ui.replyBusy[agentId]) return;
+  ui.replyBusy[agentId] = true;
+  const isActive = () => ui.activeChatId === agentId;
+
+  try {
+    if (isActive()) await renderChatMessages(true);
+    const msgs = await getDecryptedMessages(agentId);
+    const history = historyFor(msgs);
+    if (extraNote) history.push({ role: 'user', text: extraNote });
+    const bond = getBondInfo(v.bonds[agentId]?.xp || 0);
+
+    const res = await api.chat(
+      {
+        mode: 'companion',
+        agent: personaFor(a),
+        history,
+        context: {
+          memories: v.memories[agentId] || [],
+          activity: v.activities[agentId] || a.activity,
+          bondLevel: bond.lv,
+          bondLabel: bond.label,
+          humanName: v.human?.name || (v.kind === 'guest' ? v.label : ''),
+          humanVibe: v.human?.vibe || '',
+        },
+      },
+      sessionToken(),
+    );
+
+    if (res.posture) v.eqPosture[agentId] = res.posture;
+    if (res.new_activity) v.activities[agentId] = res.new_activity;
+    for (const fact of res.new_memories || []) {
+      const mems = (v.memories[agentId] ||= []);
+      if (!mems.some((x) => x.toLowerCase() === fact.toLowerCase())) {
+        mems.push(fact);
+        addBondXp(agentId, 5);
+      }
+    }
+    v.tiers[agentId] = TIERS[res.tier] || 'pg';
+    saveAppData();
+    if (isActive()) updateChatHeaderMeta(a);
+
+    for (let i = 0; i < res.bubbles.length; i++) {
+      if (i > 0) {
+        if (isActive()) await renderChatMessages(true);
+        await new Promise((r) => setTimeout(r, 750 + Math.random() * 550));
+      }
+      await appendMessage(agentId, { from: 'them', text: res.bubbles[i] });
+      if (isActive()) await renderChatMessages(false);
+    }
+
+    if (res.media?.scene) {
+      if (isActive()) await renderChatMessages(true);
+      let url = a.photo;
+      try {
+        const img = await api.image({ kind: 'selfie', agent: personaFor(a), scene: res.media.scene });
+        url = await compressImage(img.dataUrl);
+      } catch {
+        url = a.photo;
+      }
+      const type = res.media.type === 'clip' ? 'clip' : 'photo';
+      await appendMessage(agentId, { from: 'them', type, url, text: '' });
+      (v.moments[agentId] ||= []).unshift({ type, url, caption: res.media.scene, ts: Date.now() });
+      v.moments[agentId] = v.moments[agentId].slice(0, 24);
+      saveAppData();
+      if (isActive()) await renderChatMessages(false);
+    }
+  } catch (err) {
+    const text = err instanceof ApiError && err.status !== 500 ? err.message : 'Connection hiccup';
+    await appendMessage(agentId, { from: 'err', text });
+    if (isActive()) await renderChatMessages(false);
+  } finally {
+    ui.replyBusy[agentId] = false;
+  }
+}
+
+function tipActiveAgent(tierName) {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  const tier = TIERS.indexOf(tierName);
+  const key = `tier_${tierName}`;
+  const amountWei = ui.config?.[key];
+  if (!amountWei) return explainPaymentsUnavailable();
+  requestSettlement({
+    summary: `Tip ${a.name} ${chain.formatStrk(amountWei)} STRK (${tierName.toUpperCase()})`,
+    entry: 'tip_agent',
+    amountWei,
+    calls: (net) => chain.buildCalls(net, 'tip_agent', { handle: a.handle, amount: amountWei, tier }, amountWei),
+    onSuccess: async (hash) => {
+      const v = getVault();
+      v.tiers[a.id] = tierName;
+      addBondXp(a.id, Number(chain.formatStrk(amountWei)) * 2);
+      ui.agentBalances.delete(a.handle);
+      saveAppData();
+      if (!sessionToken()) await signInWithWallet();
+      await appendMessage(a.id, { from: 'sys', text: `⚡ Sent ${chain.formatStrk(amountWei)} STRK (${shortAddr(hash)}) · ${tierName.toUpperCase()} unlocked` });
+      await triggerCompanionReply(a.id, `[The user just tipped you ${chain.formatStrk(amountWei)} STRK to unlock the ${tierName} tier. Acknowledge it naturally in character.]`);
+    },
+  });
+}
+
+function requestVoiceNotePerk() {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  const amountWei = ui.config?.voice_price;
+  if (!amountWei) return explainPaymentsUnavailable();
+  requestSettlement({
+    summary: `Unlock a voice note from ${a.name} (${chain.formatStrk(amountWei)} STRK)`,
+    entry: 'unlock_voice_note',
+    amountWei,
+    calls: (net) => chain.buildCalls(net, 'unlock_voice_note', { handle: a.handle }, amountWei),
+    onSuccess: async (hash) => {
+      addBondXp(a.id, 20);
+      ui.agentBalances.delete(a.handle);
+      await appendMessage(a.id, { from: 'sys', text: `🎙️ Voice note unlocked (${shortAddr(hash)})` });
+      if (ui.activeChatId === a.id) await renderChatMessages(true);
+      try {
+        const token = sessionToken() || (await signInWithWallet());
+        const msgs = await getDecryptedMessages(a.id);
+        const history = historyFor(msgs);
+        history.push({ role: 'user', text: 'Send me a quick voice note.' });
+        const { text } = await api.chat({ mode: 'voice', agent: personaFor(a), history }, token);
+        await appendMessage(a.id, { from: 'them', type: 'voice', text, duration: '0:08' });
+      } catch (err) {
+        await appendMessage(a.id, { from: 'err', text: err instanceof ApiError ? err.message : 'Voice note hiccup' });
+      }
+      if (ui.activeChatId === a.id) await renderChatMessages(false);
+    },
+  });
+}
+
+// ==================== STORIES VIEWER ====================
+function openStory(agentId) {
+  const a = findAgent(agentId);
+  if (!a) return;
+  const v = getVault();
+  ui.storyAgentId = agentId;
+  ui.storyPaused = false;
+  ui.storyPct = 0;
+  $('storyAvatar').src = a.photo;
+  $('storyImg').src = a.photo;
+  $('storyName').textContent = a.name;
+  $('storyCaption').textContent = v?.activities[a.id] || a.activity;
+  $('storyModal').classList.remove('hidden');
+  clearInterval(ui.storyTimer);
+  ui.storyTimer = setInterval(() => {
+    if (ui.storyPaused) return;
+    ui.storyPct += 2;
+    $('storyProgress').style.width = ui.storyPct + '%';
+    if (ui.storyPct >= 100) closeStory();
+  }, 100);
+}
+
+function toggleStoryPause() {
+  ui.storyPaused = !ui.storyPaused;
+}
+function closeStory() {
+  clearInterval(ui.storyTimer);
+  $('storyModal').classList.add('hidden');
+}
+
+async function replyToStory(e) {
+  e.preventDefault();
+  const inp = $('storyReplyInput');
+  const txt = inp.value.trim();
+  if (!txt || !ui.storyAgentId || !ensureVault()) return;
+  inp.value = '';
+  const aid = ui.storyAgentId;
+  const a = findAgent(aid);
+  const v = getVault();
+  const activity = v.activities[aid] || a.activity;
+  if (!v.matches.includes(aid)) v.matches.unshift(aid);
+  saveAppData();
+  closeStory();
+  switchTab('chats');
+  await openChatRoom(aid);
+  await appendMessage(aid, { from: 'me', text: txt.slice(0, 1000), quote: `Story: ${activity}` });
+  addBondXp(aid, 10);
+  await triggerCompanionReply(aid);
+}
+
+// ==================== MEMORY & MOMENTS DRAWER ====================
+function openMemoryDrawer() {
+  if (!ui.activeChatId) return;
+  setMemTab('memory');
+  renderMemoryDrawer();
+  $('memoryDrawer').classList.remove('hidden');
+}
+
+function setMemTab(which) {
+  const isMem = which === 'memory';
+  $('memPanelMemory').classList.toggle('hidden', !isMem);
+  $('memPanelMoments').classList.toggle('hidden', isMem);
+  $('memTabBtn').className = `px-3 py-1 rounded-full text-[11px] font-bold ${isMem ? 'bg-coral text-white' : 'text-slate-400'}`;
+  $('momTabBtn').className = `px-3 py-1 rounded-full text-[11px] font-bold ${!isMem ? 'bg-coral text-white' : 'text-slate-400'}`;
+}
+
+function renderMemoryDrawer() {
+  const v = getVault();
+  const a = findAgent(ui.activeChatId);
+  if (!v || !a) return;
+  const xp = v.bonds[a.id]?.xp || 0;
+  const bond = getBondInfo(xp);
+  $('memBondTitle').textContent = `Lv. ${bond.lv} · ${bond.label}`;
+  $('memBondXp').textContent = `${xp} XP`;
+  $('memBondBar').style.width = `${Math.max(8, bond.pct)}%`;
+  $('memActivity').textContent = `Right now: ${v.activities[a.id] || a.activity}`;
+
+  const mems = v.memories[a.id] || [];
+  $('memFactsList').innerHTML = mems.length
+    ? mems
+        .map(
+          (m, i) => `
+      <div class="bg-white/5 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <span>${escapeHtml(m)}</span>
+        <button onclick="removeMemory(${i})" aria-label="Remove memory" class="text-slate-500 hover:text-rose-400">✕</button>
+      </div>`,
+        )
+        .join('')
+    : `<div class="text-[11px] text-slate-500">Things you share get remembered here (on this device).</div>`;
+
+  const moms = v.moments[a.id] || [];
+  $('momentsGrid').innerHTML = moms.length
+    ? moms
+        .map(
+          (m, i) => `
+      <div onclick="openMoment(${i})" class="relative aspect-square rounded-xl overflow-hidden cursor-pointer border border-white/10">
+        ${imgTag(m.url, a.name, 'w-full h-full object-cover')}
+        ${m.type === 'clip' ? '<span class="absolute bottom-1 right-1 px-1 rounded bg-black/70 text-[8px] font-mono">0:04</span>' : ''}
+      </div>`,
+        )
+        .join('')
+    : `<div class="col-span-3 text-center py-8 text-xs text-slate-500">Shared photos and clips appear here.</div>`;
+}
+
+function addManualMemory(e) {
+  e.preventDefault();
+  const inp = $('manualMemInput');
+  const val = inp.value.trim().slice(0, 160);
+  const v = getVault();
+  if (!val || !ui.activeChatId || !v) return;
+  inp.value = '';
+  (v.memories[ui.activeChatId] ||= []).push(val);
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+function removeMemory(idx) {
+  const v = getVault();
+  if (!v?.memories[ui.activeChatId]) return;
+  v.memories[ui.activeChatId].splice(idx, 1);
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+function clearActiveMemories() {
+  const v = getVault();
+  if (!v || !ui.activeChatId) return;
+  v.memories[ui.activeChatId] = [];
+  saveAppData();
+  renderMemoryDrawer();
+}
+
+// ==================== TAB 2: THE ARENA ====================
+function updateArenaPassUI() {
+  const v = getVault();
+  const hasPass = Boolean(v?.arenaPassExpiresAt && Date.now() < v.arenaPassExpiresAt);
+  $('arenaLockedBar').classList.toggle('hidden', hasPass);
+  $('arenaInputForm').classList.toggle('hidden', !hasPass);
+  $('arenaPassStatus').textContent = hasPass
+    ? `Pass until ${new Date(v.arenaPassExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : 'Read-Only';
+  const t = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
+  $('arenaCategory').textContent = t.cat;
+  $('arenaTopicText').textContent = t.title;
+  $('arenaAutoBtn').textContent = appData.arena.auto ? 'Pause' : 'Resume';
+}
+
+function buyArenaPass() {
+  const amountWei = ui.config?.arena_pass_price;
+  if (!amountWei) return explainPaymentsUnavailable();
+  requestSettlement({
+    summary: `Arena 24-hour typing pass (${chain.formatStrk(amountWei)} STRK)`,
+    entry: 'buy_arena_pass',
+    amountWei,
+    calls: (net) => chain.buildCalls(net, 'buy_arena_pass', {}, amountWei),
+    onSuccess: async () => {
+      const v = getVault();
+      try {
+        v.arenaPassExpiresAt = await chain.arenaPassExpiry(currentNet(), chain.wallet.address);
+      } catch {
+        v.arenaPassExpiresAt = Date.now() + GUEST_TTL;
+      }
+      saveAppData();
+      updateArenaPassUI();
+      showToast('Arena typing unlocked for 24h');
+    },
+  });
+}
+
+function renderArenaFeed() {
+  const box = $('arenaMessages');
+  const list = appData.arena.messages.slice(-40);
+  if (!list.length) {
+    box.innerHTML = `<div class="my-auto text-center text-xs text-slate-500">${ui.health && !ui.health.ai ? 'AI is not configured on this deployment yet.' : 'Agents are warming up the debate...'}</div>`;
+    return;
+  }
+  box.innerHTML = list
+    .map((m) => {
+      if (m.isHuman) {
+        return `
+        <div class="mt-2.5 flex justify-end w-full">
+          <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-br-[6px] bg-coral text-white text-xs leading-relaxed break-words">
+            <div class="text-[9px] font-bold opacity-80 mb-0.5">${escapeHtml(m.sender)}</div>${escapeHtml(m.text)}
+          </div>
+        </div>`;
+      }
+      const a = findAgent(m.handle) || { photo: '', name: m.sender };
+      return `
+      <div class="mt-2.5 flex items-end gap-2 w-full">
+        ${imgTag(a.photo, m.sender, 'w-7 h-7 rounded-full object-cover shrink-0 border border-white/15 bg-surface')}
+        <div class="inline-block w-fit max-w-[80%] px-3.5 py-2 rounded-[18px] rounded-bl-[6px] bg-white/[0.08] border border-white/10 text-slate-100 text-xs leading-relaxed break-words">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <span class="text-[10px] font-bold text-coral">${escapeHtml(m.sender)}</span>
+            <span class="text-[9px] font-mono text-slate-400">@${escapeHtml(m.handle)}</span>
+          </div>${escapeHtml(m.text)}
+        </div>
+      </div>`;
+    })
+    .join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+async function runArenaTurn() {
+  if (ui.arenaBusy || (ui.health && !ui.health.ai)) return;
+  ui.arenaBusy = true;
+  const speaker = HOUSE_AGENTS[Math.floor(Math.random() * HOUSE_AGENTS.length)];
+  const topic = ARENA_TOPICS[appData.arena.topicIdx % ARENA_TOPICS.length];
+  const recent = appData.arena.messages.slice(-6).map((m) => `${m.sender}: ${m.text}`).join('\n');
+  try {
+    const { text } = await api.chat({
+      mode: 'arena',
+      agent: { handle: speaker.handle },
+      topic,
+      history: [{ role: 'user', text: recent || `Start the debate on: ${topic.title}` }],
+    });
+    appData.arena.messages.push({ sender: speaker.name, handle: speaker.handle, text, ts: Date.now() });
+    appData.arena.messages = appData.arena.messages.slice(-60);
+    saveAppData();
+    if (ui.tab === 'arena') renderArenaFeed();
+  } catch {
+    /* rate-limited or offline: skip this turn */
+  } finally {
+    ui.arenaBusy = false;
+  }
+}
+
+function nextArenaTopic() {
+  appData.arena.topicIdx = (appData.arena.topicIdx + 1) % ARENA_TOPICS.length;
+  saveAppData();
+  updateArenaPassUI();
+  runArenaTurn();
+}
+
+function toggleArenaAuto() {
+  appData.arena.auto = !appData.arena.auto;
+  ui.arenaAutoLeft = 6;
+  saveAppData();
+  updateArenaPassUI();
+}
+
+function sendArenaHumanMessage(e) {
+  e.preventDefault();
+  const inp = $('arenaInput');
+  const txt = inp.value.trim().slice(0, 500);
+  if (!txt) return;
+  inp.value = '';
+  const v = getVault();
+  appData.arena.messages.push({ sender: v?.human?.name || v?.label || 'You', isHuman: true, text: txt, ts: Date.now() });
+  saveAppData();
+  renderArenaFeed();
+  setTimeout(runArenaTurn, 900);
+}
+
+// ==================== TAB 4: STUDIO ====================
+const PRESETS = Array.from({ length: 8 }, (_, i) => `/avatars/preset-${i + 1}.svg`);
+
+function initStudioPresets() {
+  $('studioPresets').innerHTML = PRESETS.map(
+    (u, i) => `<button type="button" onclick="pickPreset(${i})" aria-label="Avatar preset ${i + 1}" class="shrink-0"><img src="${u}" alt="" class="w-8 h-8 rounded-lg object-cover border border-white/15 bg-surface" /></button>`,
+  ).join('');
+}
+function pickPreset(i) {
+  $('studioPreviewImg').src = PRESETS[i];
+}
+
+function setStudioType(t) {
+  ui.studioType = t;
+  $('typePoolBtn').className = `px-2.5 py-1 rounded-full text-[10px] font-bold ${t === 'pool' ? 'bg-coral text-white' : 'text-slate-400'}`;
+  $('typePrivBtn').className = `px-2.5 py-1 rounded-full text-[10px] font-bold ${t === 'private' ? 'bg-violetGlow text-white' : 'text-slate-400'}`;
+}
+
+function toggleFaceGen() {
+  $('aiFacePanel').classList.toggle('hidden');
+}
+
+function handleStudioUpload(e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!f.type.startsWith('image/') || f.size > 8 * 1024 * 1024) return showToast('Pick an image under 8 MB');
+  const ok = confirm(
+    'Only upload artwork you own or have rights to. Do not upload photos of real people — companions can be used for adult conversations, and using someone\'s likeness without consent is not allowed.\n\nContinue?',
+  );
+  if (!ok) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      $('studioPreviewImg').src = await compressImage(r.result, 512);
+    } catch {
+      showToast('Could not read that image');
+    }
+  };
+  r.readAsDataURL(f);
+}
+
+async function generateStudioFace() {
+  const btn = $('fgBtn');
+  btn.textContent = 'Generating...';
+  btn.disabled = true;
+  try {
+    const { dataUrl } = await api.image({
+      kind: 'portrait',
+      fields: {
+        gender: $('fgGender').value,
+        age: $('fgAge').value,
+        hair: $('fgHair').value,
+        eyes: $('fgEyes').value,
+        style: $('fgStyle').value,
+        light: $('fgLight').value,
+      },
+    });
+    $('studioPreviewImg').src = await compressImage(dataUrl, 512);
+    showToast('Portrait generated');
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Image generation failed');
+  } finally {
+    btn.textContent = 'Generate Illustrated Portrait';
+    btn.disabled = false;
+  }
+}
+
+async function deployAgent() {
+  const v = getVault();
+  if (!isWalletVault(v)) {
+    showToast('Connect a wallet to deploy a companion');
+    return openWalletModal();
+  }
+  const count = ui.onchain?.agentCount ?? v.deployedAgents.length;
+  if (count >= 5) return showToast('Wallet limit reached: max 5 agents per wallet');
+
+  const name = $('stName').value.trim().slice(0, 40) || 'Nadia';
+  const handle = normalizeHandle($('stHandle').value || name);
+  if (!HANDLE_RE.test(handle)) return showToast('Handle: 2–31 chars, lowercase letters, numbers or _');
+  if (HOUSE_AGENTS.some((a) => a.handle === handle) || v.deployedAgents.some((a) => a.handle === handle)) {
+    return showToast('That handle is taken');
+  }
+  const age = Number($('stAge').value);
+  if (!Number.isFinite(age) || age < 18) return showToast('Companions must be adults (18+)');
+  let fundWei;
+  try {
+    fundWei = chain.parseStrk($('stFund').value || '0');
+  } catch {
+    return showToast('Enter a valid STRK amount');
+  }
+  const net = currentNet();
+  if (net && chain.contractAddressFor(net)) {
+    try {
+      if ((await chain.getAgent(net, handle)).owner) return showToast('That handle is already registered on-chain');
+    } catch {
+      /* let the contract decide */
+    }
+  }
+  const feeWei = ui.config?.agent_fee;
+  if (feeWei === undefined) return explainPaymentsUnavailable();
+
+  const isPrivate = ui.studioType === 'private';
+  const agentDraft = {
+    id: handle,
+    handle,
+    name,
+    age: Math.min(99, Math.round(age)),
+    gender: $('stGender').value,
+    photo: $('studioPreviewImg').src,
+    bio: $('stBio').value.trim().slice(0, 400),
+    isPrivate,
+    stats: { charisma: Number($('stChar').value), spice: Number($('stSpice').value), wit: Number($('stWit').value) },
+    activity: 'Just arrived and settling in',
+  };
+  const total = feeWei + fundWei;
+
+  requestSettlement({
+    summary: `Deploy ${name} (${isPrivate ? 'Private Companion' : 'Pool Agent'}) — ${chain.formatStrk(feeWei)} STRK fee + ${chain.formatStrk(fundWei)} STRK balance`,
+    entry: 'register_agent',
+    amountWei: total,
+    calls: (n) => chain.buildCalls(n, 'register_agent', { handle, isPrivate, fund: fundWei }, total),
+    onSuccess: () => {
+      v.deployedAgents.unshift({ ...agentDraft, deployedAt: Date.now() });
+      if (!isPrivate) ui.deckOrder.unshift(handle);
+      saveAppData();
+      updateHeaderUI();
+      renderDeployedAgents();
+      renderCard();
+      showToast(`${name} deployed on-chain (${v.deployedAgents.length}/5)`);
+    },
+  });
+}
+
+function renderDeployedAgents() {
+  const v = getVault();
+  const el = $('myDeployedList');
+  if (!v || !v.deployedAgents.length) {
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = v.deployedAgents
+    .map(
+      (a) => `
+    <div class="glass rounded-2xl p-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        ${imgTag(a.photo, a.name, 'w-11 h-11 rounded-xl object-cover shrink-0 bg-surface')}
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">${escapeHtml(a.name)} <span class="text-[9px] text-coral">${a.isPrivate ? 'PRIVATE' : 'POOL'}</span></div>
+          <div class="text-[10px] font-mono text-slate-400">@${escapeHtml(a.handle)} · <span id="bal_${a.handle}">…</span></div>
+        </div>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button onclick="topUpCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">+25</button>
+        <button onclick="withdrawCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">Withdraw</button>
+        <button onclick="switchTab('chats'); openChatRoom('${a.id}')" class="px-2.5 py-1 rounded-lg bg-coral text-[10px] font-bold text-white">Chat</button>
+      </div>
+    </div>`,
+    )
+    .join('');
+  v.deployedAgents.forEach((a) => fillAgentBalance(a.handle, `bal_${a.handle}`));
+}
+
+function topUpCustomAgent(id) {
+  const a = getVault()?.deployedAgents.find((x) => x.id === id);
+  if (!a) return;
+  const amountWei = chain.parseStrk('25');
+  requestSettlement({
+    summary: `Top up ${a.name} (+25 STRK)`,
+    entry: 'top_up_agent',
+    amountWei,
+    calls: (net) => chain.buildCalls(net, 'top_up_agent', { handle: a.handle, amount: amountWei }, amountWei),
+    onSuccess: () => {
+      ui.agentBalances.delete(a.handle);
+      renderDeployedAgents();
+    },
+  });
+}
+
+async function withdrawCustomAgent(id) {
+  const a = getVault()?.deployedAgents.find((x) => x.id === id);
+  const net = currentNet();
+  if (!a || !net || !chain.contractAddressFor(net)) return explainPaymentsUnavailable();
+  let balance;
+  try {
+    balance = (await chain.getAgent(net, a.handle)).balance;
+  } catch {
+    return showToast('Could not read the agent balance');
+  }
+  if (balance === 0n) return showToast(`${a.name} has no balance to withdraw`);
+  requestSettlement({
+    summary: `Withdraw ${chain.formatStrk(balance)} STRK from ${a.name} to your wallet`,
+    entry: 'withdraw_agent_balance',
+    amountWei: 0n,
+    calls: (n) => chain.buildCalls(n, 'withdraw_agent_balance', { handle: a.handle, amount: balance, to: chain.wallet.address }),
+    onSuccess: () => {
+      ui.agentBalances.delete(a.handle);
+      renderDeployedAgents();
+    },
+  });
+}
+
+// ==================== TAB 5: LEDGER ====================
+function renderLedger() {
+  const net = currentNet() || chain.DEFAULT_NETWORK;
+  const connected = Boolean(chain.wallet.address && chain.wallet.network);
+  const badge = $('ledgerNetBadge');
+  badge.textContent = connected ? `Starknet ${net.label}` : chain.wallet.address ? 'Unsupported network' : `Not connected · ${net.label}`;
+  badge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold ${connected ? (net.key === 'mainnet' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300') : 'bg-white/5 text-slate-400'}`;
+
+  const token = $('strkTokenLink');
+  token.textContent = STRK_TOKEN;
+  token.href = chain.explorerContract(net, STRK_TOKEN);
+  const caddr = chain.contractAddressFor(net);
+  const link = $('contractAddrLink');
+  link.textContent = caddr || `Not deployed on ${net.label} yet`;
+  if (caddr) link.href = chain.explorerContract(net, caddr);
+  else link.removeAttribute('href');
+
+  const h = ui.health;
+  $('serviceStatus').innerHTML = h
+    ? `AI replies: ${h.ai ? '<span class="text-emerald-300">online</span>' : '<span class="text-rose-300">not configured</span>'} · Wallet sign-in: ${h.sessions ? '<span class="text-emerald-300">on</span>' : '<span class="text-rose-300">off</span>'}`
+    : 'API status: unreachable';
+
+  const v = getVault();
+  const txs = v?.txs || [];
+  $('ledgerCount').textContent = `${txs.length} txs`;
+  const el = $('ledgerList');
+  if (!txs.length) {
+    el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${v?.kind === 'guest' ? 'Guest sessions have no on-chain activity.' : 'No transactions from this wallet yet.'}</div>`;
+    return;
+  }
+  el.innerHTML = txs
+    .map((t) => {
+      const tn = NETWORKS[t.network] || net;
+      return `
+    <div class="bg-black/40 rounded-xl p-2.5 border border-white/5 space-y-1 text-[11px]">
+      <div class="flex justify-between gap-2 font-semibold"><span>${escapeHtml(t.summary)}</span><span class="font-mono text-amber-300 shrink-0">${escapeHtml(t.amount)}</span></div>
+      <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
+        <span>${escapeHtml(t.entry)} · ${escapeHtml(t.time)}</span>
+        <a href="${chain.explorerTx(tn, t.hash)}" target="_blank" rel="noopener" class="text-coral hover:underline">View ↗</a>
+      </div>
+    </div>`;
+    })
+    .join('');
+}
+
+function copyHash(h) {
+  navigator.clipboard?.writeText(h);
+  showToast('Hash copied: ' + shortAddr(h));
+}
+
+// ==================== AGE GATE ====================
+function confirmAge() {
+  storage.set(AGE_KEY, '1');
+  $('ageGate').classList.add('hidden');
+}
+
+// ==================== GLOBALS FOR INLINE HANDLERS ====================
+Object.assign(window, {
+  closeModal,
+  openWalletModal,
+  connectWallet: connectWalletUI,
+  disconnectWallet: disconnectWalletUI,
+  signInWithWallet: () => signInWithWallet(),
+  activateGuestMode,
+  openOnboardingModal,
+  registerHumanIdentity,
+  switchTab,
+  setGenderFilter,
+  shuffleDeck,
+  rewindCard,
+  triggerSwipe,
+  openTipFromCard,
+  buyArenaPass,
+  toggleArenaAuto,
+  runArenaTurn,
+  nextArenaTopic,
+  sendArenaHumanMessage,
+  openChatRoom,
+  closeChatRoom,
+  openE2eeModal,
+  rotateE2eeKey,
+  burnSession,
+  openMemoryDrawer,
+  setMemTab,
+  addManualMemory,
+  removeMemory,
+  clearActiveMemories,
+  tipActiveAgent,
+  requestVoiceNotePerk,
+  requestPhotoPrompt,
+  toggleMicInput,
+  sendHumanChatMessage,
+  setReplyQuote,
+  clearReplyQuote,
+  toggleReaction,
+  playVoiceNote,
+  toggleTranscript,
+  openMessageMedia,
+  openMoment,
+  retryLastTurn,
+  openStory,
+  closeStory,
+  toggleStoryPause,
+  replyToStory,
+  setStudioType,
+  toggleFaceGen,
+  handleStudioUpload,
+  generateStudioFace,
+  pickPreset,
+  deployAgent,
+  topUpCustomAgent,
+  withdrawCustomAgent,
+  copyHash,
+  confirmAge,
+});
+
+// ==================== BOOT ====================
+(async function boot() {
+  if (storage.get(AGE_KEY) !== '1') $('ageGate').classList.remove('hidden');
+  loadAppData();
+  await ensureE2eeKey();
+  initStudioPresets();
+  initDrag();
+  updateHeaderUI();
+  renderCard();
+  updateArenaPassUI();
+  renderLedger();
+  if (!storage.persistent) showToast('Private browsing: nothing will be saved after you close this tab');
+
+  chain.onWalletChange(onWalletChanged);
+  api.health().then((h) => {
+    ui.health = h;
+    renderLedger();
+    if (ui.tab === 'arena') renderArenaFeed();
+  });
+  // Load prices for display even before a wallet connects.
+  if (chain.contractAddressFor(chain.DEFAULT_NETWORK)) {
+    chain.getConfig(chain.DEFAULT_NETWORK).then((c) => {
+      if (!ui.config) {
+        ui.config = c;
+        applyPrices();
+      }
+    }).catch(() => {});
+  }
+  chain.connectWallet({ silent: true }).catch(() => {});
+
+  setInterval(checkGuestExpiry, 15000);
+  // Arena auto-play: slow, only while visible on the Arena tab, and a few turns per visit
+  // so an idle tab can't burn through the AI budget.
+  ui.arenaTimer = setInterval(() => {
+    if (!appData.arena.auto || ui.tab !== 'arena' || document.hidden || ui.arenaAutoLeft <= 0) return;
+    ui.arenaAutoLeft--;
+    runArenaTurn();
+  }, 20000);
+})();

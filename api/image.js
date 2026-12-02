@@ -1,0 +1,18 @@
+import { aiConfigured, generateImage } from '../server/gemini.js';
+import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
+import { buildPortraitPrompt, buildSelfiePrompt, resolveAgent } from '../server/prompts.js';
+
+const limit = rateLimiter({ limit: 6, windowMs: 60_000 });
+
+export const POST = withErrors(async (request) => {
+  checkOrigin(request);
+  if (!limit(clientIp(request))) throw new HttpError(429, 'Image limit reached, try again in a minute');
+  if (!aiConfigured()) throw new HttpError(503, 'AI is not configured on this deployment');
+  const body = await readJson(request);
+  const prompt =
+    body.kind === 'portrait'
+      ? buildPortraitPrompt(body.fields)
+      : buildSelfiePrompt(resolveAgent(body.agent), body.scene);
+  const img = await generateImage(prompt);
+  return json({ dataUrl: `data:${img.mimeType};base64,${img.data}` });
+});

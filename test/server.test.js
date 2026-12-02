@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.SESSION_SECRET = 'x'.repeat(40);
+
+const { createChallenge, verifyChallenge, readSession } = await import('../server/session.js');
+const { resolveAgent, buildCompanionPrompt, sanitizeContext, sanitizeHistory, buildSelfiePrompt } = await import('../server/prompts.js');
+const { rateLimiter, checkOrigin } = await import('../server/http.js');
+const { parseStrk, formatStrk } = await import('../src/lib/amounts.js');
+const { NETWORKS } = await import('../src/lib/networks.js');
+
+const ADDR = '0x0123abc';
+const SEPOLIA = NETWORKS.sepolia.chainId;
+const okVerifier = async () => true;
+
+test('sign-in: valid signature yields a session that authenticates requests', async () => {
+  const { token, typedData } = createChallenge(ADDR, SEPOLIA);
+  assert.equal(typedData.domain.chainId, 'SN_SEPOLIA');
+  const res = await verifyChallenge({ token, signature: ['0x1', '0x2'], address: ADDR }, { verifySignature: okVerifier });
+  assert.ok(res.session, res.error);
+  const req = new Request('http://x', { headers: { authorization: `Bearer ${res.session}` } });
+  assert.deepEqual(readSession(req), { address: '0x123abc', chainId: SEPOLIA });
+});
+
+test('sign-in: rejected signature, wrong address, tampering and expiry all fail', async () => {
+  const { token } = createChallenge(ADDR, SEPOLIA);
+  assert.equal((await verifyChallenge({ token, signature: [], address: ADDR }, { verifySignature: async () => false })).error, 'Signature rejected');
+  assert.equal((await verifyChallenge({ token, signature: [], address: '0x999' }, { verifySignature: okVerifier })).error, 'Address mismatch');
+  const [body, mac] = token.split('.');
+  const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), address: '0x999' })).toString('base64url');
+  assert.equal((await verifyChallenge({ token: `${forged}.${mac}`, signature: [], address: '0x999' }, { verifySignature: okVerifier })).error, 'Invalid challenge');
+  const later = Date.now() + 11 * 60 * 1000;
+  assert.equal((await verifyChallenge({ token, signature: [], address: ADDR }, { now: later, verifySignature: okVerifier })).error, 'Challenge expired');
+});
+
+test('sessions: challenge tokens are not accepted as sessions, and sessions expire', async () => {
+  const { token } = createChallenge(ADDR, SEPOLIA);
+  assert.equal(readSession(new Request('http://x', { headers: { authorization: `Bearer ${token}` } })), null);
+  const res = await verifyChallenge({ token, signature: [], address: ADDR }, { verifySignature: okVerifier });
+  const req = new Request('http://x', { headers: { authorization: `Bearer ${res.session}` } });
+  assert.equal(readSession(req, Date.now() + 25 * 60 * 60 * 1000), null);
+});
+
+test('prompts: house agents come from server data, client cannot override them', () => {
+  const a = resolveAgent({ handle: '@Sienna', name: 'Someone Else', age: 12 });
+  assert.equal(a.name, 'Sienna Brooks');
+  assert.equal(a.age, 24);
+});
+
+test('prompts: custom agents must be adults and are sanitized', () => {
+  assert.throws(() => resolveAgent({ handle: 'kid', age: 16 }), /adults/);
+  assert.throws(() => resolveAgent({ handle: 'bad handle!', age: 30 }), /handle/);
+  const a = resolveAgent({ handle: 'nadia', age: 24, name: 'N'.repeat(500), stats: { charisma: 999 } });
+  assert.equal(a.name.length, 40);
+  assert.equal(a.stats.charisma, 100);
+});
+
+test('prompts: tier text depends only on the tier argument', () => {
+  const a = resolveAgent({ handle: 'maya' });
+  const ctx = sanitizeContext({ memories: ['likes jazz'] });
+  assert.match(buildCompanionPrompt(a, ctx, 0), /Chemistry tier: PG/);
+  assert.doesNotMatch(buildCompanionPrompt(a, ctx, 0), /explicit consensual adult roleplay is allowed/);
+  assert.match(buildCompanionPrompt(a, ctx, 3), /Chemistry tier: SEXT/);
+  for (const t of [0, 3]) assert.match(buildCompanionPrompt(a, ctx, t), /Never roleplay as, describe, or sexualize anyone under 18/);
+});
+
+test('prompts: history is capped, merged and ends with a user turn', () => {
+  const h = sanitizeHistory([{ role: 'user', text: 'a' }, { role: 'user', text: 'b' }, { role: 'model', text: 'c' }]);
+  assert.deepEqual(h.map((x) => x.role), ['user', 'model', 'user']);
+  assert.equal(h[0].parts[0].text, 'a\nb');
+  assert.equal(sanitizeHistory(Array.from({ length: 100 }, (_, i) => ({ role: i % 2 ? 'model' : 'user', text: 'x' }))).length <= 41, true);
+});
+
+test('prompts: images are always stylized and non-explicit', () => {
+  const p = buildSelfiePrompt(resolveAgent({ handle: 'liam' }), 'at the beach');
+  assert.match(p, /not photorealistic/);
+  assert.match(p, /non-sexual/);
+});
+
+test('rate limiter allows `limit` hits per window', () => {
+  const check = rateLimiter({ limit: 2, windowMs: 1000 });
+  assert.equal(check('ip', 0), true);
+  assert.equal(check('ip', 1), true);
+  assert.equal(check('ip', 2), false);
+  assert.equal(check('ip', 1001), true);
+});
+
+test('origin check allows same-host and blocks other sites', () => {
+  const req = (origin) => new Request('http://app.test/api/chat', { method: 'POST', headers: { origin, host: 'app.test' } });
+  assert.doesNotThrow(() => checkOrigin(req('https://app.test')));
+  assert.throws(() => checkOrigin(req('https://evil.test')), /Origin/);
+});
+
+test('STRK amounts parse and format exactly', () => {
+  assert.equal(parseStrk('3.5'), 3_500_000_000_000_000_000n);
+  assert.equal(parseStrk('25'), 25n * 10n ** 18n);
+  assert.equal(formatStrk(parseStrk('3.5')), '3.5');
+  assert.equal(formatStrk(parseStrk('10')), '10');
+  assert.equal(formatStrk(parseStrk('0.25')), '0.25');
+  for (const bad of ['', '.', '1.2.3', '-1', 'abc', '1e3']) assert.throws(() => parseStrk(bad));
+});
+
+test('sign-in typed data hashes under SNIP-12 and verifies with a real Stark key', async () => {
+  const { ec, typedData: td, stark } = await import('starknet');
+  const { buildSignInTypedData } = await import('../src/lib/siws.js');
+  const priv = stark.randomAddress(); // a random felt, used as a private key
+  const pub = ec.starkCurve.getPublicKey(priv);
+  const data = buildSignInTypedData({ chainId: SEPOLIA, nonce: '0x' + 'ab'.repeat(30), issuedAt: 1700000000 });
+  const hash = td.getMessageHash(data, ADDR);
+  const sig = ec.starkCurve.sign(hash, priv);
+  assert.equal(ec.starkCurve.verify(sig, hash, pub), true);
+  assert.notEqual(td.getMessageHash({ ...data, message: { ...data.message, nonce: '0x1' } }, ADDR), hash);
+});

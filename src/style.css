@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-obsidian: #06060a;
+  --color-surface: #101018;
+  --color-coral: #ff4d6d;
+  --color-roseGlow: #fb7185;
+  --color-violetGlow: #8b5cf6;
+}
+
+@layer base {
+  button, [role="button"], label[for], select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.6; }
+  input::placeholder, textarea::placeholder { color: rgb(148 163 184 / 0.7); }
+}
+
+* { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: #06060A;
+  color: #F8FAFC;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  overscroll-behavior-y: none;
+}
+body {
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(255, 77, 109, 0.10), transparent 40%),
+    radial-gradient(circle at 85% 100%, rgba(139, 92, 246, 0.10), transparent 45%);
+}
+.glass {
+  background: rgba(16, 16, 24, 0.78);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.glass-light {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.swipe-card {
+  touch-action: none;
+  will-change: transform, opacity;
+  user-select: none;
+}
+.story-ring {
+  background: linear-gradient(135deg, #FF4D6D, #EC4899, #8B5CF6);
+  padding: 2px;
+}
+.typing-dot {
+  animation: typingPulse 1.2s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingPulse {
+  0%, 80%, 100% { transform: scale(0.7); opacity: 0.35; }
+  40% { transform: scale(1); opacity: 1; }
+}
+@keyframes videoKenBurns {
+  0% { transform: scale(1.02) translate(0px, 0px); }
+  50% { transform: scale(1.09) translate(-4px, -3px); }
+  100% { transform: scale(1.02) translate(0px, 0px); }
+}
+.clip-motion {
+  animation: videoKenBurns 4s ease-in-out infinite;
+}
+@keyframes waveBar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.wave-playing .wbar {
+  animation: waveBar 0.75s ease-in-out infinite;
+}
+.wbar:nth-child(odd) { animation-delay: 0.15s; }
+.wbar:nth-child(3n) { animation-delay: 0.3s; }
