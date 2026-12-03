@@ -196,3 +196,30 @@ The project began as a single file, `companion-index.html` (≈2,300 lines), com
 - Full README rewrite covering features, architecture, structure, setup, configuration, deployment, payments, sign-in, companion behaviour, data and privacy, testing and known limits.
 - This changelog.
 - Stopped tracking a Starknet Foundry test-cache folder that had been committed by mistake (`contracts/.snfoundry_cache`).
+
+## 12. Unique voices, credits and live voice calls (4 Dec 2026)
+
+- **A unique voice for every companion:**
+  - All 50 are cast with a base Gemini voice (no voice shared by more than two) plus a fixed accent and manner, e.g. Zara "warm Nigerian-British", Saoirse "Dublin Irish, lilting", Tunde "smooth Nigerian baritone, jazzy".
+  - Used for voice notes and calls.
+  - Voice notes now use the full `gemini-3.8-flash-tts` model with director's-notes formatting, because the lite model sometimes read the instructions aloud. A length check regenerates any clip that runs too long.
+- **Credits:**
+  - Packs: $4.99 → 500, $9.99 → 1,100, $19.99 → 2,400.
+  - Each purchase expires 60 days after it was bought, and the oldest credits are spent first.
+  - Subscriptions add bonus credits (Buddy 100, Companion 300).
+  - Extra photos beyond a plan's daily allowance cost 10 credits.
+  - New Credits section in the Upgrade sheet; packs are bought through the same crypto checkout.
+- **Live voice calls (Gemini Live, `gemini-4-live`):**
+  - A green phone button in every chat and a full-screen call screen with an avatar that pulses while the companion talks.
+  - Mute and hang-up controls, plus a running timer and credit count.
+  - 10 credits a minute, reserved in blocks of up to 10 minutes. Google ends the session when the paid block ends; long calls continue seamlessly with a recap, and unused minutes are refunded.
+  - Calls are logged in the chat, and companions remember what was said.
+- **Feeling more true to life:**
+  - Companions know the user's local time and act like it.
+  - Their activities move on over the day.
+  - Replies show "Delivered" then "Seen" before typing, with an occasional slower pickup.
+- **Healthy connection:**
+  - No upgrade screen during emotional conversations.
+  - Messages that show distress are never blocked by the free daily limit.
+  - Companions never guilt or pressure users and encourage real-world connection.
+- **Database:** new Supabase tables (`credit_lots`, `credit_events`, `calls`) and secret-gated functions for balances, spending, call reservation and refunds.

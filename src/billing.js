@@ -2,7 +2,7 @@
 import qrcode from 'qrcode-generator';
 import { api, ApiError, setAccountToken } from './lib/api.js';
 import { CHAINS, ADDRESS_RE } from './lib/payments.js';
-import { PLANS } from './lib/plans.js';
+import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, PHOTO_CREDITS, PLANS, PLAN_BONUS_CREDITS } from './lib/plans.js';
 import * as payers from './lib/payers.js';
 import * as chain from './lib/chain.js';
 import { COIN_ICONS, FEATURE_ICONS, NETWORK_ICONS } from './ui/icons.js';
@@ -13,10 +13,13 @@ const CHAIN_ORDER = ['base', 'solana', 'starknet', 'ethereum', 'bitcoin'];
 export function createBilling({ $, showToast, storage, sessionToken, escapeHtml, evmAddress = () => null }) {
   const state = {
     plans: PLANS,
+    packs: CREDIT_PACKS,
+    rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS },
+    note: null,
     assets: [],
     enabled: false,
     status: null,
-    view: 'plans', // plans | pay | manual | quote | working | done
+    view: 'plans', // plans | credits | pay | manual | quote | working | done
     sel: { plan: null, chain: null, asset: null },
     quote: null, // { token, quote }
     working: { text: '', hash: null },
@@ -78,12 +81,15 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
   // ---------------------------------------------------------------- rendering helpers
 
   const money = (usd) => `$${Number(usd).toFixed(2)}`;
+  const product = (id) => state.plans[id] || state.packs[id];
+  const isPack = (id) => Boolean(state.packs[id]);
   const chainsAvailable = () => CHAIN_ORDER.filter((c) => state.assets.some((a) => a.chain === c));
   const assetsFor = (c) => state.assets.filter((a) => a.chain === c);
 
   function renderSteps() {
-    const idx = { plans: 0, pay: 1, manual: 1, quote: 2, working: 2, done: 2 }[state.view];
-    $('planSteps').innerHTML = ['Plan', 'Coin', 'Pay']
+    const idx = { plans: 0, credits: 0, pay: 1, manual: 1, quote: 2, working: 2, done: 2 }[state.view];
+    const first = state.view === 'credits' || isPack(state.sel.plan) ? 'Credits' : 'Plan';
+    $('planSteps').innerHTML = [first, 'Coin', 'Pay']
       .map((label, i) => {
         const on = i <= idx;
         return `<li class="flex flex-col gap-1">
@@ -112,6 +118,11 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     if (s.plan === 'free' && s.freeMessagesPerDay != null) {
       rows.push(`<div class="space-y-1"><div class="flex justify-between text-[10px] text-slate-400"><span>Free messages today</span><span class="font-mono text-slate-200">${Math.max(0, s.freeMessagesPerDay - s.messagesToday)} / ${s.freeMessagesPerDay} left</span></div>${meter(s.messagesToday, s.freeMessagesPerDay, 'bg-emerald-400')}</div>`);
     }
+    const expiry = s.creditsNextExpiry ? new Date(s.creditsNextExpiry).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null;
+    rows.push(`<div class="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
+      <div class="text-[11px]"><span class="font-extrabold text-white">${s.credits || 0}</span> <span class="text-slate-400">credits</span>${expiry && s.credits ? `<span class="text-slate-500"> · ${s.creditsNextExpiryAmount} expire ${expiry}</span>` : ''}</div>
+      <button onclick="planBack('credits')" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 text-[10px] font-bold">Buy credits</button>
+    </div>`);
     return `<div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3 space-y-2">
       <div class="flex items-center justify-between">
         <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Your plan</span>
@@ -129,7 +140,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       [FEATURE_ICONS.chat, 'Unlimited texting'],
       [FEATURE_ICONS.voice, 'Voice notes both ways'],
       [FEATURE_ICONS.photo, `${p.imagesPerDay} photos a day, on request`],
-      [FEATURE_ICONS.lock, 'Chats encrypted on your device'],
+      [FEATURE_ICONS.spark, `+${state.rates.planBonus[id] || 0} bonus credits for calls`],
     ];
     const inner = `
       <div class="relative rounded-[22px] p-4 space-y-3 ${hero ? 'bg-[#15101f]' : 'bg-white/[0.04] border border-white/10'}">
@@ -151,8 +162,37 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       <p class="text-[10px] text-slate-500 text-center">Pay with crypto on Base, Solana, Starknet, Ethereum or Bitcoin. No auto-renew — paying again adds 30 days.</p>`;
   }
 
+  function viewCredits() {
+    const r = state.rates;
+    const packs = Object.values(state.packs);
+    const card = (p, i) => {
+      const best = i === packs.length - 1;
+      const perMin = (p.usd / p.credits) * r.callPerMinute;
+      const inner = `<div class="rounded-[22px] p-4 flex items-center justify-between gap-3 ${best ? 'bg-[#15101f]' : 'bg-white/[0.04] border border-white/10'}">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2"><span class="text-xl font-extrabold">${p.credits.toLocaleString()}</span><span class="text-[11px] text-slate-400">credits</span>${best ? '<span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-coral to-violetGlow text-[9px] font-bold">BEST VALUE</span>' : ''}</div>
+          <div class="text-[11px] text-slate-400">≈ ${Math.floor(p.credits / r.callPerMinute)} min of calls · $${perMin.toFixed(2)}/min</div>
+        </div>
+        <button onclick="choosePlan('${p.id}')" ${state.enabled ? '' : 'disabled'} class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-extrabold ${best ? 'bg-gradient-to-r from-coral to-violetGlow text-white' : 'bg-white/10 hover:bg-white/15'}">${money(p.usd)}</button>
+      </div>`;
+      return best ? `<div class="plan-glow rounded-[24px] p-[1.5px]">${inner}</div>` : inner;
+    };
+    return `
+      <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
+        <button onclick="planBack('plans')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}Plans</button>
+        <span class="text-xs font-extrabold">Credits · ${state.status?.credits || 0} left</span>
+      </div>
+      ${state.note ? `<div class="rounded-2xl bg-coral/10 border border-coral/30 p-3 text-[12px] text-rose-100">${escapeHtml(state.note)}</div>` : ''}
+      <ul class="space-y-1.5 rounded-2xl bg-white/[0.03] border border-white/10 p-3">
+        <li class="flex items-center gap-2 text-[12px] text-slate-200"><span class="text-emerald-300">${FEATURE_ICONS.voice}</span>Voice calls: ${r.callPerMinute} credits a minute, only for the minutes you talk</li>
+        <li class="flex items-center gap-2 text-[12px] text-slate-200"><span class="text-coral">${FEATURE_ICONS.photo}</span>Extra photos beyond your plan: ${r.photo} credits each</li>
+        <li class="flex items-center gap-2 text-[12px] text-slate-200"><span class="text-violet-300">${FEATURE_ICONS.lock}</span>Each purchase lasts ${r.creditDays} days. Oldest credits are used first.</li>
+      </ul>
+      ${packs.map(card).join('')}`;
+  }
+
   function viewPay() {
-    const p = state.plans[state.sel.plan];
+    const p = product(state.sel.plan);
     const chains = chainsAvailable();
     const opt = payers.walletOption(state.sel.chain);
     const tile = (c) => {
@@ -175,8 +215,8 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     const manualLink = opt.ok || opt.openIn?.length ? `<button onclick="payManually()" class="w-full text-[11px] text-slate-400 hover:text-white py-1">Pay another way (send from any wallet)</button>` : '';
     return `
       <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
-        <button onclick="planBack('plans')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}Plans</button>
-        <span class="text-xs font-extrabold">${p.name} · ${money(p.usd)}</span>
+        <button onclick="planBack('${isPack(state.sel.plan) ? 'credits' : 'plans'}')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}${isPack(state.sel.plan) ? 'Credits' : 'Plans'}</button>
+        <span class="text-xs font-extrabold">${isPack(state.sel.plan) ? `${p.credits.toLocaleString()} credits` : p.name} · ${money(p.usd)}</span>
       </div>
       <div class="space-y-1.5">
         <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Network</span>
@@ -251,6 +291,15 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   function viewDone() {
     const s = state.status;
+    if (isPack(state.sel.plan)) {
+      const p = product(state.sel.plan);
+      return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
+        <div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-white [&>svg]:w-7 [&>svg]:h-7">${FEATURE_ICONS.check}</div>
+        <div class="text-lg font-extrabold">${p.credits.toLocaleString()} credits added</div>
+        <p class="text-[12px] text-slate-400">You now have ${s?.credits ?? p.credits} credits. Tap the green phone in any chat to call.</p>
+        <button onclick="closeModal('plansModal')" class="mt-2 w-full py-3 rounded-2xl bg-white text-black text-sm font-extrabold">Back to chats</button>
+      </div></div>`;
+    }
     const plan = state.plans[s?.plan] || state.plans[state.sel.plan];
     const until = s?.expiresAt ? new Date(s.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
     return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
@@ -263,7 +312,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   function render() {
     renderSteps();
-    const views = { plans: viewPlans, pay: viewPay, manual: viewManual, quote: viewQuote, working: viewWorking, done: viewDone };
+    const views = { plans: viewPlans, credits: viewCredits, pay: viewPay, manual: viewManual, quote: viewQuote, working: viewWorking, done: viewDone };
     $('planBody').innerHTML = views[state.view]();
     if (state.view === 'quote') startTimer();
     else clearInterval(state.timer);
@@ -292,12 +341,15 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   // ---------------------------------------------------------------- actions
 
-  async function openPlansModal() {
+  async function openPlansModal(view = 'plans', note = null) {
+    state.note = note;
     $('plansModal').classList.remove('hidden');
-    go('plans');
+    go(view === 'credits' ? 'credits' : 'plans');
     try {
       const info = await api.billing({ action: 'plans' });
       state.plans = info.plans;
+      if (info.packs) state.packs = info.packs;
+      if (info.rates) state.rates = info.rates;
       state.assets = info.assets;
       state.enabled = info.enabled;
       await ensureAccount();
@@ -306,7 +358,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       state.enabled = false;
       if (err instanceof ApiError && err.status !== 503) showToast(err.message);
     }
-    if (state.view === 'plans') render();
+    if (state.view === 'plans' || state.view === 'credits') render();
   }
 
   function choosePlan(id) {
@@ -368,7 +420,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
         const res = await api.billing({ action: 'claim', token: state.quote.token, txHash }, sessionToken());
         state.status = res.status;
         updateBadge();
-        showToast(`${state.plans[res.plan]?.name || 'Subscription'} active`);
+        showToast(res.credits ? `${res.credits} credits added` : `${state.plans[res.plan]?.name || 'Subscription'} active${res.bonusCredits ? ` · +${res.bonusCredits} credits` : ''}`);
         return go('done');
       } catch (err) {
         const pending = err instanceof ApiError && /not confirmed|not found yet|look up/.test(err.message);
@@ -438,7 +490,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     refreshStatus,
     openPlansModal,
     globals: {
-      openPlansModal,
+      openPlansModal: (view) => openPlansModal(typeof view === 'string' ? view : 'plans'),
       choosePlan,
       choosePayChain,
       choosePayAsset,

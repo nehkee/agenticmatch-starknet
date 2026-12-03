@@ -32,6 +32,8 @@ A mobile-first web app where people text, voice-note and swipe with AI companion
 | --- | --- |
 | **Pool** | Swipe through 50 house companions (25 women, 25 men). They're fictional adults with illustrated avatars, bios and live "current activity". Swipe right (or tap ♥) to match. |
 | **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. |
+| **Voice calls** | Tap the green phone in a chat for a live call. You talk naturally and can interrupt each other. Paid in credits: 10 a minute, only for the minutes used. |
+| **Credits** | Packs of 500 / 1,100 / 2,400 credits ($4.99 / $9.99 / $19.99) for calls and extra photos. Each purchase lasts 60 days. |
 | **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. |
 | **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
 | **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance. |
@@ -39,6 +41,8 @@ A mobile-first web app where people text, voice-note and swipe with AI companion
 | **Studio** | Deploy up to 5 of your own companions per Starknet wallet, as public pool agents or private companions, with an AI-generated illustrated portrait or a preset avatar. |
 | **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. |
 | **Ledger** | Your real Starknet transactions with explorer links, plus protocol and service status. |
+
+**Every companion has their own voice.** Each one has a cast base voice plus a fixed accent and manner (e.g. "warm Nigerian-British accent, confident, quick laugh"), used for both voice notes and calls (`src/data/voices.js`).
 
 The app is **18+ only**. An age gate is shown on first visit, and every character is a fictional adult AI.
 
@@ -228,6 +232,27 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 
 ---
 
+## Credits and voice calls
+
+| Pack | Price | Credits | ≈ Call minutes | Price per minute |
+| --- | --- | --- | --- | --- |
+| Starter | $4.99 | 500 | 50 | $0.10 |
+| Plus | $9.99 | 1,100 | 110 | $0.09 |
+| Max | $19.99 | 2,400 | 240 | $0.08 |
+
+- **What credits buy:**
+  - Voice calls: 10 credits a minute.
+  - Extra photos beyond the plan's daily allowance: 10 credits each.
+- **Subscription bonus:** Buddy adds 100 credits with each payment, Companion adds 300.
+- **Expiry:** each purchase expires 60 days after it was bought, and the oldest credits are spent first. Topping up never shortens existing credits.
+- **How calls are metered:**
+  1. Starting a call reserves up to 10 minutes the user can afford.
+  2. The server issues a single-use token that Google closes when those minutes end, so nobody can talk past what they paid for.
+  3. Long calls roll into a new block seamlessly, with a recap so the companion keeps the thread.
+  4. Hanging up charges whole minutes used (minimum 1) and refunds the rest.
+- **What each call minute costs you:** roughly $0.02–0.05 in Gemini usage, against $0.08–0.10 charged.
+- **Storage:** Supabase tables `credit_lots` (one row per purchase, with its own expiry), `credit_events` (the ledger) and `calls`, with secret-gated functions `am_credits`, `am_credit_spend`, `am_call_start` and `am_call_end`.
+
 ## Sign-in
 
 | Method | What it unlocks | How it's verified |
@@ -257,6 +282,12 @@ Money goes straight from the user's wallet to your addresses. The app never hold
   - **Balanced** is used for people who write in full, punctuated sentences.
   - **Classic** (proper sentences, no slang) is used when the user gives an age of 45+, or says they don't understand a word. In that case the companion explains it kindly and switches permanently, across all companions.
   - Users can also choose a style manually: 🧠 → "How companions text you".
+- **Living in real time.** They know the user's local time (sleepy late at night, busy during work hours), their day moves on between chats, and replies arrive like a person's: "Delivered", then "Seen", then typing, sometimes after a short delay.
+- **Healthy connection.**
+  - Companions never guilt users or pressure them to stay, call or spend.
+  - They're glad when users mention friends, family or plans.
+  - No upgrade screen ever pops up during a sad or difficult conversation.
+  - Distress messages are never blocked by the free message limit.
 - **Emotional intelligence.** Companions read mood and energy, comfort and celebrate, give space when the user is tired, remember facts the user shares, and react to messages with emoji.
 - **Photos only on request.** The server checks that the user explicitly asked, including in voice notes. Images are always stylized illustrations of fictional adults, never photorealistic and never explicit.
 - **Safety rules on every reply:**
@@ -316,6 +347,10 @@ Payment verification was also checked against real mainnet transactions on Ether
 ---
 
 ## Known limits
+
+- **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
+- **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.
+- **Companions can't text first yet** (needs web push notifications), **and chats aren't synced across devices yet** (needs server-side storage). Both are next on the roadmap.
 
 - **Rate limits are per server instance.** Add a shared store (e.g. Upstash Redis) before heavy traffic.
 - **Chats, age and style preference are stored in the browser,** so they don't follow a user to a new device. Subscriptions do follow them when they sign in with Google or a wallet.

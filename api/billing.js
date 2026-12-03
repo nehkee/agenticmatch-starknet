@@ -1,9 +1,9 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
-import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans } from '../server/billing.js';
-import { dbConfigured, recordPayment, usageToday } from '../server/db.js';
+import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans, products } from '../server/billing.js';
+import { dbConfigured, getCredits, grantCredits, recordCreditPayment, recordPayment, usageToday } from '../server/db.js';
 import { availableAssets, createQuote, openQuote, solanaBlockhash, verifyPayment } from '../server/payments.js';
 import { sessionsEnabled } from '../server/session.js';
-import { PAID_PLAN_IDS, PLAN_DAYS } from '../src/lib/plans.js';
+import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS } from '../src/lib/plans.js';
 import { formatUnits, findAsset } from '../src/lib/payments.js';
 
 const limit = rateLimiter({ limit: 30, windowMs: 60_000 });
@@ -11,9 +11,9 @@ const accountLimit = rateLimiter({ limit: 5, windowMs: 60 * 60_000 });
 
 async function status(request) {
   const ent = await entitlement(request);
-  const [images, messages] = ent.accountId && dbConfigured()
-    ? await Promise.all([usageToday(ent.accountId, 'image'), usageToday(ent.accountId, 'msg')])
-    : [0, 0];
+  const [images, messages, credits] = ent.accountId && dbConfigured()
+    ? await Promise.all([usageToday(ent.accountId, 'image'), usageToday(ent.accountId, 'msg'), getCredits(ent.ids)])
+    : [0, 0, { balance: 0, next_expiry: null, next_expiry_amount: 0 }];
   const free = freeDailyMessages();
   return {
     plan: ent.plan.id,
@@ -23,6 +23,9 @@ async function status(request) {
     imagesPerDay: ent.plan.imagesPerDay,
     messagesToday: messages,
     freeMessagesPerDay: free === Infinity ? null : free,
+    credits: credits.balance,
+    creditsNextExpiry: credits.next_expiry,
+    creditsNextExpiryAmount: credits.next_expiry_amount,
   };
 }
 
@@ -34,7 +37,14 @@ export const POST = withErrors(async (request) => {
 
   switch (body.action) {
     case 'plans':
-      return json({ plans: plans(), assets: availableAssets(), days: PLAN_DAYS, enabled: dbConfigured() });
+      return json({
+        plans: plans(),
+        packs: CREDIT_PACKS,
+        rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS },
+        assets: availableAssets(),
+        days: PLAN_DAYS,
+        enabled: dbConfigured(),
+      });
 
     case 'account': {
       // Anonymous accounts let people subscribe without a Starknet wallet.
@@ -51,8 +61,8 @@ export const POST = withErrors(async (request) => {
     case 'quote': {
       const ids = accountIds(request);
       if (!ids.length) throw new HttpError(401, 'No account — reload the page and try again');
-      if (!PAID_PLAN_IDS.includes(body.plan)) throw new HttpError(400, 'Unknown plan');
-      const plan = plans()[body.plan];
+      if (!PAID_PLAN_IDS.includes(body.plan) && !CREDIT_PACKS[body.plan]) throw new HttpError(400, 'Unknown plan');
+      const plan = products()[body.plan];
       const { quote, token } = await createQuote({ accountId: ids[0], plan, chain: body.chain, asset: body.asset, payer: String(body.payer || '').trim() });
       const a = findAsset(quote.chain, quote.asset);
       return json({ token, quote: { ...quote, display: formatUnits(quote.amount, a.decimals), token: a.token || null, decimals: a.decimals } });
@@ -65,6 +75,23 @@ export const POST = withErrors(async (request) => {
       const txHash = String(body.txHash || '').trim();
       await verifyPayment(q, txHash);
       const a = findAsset(q.chain, q.asset);
+      const txKey = q.chain === 'solana' ? txHash : txHash.toLowerCase();
+      const pack = CREDIT_PACKS[q.plan];
+      if (pack) {
+        await recordCreditPayment({
+          chain: q.chain,
+          txHash: txKey,
+          accountId: q.acct,
+          product: pack.id,
+          asset: q.asset,
+          amount: formatUnits(q.amount, a.decimals),
+          usd: q.usd,
+          payer: q.payer,
+          credits: pack.credits,
+          days: CREDIT_DAYS,
+        });
+        return json({ ok: true, credits: pack.credits, status: await status(request) });
+      }
       const sub = await recordPayment({
         chain: q.chain,
         txHash: q.chain === 'solana' ? txHash : txHash.toLowerCase(),
@@ -76,7 +103,10 @@ export const POST = withErrors(async (request) => {
         payer: q.payer,
         days: PLAN_DAYS,
       });
-      return json({ ok: true, plan: sub?.tier, expiresAt: sub?.expires_at, status: await status(request) });
+      // Every subscription payment comes with bonus credits (same 60-day expiry).
+      const bonus = PLAN_BONUS_CREDITS[q.plan] || 0;
+      if (bonus) await grantCredits(q.acct, bonus, `bonus_${q.plan}`, txKey, CREDIT_DAYS).catch(() => {});
+      return json({ ok: true, plan: sub?.tier, expiresAt: sub?.expires_at, bonusCredits: bonus, status: await status(request) });
     }
 
     default:

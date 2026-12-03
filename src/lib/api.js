@@ -38,6 +38,7 @@ export const api = {
   chat: (body, token) => post('/api/chat', body, token),
   image: (body, token) => post('/api/image', body, token),
   billing: (body, token) => post('/api/billing', body, token),
+  call: (body, token) => post('/api/call', body, token),
   challenge: (address, chainId) => post('/api/session', { action: 'challenge', address, chainId }),
   verify: (token, signature, address) => post('/api/session', { action: 'verify', token, signature, address }),
   googleVerify: (credential) => post('/api/session', { kind: 'google', action: 'verify', credential }),

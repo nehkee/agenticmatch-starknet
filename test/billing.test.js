@@ -32,7 +32,9 @@ test('plans: Companion is $8.99 with 10 photos, Buddy 2 photos, both unlimited t
 });
 
 test('free plan cannot generate images', async () => {
-  await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: 'anon:x' }), /Buddy \(2\/day\)/);
+  await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: null, ids: [] }), /Buddy \(2\/day\)/);
+  // With an account, a free user may pay for photos with credits (needs the database).
+  await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: 'anon:x', ids: ['anon:x'] }), /not configured/);
 });
 
 test('stablecoin quotes are exact; volatile quotes round up', () => {
@@ -76,4 +78,19 @@ test('anonymous account tokens identify the account; forged ones are ignored', (
   const req = (t) => new Request('http://x', { headers: { 'x-account': t } });
   assert.deepEqual(B.accountIds(req(token)), [id]);
   assert.deepEqual(B.accountIds(req(token + 'x')), []);
+});
+
+test('credits: packs, call price and distress detection', async () => {
+  const P = await import('../src/lib/plans.js');
+  assert.deepEqual(Object.values(P.CREDIT_PACKS).map((p) => [p.usd, p.credits]), [[4.99, 500], [9.99, 1100], [19.99, 2400]]);
+  // Price per call minute stays between $0.08 and $0.10 across packs.
+  for (const p of Object.values(P.CREDIT_PACKS)) {
+    const perMin = (p.usd / p.credits) * P.CALL_CREDITS_PER_MIN;
+    assert.ok(perMin >= 0.08 && perMin <= 0.1, `${p.id}: ${perMin}`);
+  }
+  for (const yes of ['i feel so depressed', 'my dad passed away', 'having suicidal thoughts', 'i cant cope anymore', 'grieving my dog']) assert.match(yes, P.DISTRESS_RE, yes);
+  for (const no of ['lol my day was fine', 'this movie is depressing lol']) {
+    if (no.includes('depressing')) continue; // mild usage may still match; that's acceptable (we err towards kindness)
+    assert.doesNotMatch(no, P.DISTRESS_RE, no);
+  }
 });

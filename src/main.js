@@ -5,6 +5,8 @@ import { api, ApiError } from './lib/api.js';
 import * as chain from './lib/chain.js';
 import { createBilling } from './billing.js';
 import * as voice from './voice.js';
+import { createCalls } from './call.js';
+import { DISTRESS_RE } from './lib/plans.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -1138,6 +1140,7 @@ async function renderChatMessages(typing = false) {
   }
 
   let html = '';
+  const lastMineId = [...msgs].reverse().find((m) => m.from === 'me')?.id;
   for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i];
     const prev = msgs[i - 1];
@@ -1146,6 +1149,10 @@ async function renderChatMessages(typing = false) {
     const sameNext = next && next.from === m.from && m.from !== 'sys';
     const mt = samePrev ? 'mt-1' : 'mt-3.5';
 
+    if (m.from === 'call') {
+      html += `<div class="${mt} self-center flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[11px] text-emerald-200"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>Voice call · ${fmtSecs(m.seconds)}</div>`;
+      continue;
+    }
     if (m.from === 'sys') {
       html += `<div class="${mt} self-center px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] text-amber-300 text-center max-w-[90%]">${escapeHtml(m.text)}</div>`;
       continue;
@@ -1197,7 +1204,7 @@ async function renderChatMessages(typing = false) {
           <span class="swipe-hint text-slate-400 text-xs opacity-0">↩</span>
           <div data-mid="${m.id}" class="msg-bubble relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-br-[6px] bg-gradient-to-br from-coral to-pink-600 text-white text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-md">${inner}${reactBadge}</div>
         </div>
-        ${!sameNext ? `<div class="text-[9px] text-slate-500 text-right mt-1 pr-1">${timeStr}</div>` : ''}`;
+        ${!sameNext ? `<div class="text-[9px] text-slate-500 text-right mt-1 pr-1">${timeStr}${m.id === lastMineId ? ` · <span class="${m.seen ? 'text-sky-300' : ''}">${m.seen ? 'Seen' : 'Delivered'}</span>` : ''}</div>` : ''}`;
     } else {
       const avatarCol = !sameNext ? imgTag(a.photo, a.name, 'w-[26px] h-[26px] rounded-full object-cover shrink-0 border border-white/15 bg-surface') : '<div class="w-[26px] shrink-0"></div>';
       html += `
@@ -1426,6 +1433,33 @@ function openMoment(idx) {
   if (m?.url) openLightbox(m.url);
 }
 
+// ---- Voice calls
+const fmtSecs = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round(s || 0) % 60).padStart(2, '0')}`;
+
+const calls = createCalls({
+  $,
+  showToast,
+  sessionToken: () => sessionToken(),
+  onNeedCredits: (msg) => billing.openPlansModal('credits', msg),
+  onCallEnded: async ({ agentId, seconds, transcript, balance }) => {
+    const v = getVault();
+    if (!v) return;
+    await appendMessage(agentId, { from: 'call', seconds, transcript: transcript.slice(-30).map((l) => ({ who: l.who, text: l.text.slice(0, 400) })) });
+    addBondXp(agentId, Math.min(40, Math.ceil(seconds / 30)));
+    if (ui.activeChatId === agentId) renderChatMessages();
+    billing.refreshStatus().catch(() => {});
+    showToast(`Call ended · ${fmtSecs(seconds)}${balance != null ? ` · ${balance} credits left` : ''}`);
+  },
+});
+
+async function startVoiceCall() {
+  const a = findAgent(ui.activeChatId);
+  const v = getVault();
+  if (!a || !v) return;
+  await billing.ensureAccount();
+  calls.startCall(a, personaFor(a), chatContext(v, a, a.id));
+}
+
 // ---- Voice-note recording
 let recorder = null;
 let recTimer = null;
@@ -1490,9 +1524,13 @@ function requestPhotoPrompt() {
 /** Turns stored messages into the history the API expects. */
 function historyFor(msgs) {
   return msgs
-    .filter((m) => m.from === 'me' || m.from === 'them')
+    .filter((m) => m.from === 'me' || m.from === 'them' || m.from === 'call')
     .slice(-40)
     .map((m) => {
+      if (m.from === 'call') {
+        const said = (m.transcript || []).map((l) => `${l.who === 'you' ? 'them' : 'you'}: ${l.text}`).join(' / ');
+        return { role: 'model', text: `[You two just had a ${fmtSecs(m.seconds)} voice call. ${said ? 'What was said: ' + said.slice(-600) : ''}]` };
+      }
       let text = m.text || (m.type === 'photo' ? '[sent a photo]' : m.type === 'clip' ? '[sent a clip]' : m.type === 'voice' ? '[voice note]' : '');
       if (m.type === 'voice' && m.text) text = `[voice note] ${m.text}`;
       if (m.quote) text = `(Replying to "${m.quote}") ${text}`;
@@ -1526,6 +1564,25 @@ async function retryLastTurn() {
   await triggerCompanionReply(ui.activeChatId);
 }
 
+/** What the companion should know about this user and moment (sent with chats and calls). */
+function chatContext(v, a, agentId) {
+  const bond = getBondInfo(v.bonds[agentId]?.xp || 0);
+  const since = v.activityAt?.[agentId];
+  return {
+    memories: v.memories[agentId] || [],
+    activity: v.activities[agentId] || a.activity,
+    activityAgeHours: since ? Math.round((Date.now() - since) / 36e5) : null,
+    localTime: new Date().toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }),
+    bondLevel: bond.lv,
+    bondLabel: bond.label,
+    humanName: v.human?.name || (v.kind === 'guest' ? v.label : ''),
+    humanVibe: v.human?.vibe || '',
+    userAge: v.profile?.age ?? null,
+    userStyle: v.profile?.stylePref || 'auto',
+    detectedStyle: v.profile?.detectedStyle || null,
+  };
+}
+
 async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null } = {}) {
   const a = findAgent(agentId);
   const v = getVault();
@@ -1534,32 +1591,33 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
   const isActive = () => ui.activeChatId === agentId;
 
   try {
-    if (isActive()) await renderChatMessages(true);
     const msgs = await getDecryptedMessages(agentId);
     const history = historyFor(msgs);
     if (extraNote) history.push({ role: 'user', text: extraNote });
     const bond = getBondInfo(v.bonds[agentId]?.xp || 0);
 
-    const res = await api.chat(
+    const pending = api.chat(
       {
         mode: 'companion',
         agent: personaFor(a),
         history,
         audio,
-        context: {
-          memories: v.memories[agentId] || [],
-          activity: v.activities[agentId] || a.activity,
-          bondLevel: bond.lv,
-          bondLabel: bond.label,
-          humanName: v.human?.name || (v.kind === 'guest' ? v.label : ''),
-          humanVibe: v.human?.vibe || '',
-          userAge: v.profile?.age ?? null,
-          userStyle: v.profile?.stylePref || 'auto',
-          detectedStyle: v.profile?.detectedStyle || null,
-        },
+        context: chatContext(v, a, agentId),
       },
       sessionToken(),
     );
+    // Like a person: they see your message after a moment, then start typing.
+    // Occasionally they're a bit slower to pick up their phone.
+    const lastMine = [...msgs].reverse().find((m) => m.from === 'me');
+    const slow = Math.random() < 0.15;
+    await new Promise((r) => setTimeout(r, slow ? 3500 + Math.random() * 3000 : 700 + Math.random() * 1100));
+    if (lastMine && !lastMine.seen) {
+      await updateStoredMessage(agentId, lastMine.id, (m) => {
+        m.seen = true;
+      });
+    }
+    if (isActive()) await renderChatMessages(true);
+    const res = await pending;
 
     if (res.posture) v.eqPosture[agentId] = res.posture;
     // Remember how this person likes to text, across every companion. Classic is permanent.
@@ -1572,7 +1630,11 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
       const lastMine = [...(await getDecryptedMessages(agentId))].reverse().find((m) => m.from === 'me');
       if (lastMine) await updateStoredMessage(agentId, lastMine.id, (m) => { m.agentReaction = res.react; });
     }
-    if (res.new_activity) v.activities[agentId] = res.new_activity;
+    if (res.new_activity) {
+      v.activities[agentId] = res.new_activity;
+      (v.activityAt ||= {})[agentId] = Date.now();
+    }
+    if (!v.activityAt?.[agentId]) (v.activityAt ||= {})[agentId] = Date.now();
     for (const fact of res.new_memories || []) {
       const mems = (v.memories[agentId] ||= []);
       if (!mems.some((x) => x.toLowerCase() === fact.toLowerCase())) {
@@ -1639,10 +1701,13 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     }
   } catch (err) {
     if (err instanceof ApiError && err.status === 402) {
-      // Free daily allowance used up: an upsell, not an error to retry.
-      await appendMessage(agentId, { from: 'sys', text: err.message });
+      // Free daily allowance used up. Never interrupt a hard moment with a sales screen:
+      // if the conversation is emotional, leave a quiet note instead of opening plans.
+      const recent = (await getDecryptedMessages(agentId)).filter((m) => m.from === 'me').slice(-4).map((m) => m.text || '');
+      const tender = recent.some((t) => DISTRESS_RE.test(t)) || ['Calming', 'Empathy', 'Sympathy'].includes(v.eqPosture[agentId]);
+      await appendMessage(agentId, { from: 'sys', text: tender ? "You've reached today's free messages. They reset tomorrow." : err.message });
       if (isActive()) await renderChatMessages(false);
-      billing.openPlansModal();
+      if (!tender) billing.openPlansModal();
       return;
     }
     const text = err instanceof ApiError && err.status !== 500 ? err.message : 'Connection hiccup';
@@ -2131,6 +2196,9 @@ Object.assign(window, {
   tipActiveAgent,
   requestPhotoPrompt,
   startVoiceNote,
+  startVoiceCall,
+  endVoiceCall: () => calls.endCall('hangup'),
+  toggleCallMute: () => calls.toggleMute(),
   cancelVoiceNote,
   sendVoiceNote,
   sendHumanChatMessage,

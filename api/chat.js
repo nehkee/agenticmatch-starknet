@@ -109,7 +109,8 @@ export const POST = withErrors(async (request) => {
 
   // Free users have a daily message allowance; subscribers are unlimited.
   const ent = await entitlement(request);
-  await chargeMessage(request, ent);
+  const lastText = [...(Array.isArray(body.history) ? body.history : [])].reverse().find((m) => m?.role !== 'model')?.text || '';
+  await chargeMessage(request, ent, String(lastText));
 
   // The tier comes from the chain, never from the client.
   const tier = session ? await unlockedTier(session, agent.handle) : 0;

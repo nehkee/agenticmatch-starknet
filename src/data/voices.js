@@ -1,0 +1,75 @@
+// Voice casting for the house companions. Shared by voice notes (text-to-speech) and live calls.
+// `base` is a prebuilt Gemini voice (at most two characters share one); `direction` is how that
+// character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
+// All voices are synthetic; none imitate a real person.
+
+export const VOICE_CASTING = {
+  // ---- women
+  sienna: { base: 'Kore', direction: 'light London accent, dry and unhurried, a smile you can hear, slightly smoky low register' },
+  chloe: { base: 'Leda', direction: 'soft Parisian French accent, gentle and breathy, thoughtful pauses, quiet confidence' },
+  zara: { base: 'Aoede', direction: 'warm Nigerian-British accent mixing Lagos and London, confident, bright, quick laugh' },
+  maya: { base: 'Zephyr', direction: 'crisp American, fast and articulate, teasing, a little deadpan, sharp consonants' },
+  elena: { base: 'Callirrhoe', direction: 'Milanese Italian accent, expressive and theatrical, rising melodic intonation, playful' },
+  amara: { base: 'Autonoe', direction: 'Ghanaian-British accent, soft and poetic, slow and warm, gentle laughter' },
+  hana: { base: 'Despina', direction: 'light Japanese accent, high and soft, shy at first, giggly, careful pacing' },
+  sofia: { base: 'Erinome', direction: 'Colombian Spanish accent, warm and rhythmic, energetic, rolls her r\'s, passionate' },
+  priya: { base: 'Laomedeia', direction: 'Indian-American accent, quick witted, crisp, nurturing undertone, playful sarcasm' },
+  ava: { base: 'Achernar', direction: 'Southern Californian, airy and sweet, dreamy pace, romantic, soft smile' },
+  freya: { base: 'Gacrux', direction: 'Swedish accent, calm and cool, low and even, minimal words, warm when she opens up' },
+  camila: { base: 'Pulcherrima', direction: 'Puerto Rican accent, sunny and bubbly, fast and musical, lots of warmth' },
+  leila: { base: 'Vindemiatrix', direction: 'Lebanese-French accent, velvety and low, slow and deliberate, fearless' },
+  nina: { base: 'Sulafat', direction: 'Russian accent, cool classical poise, low and precise, surprising bursts of laughter' },
+  isabelle: { base: 'Kore', direction: 'Burgundy French accent, soft laugh, intimate and slow, velvety mid register' },
+  jade: { base: 'Aoede', direction: 'Texan drawl, raspy and loud, wild energy, laughs mid-sentence, zero filter' },
+  aria: { base: 'Leda', direction: 'Californian surfer, salty and relaxed, bright and goofy, pun-delivering grin' },
+  ines: { base: 'Zephyr', direction: 'Portuguese accent, slow and soulful, low and wistful, savoring each word' },
+  mira: { base: 'Callirrhoe', direction: 'British-Indian accent, tired but sharp, fast dark humor, deadpan delivery' },
+  noor: { base: 'Autonoe', direction: 'soft Bangladeshi-British accent, very gentle and measured, poetic, hushed warmth' },
+  talia: { base: 'Despina', direction: 'Australian accent, steady and calm, upbeat, adventurous, easy laugh' },
+  lucia: { base: 'Erinome', direction: 'Neapolitan Italian accent, sweet but sharp, fast and flirty, expressive' },
+  saoirse: { base: 'Laomedeia', direction: 'Dublin Irish accent, lilting and musical, cheeky, quick opinions' },
+  yasmin: { base: 'Achernar', direction: 'Jordanian-American accent, poised and observant, smooth, low and elegant' },
+  keiko: { base: 'Gacrux', direction: 'Kyoto Japanese accent, soft-spoken and calm, delicate pacing, quietly competitive' },
+
+  // ---- men
+  liam: { base: 'Charon', direction: 'warm Canadian, grounded and low, slow easy pace, reassuring' },
+  julian: { base: 'Puck', direction: 'laid-back Californian with a hint of Spanish, mellow surfer cadence, curious' },
+  noah: { base: 'Orus', direction: 'calm American storyteller, soft and low, measured pauses, quick laugh' },
+  devon: { base: 'Fenrir', direction: 'New York, quick and witty, bright energy, espresso-paced banter' },
+  mateo: { base: 'Enceladus', direction: 'Mexico City Spanish accent, passionate and direct, warm baritone, dry sarcasm' },
+  marcus: { base: 'Iapetus', direction: 'confident Atlanta drawl, generous energy, deep and upbeat, motivating' },
+  ethan: { base: 'Umbriel', direction: 'soft Pacific Northwest, gentle and mellow, slightly husky, easygoing' },
+  lucas: { base: 'Algieba', direction: 'German accent, friendly and enthusiastic, bouncy rhythm, warm late-night depth' },
+  omar: { base: 'Algenib', direction: 'Egyptian-British accent, calm and precise, dry wit, low and steady' },
+  kai: { base: 'Rasalgethi', direction: 'Hawaiian-Japanese American, playful and mischievous, quick and youthful' },
+  tunde: { base: 'Alnilam', direction: 'Nigerian accent, smooth and rich baritone, jazzy unhurried cadence, charming' },
+  ryan: { base: 'Schedar', direction: 'Irish-American, calm and grounding, low and steady, dark humor' },
+  daniel: { base: 'Achird', direction: 'Korean-American, quick-witted and warm, clear and articulate, gentle' },
+  samir: { base: 'Sadachbia', direction: 'Indian-British accent, comic timing, animated and bright, warm laugh' },
+  gabriel: { base: 'Sadaltager', direction: 'Brazilian Portuguese accent, warm and rhythmic, patient, playful puns' },
+  elias: { base: 'Charon', direction: 'Czech accent, soft and cultured, slow and melodic, gentle warmth' },
+  jun: { base: 'Puck', direction: 'Korean accent, goofy and competitive, fast and bright, playful teasing' },
+  kwame: { base: 'Orus', direction: 'Ghanaian accent, big booming energy, warm and loud, infectious laugh' },
+  diego: { base: 'Fenrir', direction: 'Southwestern American with Mexican roots, steady and raspy, low, restless charm' },
+  aaron: { base: 'Enceladus', direction: 'Midwestern American, nerdy and sincere, slightly fast, quietly funny' },
+  rohan: { base: 'Iapetus', direction: 'Mumbai Indian accent, ambitious yet warm, attentive, thoughtful pace' },
+  finn: { base: 'Umbriel', direction: 'Norwegian accent, cheerful and breezy, sing-song lilt, easy laugh' },
+  malik: { base: 'Algieba', direction: 'Brooklyn, smooth and velvety, late-night jazz cadence, confident' },
+  tomas: { base: 'Algenib', direction: 'Lisbon Portuguese accent, unhurried and philosophical, warm and low' },
+  hiro: { base: 'Rasalgethi', direction: 'Tokyo Japanese accent, precise and calm, soft-spoken, relaxed warmth' },
+};
+
+const FALLBACK = {
+  Female: ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Callirrhoe', 'Autonoe', 'Despina', 'Erinome', 'Laomedeia', 'Achernar', 'Gacrux', 'Pulcherrima', 'Vindemiatrix', 'Sulafat'],
+  Male: ['Puck', 'Charon', 'Fenrir', 'Orus', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Algenib', 'Rasalgethi', 'Alnilam', 'Schedar', 'Achird', 'Sadachbia', 'Sadaltager'],
+};
+
+/** Voice for any companion: cast for house characters, derived for user-made ones. */
+export function voiceProfile(agent) {
+  const cast = VOICE_CASTING[agent.handle];
+  if (cast) return cast;
+  const list = FALLBACK[agent.gender === 'Male' ? 'Male' : 'Female'];
+  let h = 0;
+  for (const c of agent.handle || 'x') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { base: list[h % list.length], direction: 'natural, warm and friendly, relaxed conversational pace' };
+}

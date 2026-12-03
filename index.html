@@ -114,7 +114,12 @@
               </div>
             </div>
           </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="startVoiceCall()" title="Voice call" aria-label="Start a voice call" class="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25 flex items-center justify-center text-emerald-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>
+          </button>
           <button onclick="openMemoryDrawer()" title="Memory & Moments" class="w-9 h-9 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-base shrink-0">🧠</button>
+          </div>
         </div>
 
         <!-- Tipping & Perks Bar -->
@@ -567,6 +572,35 @@
       <div class="flex gap-2">
         <a href="https://www.google.com" class="flex-1 py-2.5 rounded-2xl glass-light text-xs font-bold">Leave</a>
         <button onclick="confirmAge()" class="flex-1 py-2.5 rounded-2xl bg-coral text-xs font-bold text-white">I'm 18 or older</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Voice call screen -->
+  <div id="callScreen" class="hidden fixed inset-0 z-[58] bg-obsidian flex flex-col items-center justify-between py-14 px-6 overflow-hidden">
+    <div id="callBg" class="absolute inset-0 bg-cover bg-center opacity-30 blur-3xl scale-125"></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-obsidian/40 via-obsidian/70 to-obsidian"></div>
+    <div class="relative z-10 text-center space-y-1.5">
+      <div class="text-[11px] uppercase tracking-[0.25em] text-emerald-300 font-bold">Voice call</div>
+      <div id="callName" class="text-2xl font-extrabold"></div>
+      <div id="callStatus" class="text-sm font-mono text-slate-300">Calling…</div>
+    </div>
+    <div class="relative z-10 flex items-center justify-center">
+      <div id="callRing" class="absolute w-56 h-56 rounded-full bg-gradient-to-br from-coral to-violetGlow blur-2xl transition-transform duration-75"></div>
+      <img id="callAvatar" alt="" class="relative w-44 h-44 rounded-full object-cover border-4 border-white/15 bg-surface shadow-2xl" />
+    </div>
+    <div class="relative z-10 w-full max-w-xs space-y-5">
+      <div class="space-y-1">
+        <div class="h-1 rounded-full bg-white/10 overflow-hidden"><div id="callYouLevel" class="h-full bg-emerald-400 transition-all duration-75" style="width:0%"></div></div>
+        <div id="callCredits" class="text-center text-[11px] font-mono text-slate-400"></div>
+      </div>
+      <div class="flex items-center justify-center gap-8">
+        <button id="callMuteBtn" onclick="toggleCallMute()" aria-label="Mute" aria-pressed="false" class="w-14 h-14 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"/></svg>
+        </button>
+        <button onclick="endVoiceCall()" aria-label="End call" class="w-16 h-16 rounded-full bg-rose-500 hover:bg-rose-600 shadow-lg shadow-rose-500/40 flex items-center justify-center text-white">
+          <svg class="w-7 h-7 rotate-[135deg]" fill="currentColor" viewBox="0 0 24 24"><path d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>
+        </button>
       </div>
     </div>
   </div>

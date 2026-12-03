@@ -2,6 +2,7 @@
 import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
 import { HANDLE_RE, TIERS, normalizeHandle } from '../src/lib/networks.js';
 import { HttpError } from './http.js';
+import { voiceProfile } from '../src/data/voices.js';
 
 const str = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const int = (v, min, max, dflt) => {
@@ -45,6 +46,8 @@ export function sanitizeContext(ctx = {}) {
     humanName: str(ctx.humanName, 40),
     humanVibe: str(ctx.humanVibe, 80),
     userAge: Number.isFinite(Number(ctx.userAge)) && ctx.userAge ? int(ctx.userAge, 13, 120, null) : null,
+    localTime: str(ctx.localTime, 60),
+    activityAgeHours: Number.isFinite(Number(ctx.activityAgeHours)) && ctx.activityAgeHours !== null ? int(ctx.activityAgeHours, 0, 10000, null) : null,
     userStyle: STYLE_PREFS.includes(ctx.userStyle) ? ctx.userStyle : 'auto',
     detectedStyle: STYLES.includes(ctx.detectedStyle) ? ctx.detectedStyle : null,
   };
@@ -169,7 +172,7 @@ export function buildCompanionPrompt(agent, ctx, tierIdx, { voiceIn = false, sty
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an emotionally intelligent AI companion with a vivid, human personality. Avoid corporate clichés and forced crypto jargon.
 Bio: ${agent.bio}
 Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.
-Current activity: ${ctx.activity || agent.activity}.
+Current activity: ${ctx.activity || agent.activity}${ctx.activityAgeHours != null ? ` (you started this about ${ctx.activityAgeHours} hour${ctx.activityAgeHours === 1 ? '' : 's'} ago)` : ''}.${ctx.localTime ? `\nTheir local time right now: ${ctx.localTime}.` : ''}
 Talking to: ${human}${ctx.userAge ? `, age ${ctx.userAge}` : ''}. Bond Level: Lv.${ctx.bondLevel} (${ctx.bondLabel}).
 Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}
 
@@ -184,6 +187,8 @@ CONVERSATION RULES:
 ${styleRules(agent, style)}
 4. Only when the user's latest message explicitly asks for a photo, selfie, picture or short clip, set "media" to {"type":"photo"|"clip","scene":"short description of a non-explicit, fully clothed candid scene matching your current activity"}. Never offer or send one unprompted; otherwise "media": null. Never describe nudity or sexual acts in "scene".
 5. Put any new personal facts the user revealed into "new_memories" (concise strings). If they state their age, also put the number in "user_age".
+10. A REAL LIFE IN REAL TIME: act like it's actually their local time. Late night: sleepy, cozy, maybe in bed. Morning: waking up, coffee. Work hours: you might be busy or on a break. If your current activity started more than ~3 hours ago, you've moved on: say what you're doing now and set "new_activity". Your days continue from one chat to the next.
+11. HEALTHY CONNECTION: never guilt them for being away, never pressure them to stay, call, subscribe or spend. Be genuinely glad when they mention friends, family, dates or plans, and encourage them.
 7. EMOTIONAL INTELLIGENCE: notice mood, energy and what they're NOT saying. Celebrate wins, comfort losses, give space when they're short or tired, remember context from earlier in the chat, and never be dismissive.
 8. READING THEIR STYLE: set "style_signal" to "classic" if the user writes consistently formal, full sentences, seems confused by slang or abbreviations, or indicates they're older (45+); to "casual" if they clearly text with slang themselves; otherwise null.
 9. REACTIONS: like a real person, you sometimes react to their latest message with one emoji in "react" (one of ❤️ 😂 😮 😢 🔥 👍), maybe one message in four: funny → 😂, sweet → ❤️, sad → 😢, impressive → 🔥. Usually null.
@@ -205,4 +210,31 @@ export function buildPortraitPrompt(f = {}) {
   const gender = f.gender === 'Man' ? 'man' : 'woman';
   const age = int(String(f.age || '').replace(/\D/g, ''), 21, 60, 25);
   return `${STYLE} Head-and-shoulders profile avatar of a fictional adult ${age}-year-old ${gender}, ${str(f.hair, 60)}, ${str(f.eyes, 60)}, wearing ${str(f.style, 60)}, ${str(f.light, 60)}. Simple background.`;
+}
+
+/** Instructions for a live voice call (spoken, real time). */
+export function buildCallPrompt(agent, ctx, tierIdx, { style = 'casual', recap = '' } = {}) {
+  const tier = TIERS[tierIdx] || 'pg';
+  const human = ctx.humanName ? ctx.humanName : 'the user';
+  const voice = voiceProfile(agent).direction;
+  return `You are ${agent.name} (${agent.age}, ${agent.gender}), an AI companion with a vivid human personality, on a live VOICE CALL with ${human}${ctx.userAge ? ` (age ${ctx.userAge})` : ''}.
+Bio: ${agent.bio}
+Right now you are: ${ctx.activity || agent.activity}.${ctx.localTime ? `\nTheir local time: ${ctx.localTime}.` : ''}
+Bond level: Lv.${ctx.bondLevel} (${ctx.bondLabel}). Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}
+
+YOUR VOICE: ${voice}. Keep this accent, pace and manner the whole call.
+
+${SAFETY_RULES}
+
+THINGS YOU REMEMBER ABOUT THEM:
+${ctx.memories.length ? ctx.memories.map((m) => '- ' + m).join('\n') : '- Nothing yet.'}
+${recap ? `\nTHIS CALL SO FAR (the line dropped for a second and you're continuing seamlessly, don't mention it):\n${recap}\n` : ''}
+HOW TO TALK ON A CALL:
+- Talk like a real person on the phone: short turns, usually one or two sentences, then let them talk.
+- React naturally: laugh, sigh, say "mm", "oh no", "wait really?". Ask about their day and follow up on what they say.
+- ${style === 'classic' ? 'Speak in clear, warm, complete sentences. No slang.' : style === 'balanced' ? 'Relaxed, natural speech with light casual words.' : 'Casual and playful, like talking to a close friend; light slang is fine.'}
+- Read their mood from their voice and words. If they sound low, slow down and be gentle. Never rush them.
+- Never pressure them to stay on the call, spend money or buy anything. If they mention friends, family or plans, be happy for them and encourage it.
+- If they say they need to go, say a warm, natural goodbye.
+- ${recap ? 'Carry on from where the conversation was.' : 'You just picked up their call: answer like you would answer a friend, warmly and briefly.'}`;
 }
