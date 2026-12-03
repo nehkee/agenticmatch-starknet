@@ -5,8 +5,9 @@
 // account ("anon:<uuid>") whose signed token lives in the browser (header x-account).
 // Subscriptions attach to whichever account paid; requests carry both when available.
 import { randomUUID } from 'node:crypto';
+import { networkByChainId } from '../src/lib/networks.js';
 import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, PHOTO_CREDITS, PLANS } from '../src/lib/plans.js';
-import { consume, dbConfigured, getSubscription, spendCredits } from './db.js';
+import { consume, dbConfigured, getSubscription, restoreCredits, spendCredits } from './db.js';
 import { clientIp, HttpError } from './http.js';
 import { open, readSession, sign } from './session.js';
 
@@ -39,11 +40,22 @@ export function createAnonAccount() {
   return { id, token: sign('account', { id }) };
 }
 
+/**
+ * The account id of a signed-in session. Starknet testnet sessions get their own namespace:
+ * the same address on Sepolia isn't necessarily controlled by the same person as on Mainnet.
+ */
+export function sessionAccountId(session) {
+  if (session.chainId === 'evm') return `evm:${session.address}`;
+  if (session.chainId === 'google') return `g:${session.address}`;
+  if (networkByChainId(session.chainId)?.key === 'mainnet') return `sn:${session.address}`;
+  return `sn-test:${session.address}`;
+}
+
 /** Account ids attached to this request, wallet first. */
 export function accountIds(request) {
   const ids = [];
   const session = readSession(request);
-  if (session) ids.push(`${{ evm: 'evm', google: 'g' }[session.chainId] || 'sn'}:${session.address}`);
+  if (session) ids.push(sessionAccountId(session));
   const anon = open('account', request.headers.get('x-account') || '');
   if (anon?.id) ids.push(anon.id);
   return ids;
@@ -66,15 +78,22 @@ export async function entitlement(request) {
  */
 export async function chargeMessage(request, ent, text = '') {
   if (ent.plan.unlimitedText) return;
-  // Never put a paywall in front of someone who is struggling.
-  if (DISTRESS_RE.test(text)) return;
   const limit = freeDailyMessages();
-  if (limit === Infinity || !dbConfigured()) return;
+  if (limit === Infinity) return;
+  if (!dbConfigured()) {
+    if (process.env.VERCEL_ENV === 'production') throw new HttpError(503, 'Messaging is temporarily unavailable');
+    return;
+  }
   const msg = `You've used today's ${limit} free messages. Subscribe to Buddy or Companion for unlimited texting.`;
   if (!ent.accountId) throw new HttpError(402, msg);
+  // Never put a paywall in front of someone who is struggling: messages that sound like distress
+  // get their own, separate allowance (capped, so it can't be used as a way around the paywall).
+  if (DISTRESS_RE.test(text) && (await consume(ent.accountId, 'care', CARE_DAILY_MESSAGES))) return;
   if (!(await consume(ent.accountId, 'msg', limit))) throw new HttpError(402, msg);
   if (!(await consume(`ip:${clientIp(request)}`, 'msg', limit * 3))) throw new HttpError(402, msg);
 }
+
+const CARE_DAILY_MESSAGES = 40;
 
 /** Enforces the daily image allowance of the user's plan. */
 export async function chargeImage(ent) {
@@ -85,8 +104,9 @@ export async function chargeImage(ent) {
   if (!dbConfigured()) throw new HttpError(503, 'Subscriptions are not configured on this deployment');
   if (limit > 0 && (await consume(ent.accountId, 'image', limit))) return { paidWith: 'plan' };
   // Over the daily allowance (or no photos on this plan): use credits if the user has them.
-  const left = await spendCredits(ent.ids, PHOTO_CREDITS, 'photo', null);
-  if (left !== null) return { paidWith: 'credits', balance: left };
+  const ref = `photo:${randomUUID()}`;
+  const left = await spendCredits(ent.ids, PHOTO_CREDITS, 'photo', ref);
+  if (left !== null) return { paidWith: 'credits', balance: left, refund: () => restoreCredits(ref, 'photo_refund', PHOTO_CREDITS) };
   throw new HttpError(
     402,
     limit > 0

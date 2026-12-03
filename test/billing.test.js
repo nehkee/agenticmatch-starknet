@@ -4,11 +4,27 @@ import assert from 'node:assert/strict';
 process.env.SESSION_SECRET = 'y'.repeat(40);
 process.env.PAY_TO_EVM = '0x1111111111111111111111111111111111111111';
 process.env.PAY_TO_BITCOIN = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+process.env.ALLOW_UNPINNED_PAY_TO = '1';
 
 const P = await import('../server/payments.js');
 const B = await import('../server/billing.js');
 const { IMAGE_REQUEST_RE } = await import('../src/lib/plans.js');
-const { formatUnits, findAsset } = await import('../src/lib/payments.js');
+const { formatUnits, findAsset, MERCHANT, canonicalTx, checkQuote } = await import('../src/lib/payments.js');
+
+/** In-memory stand-in for am_quote_create: unique amounts per chain+asset. */
+function memoryReserve() {
+  const used = new Set();
+  return async (r) => {
+    for (let n = 1n; ; n++) {
+      const amt = r.base + n * r.step;
+      const k = `${r.chain}:${r.asset}:${amt}`;
+      if (!used.has(k)) {
+        used.add(k);
+        return amt.toString();
+      }
+    }
+  };
+}
 
 test('images are only triggered by explicit requests', () => {
   for (const yes of ['send me a pic', 'Can I see a selfie?', 'show me what you are doing', 'photo please', 'what do you look like', 'send a quick clip']) {
@@ -49,10 +65,13 @@ test('stablecoin quotes are exact; volatile quotes round up', () => {
 
 test('quotes are signed, bound to the account and only offer configured chains', async () => {
   const plan = B.plans().buddy;
-  await assert.rejects(P.createQuote({ accountId: 'anon:a', plan, chain: 'solana', asset: 'USDC', payer: 'x' }), /not enabled/);
-  await assert.rejects(P.createQuote({ accountId: 'anon:a', plan, chain: 'base', asset: 'USDC', payer: 'nope' }), /address you will pay from/);
-  const { token, quote } = await P.createQuote({ accountId: 'anon:a', plan, chain: 'base', asset: 'USDC', payer: '0xAbCdEf0000000000000000000000000000000001' });
-  assert.equal(quote.amount, String(Math.round(plan.usd * 1e6)));
+  const reserve = memoryReserve();
+  await assert.rejects(P.createQuote({ accountId: 'anon:a', plan, chain: 'solana', asset: 'USDC', payer: 'x' }, { reserve }), /not enabled/);
+  await assert.rejects(P.createQuote({ accountId: 'anon:a', plan, chain: 'base', asset: 'USDC', payer: 'nope' }, { reserve }), /address you will pay from/);
+  const { token, quote } = await P.createQuote({ accountId: 'anon:a', plan, chain: 'base', asset: 'USDC', payer: '0xAbCdEf0000000000000000000000000000000001' }, { reserve });
+  // The plan price plus a tiny unique reference (here 0.000001 USDC).
+  assert.equal(quote.amount, String(Math.round(plan.usd * 1e6) + 1));
+  assert.ok(quote.id);
   assert.equal(quote.payTo, process.env.PAY_TO_EVM);
   assert.equal(P.openQuote(token).acct, 'anon:a');
   const [body, mac] = token.split('.');
@@ -61,13 +80,17 @@ test('quotes are signed, bound to the account and only offer configured chains',
   assert.deepEqual(P.availableAssets().map((a) => a.chain).sort(), ['base', 'base', 'bitcoin', 'ethereum', 'ethereum', 'ethereum']);
 });
 
-test('transfer checks: amount tolerance, confirmation and time window', () => {
+test('transfer checks: exact amount, confirmation and time window', () => {
   const now = Date.now();
-  const q = { amount: '10000000', iat: now, exp: now + 30 * 60_000 };
-  const ok = { success: true, confirmed: true, amount: 10_000_000n, timestamp: Math.floor(now / 1000) + 60 };
+  const q = { amount: '10000003', iat: now, exp: now + 30 * 60_000 };
+  const ok = { success: true, confirmed: true, amount: 10_000_003n, timestamp: Math.floor(now / 1000) + 60 };
   assert.equal(P.checkTransfer(q, ok), null);
-  assert.equal(P.checkTransfer(q, { ...ok, amount: 9_900_000n }), null); // 1% tolerance
-  assert.match(P.checkTransfer(q, { ...ok, amount: 9_800_000n }), /lower than the quote/);
+  // Any other amount is not this quote's payment (it may be someone else's).
+  assert.match(P.checkTransfer(q, { ...ok, amount: 10_000_002n }), /exactly match/);
+  assert.match(P.checkTransfer(q, { ...ok, amount: 10_000_004n }), /exactly match/);
+  assert.match(P.checkTransfer(q, { ...ok, amount: 0n }), /doesn't send/);
+  // Unknown block time fails closed.
+  assert.match(P.checkTransfer(q, { ...ok, timestamp: 0 }), /not confirmed/);
   assert.match(P.checkTransfer(q, { ...ok, confirmed: false }), /not confirmed/);
   assert.match(P.checkTransfer(q, { ...ok, success: false }), /failed/);
   assert.match(P.checkTransfer(q, { ...ok, timestamp: Math.floor(now / 1000) - 3600 }), /window/);
@@ -93,4 +116,62 @@ test('credits: packs, call price and distress detection', async () => {
     if (no.includes('depressing')) continue; // mild usage may still match; that's acceptable (we err towards kindness)
     assert.doesNotMatch(no, P.DISTRESS_RE, no);
   }
+});
+
+test('attack: two people can never hold quotes with the same amount', async () => {
+  const reserve = memoryReserve();
+  const plan = B.plans().companion;
+  const payer = '0xAbCdEf0000000000000000000000000000000001';
+  const victim = await P.createQuote({ accountId: 'anon:victim', plan, chain: 'base', asset: 'USDC', payer }, { reserve });
+  // The attacker quotes the same plan, same coin, even claiming the victim's address as payer.
+  const amounts = new Set([victim.quote.amount]);
+  for (let i = 0; i < 50; i++) {
+    const a = await P.createQuote({ accountId: 'anon:attacker', plan, chain: 'base', asset: 'USDC', payer }, { reserve });
+    assert.ok(!amounts.has(a.quote.amount));
+    amounts.add(a.quote.amount);
+    // The victim's exact payment never satisfies the attacker's quote.
+    const t = { success: true, confirmed: true, amount: BigInt(victim.quote.amount), timestamp: Math.floor(Date.now() / 1000) };
+    assert.match(P.checkTransfer(a.quote, t), /exactly match/);
+  }
+});
+
+test('attack: one Starknet payment cannot be claimed twice by re-spelling its hash', () => {
+  const h = '0x5ab' + 'c'.repeat(60);
+  const variants = [h, '0x0' + h.slice(2), '0x' + h.slice(2).toUpperCase(), '0x0' + h.slice(2).toUpperCase()];
+  const canon = new Set(variants.map((v) => canonicalTx('starknet', v)).filter(Boolean));
+  assert.equal(canon.size, 1);
+  assert.equal([...canon][0].length, 66);
+  assert.equal(canonicalTx('starknet', '0x0'), null);
+  assert.equal(canonicalTx('ethereum', '0x' + 'AB'.repeat(32)), '0x' + 'ab'.repeat(32));
+  assert.throws(() => P.normalizeTx('solana', '1'.repeat(70)), /transaction hash/);
+});
+
+test('attack: tampered or foreign quotes are rejected in the browser before paying', () => {
+  const base = { chain: 'base', asset: 'USDC', plan: 'buddy', payTo: MERCHANT.base, token: findAsset('base', 'USDC').token, amount: '4990001', payer: '0x1' };
+  const ok = checkQuote(base, { chain: 'base', asset: 'USDC', usd: 4.99 });
+  assert.equal(ok.display, '4.990001');
+  assert.equal(ok.decimals, 6);
+  assert.throws(() => checkQuote({ ...base, payTo: '0x' + '2'.repeat(40) }, { chain: 'base', asset: 'USDC', usd: 4.99 }), /didn't check out/);
+  assert.throws(() => checkQuote({ ...base, token: '0x' + '3'.repeat(40) }, { chain: 'base', asset: 'USDC', usd: 4.99 }), /didn't check out/);
+  assert.throws(() => checkQuote({ ...base, amount: '499000000' }, { chain: 'base', asset: 'USDC', usd: 4.99 }), /didn't check out/);
+  assert.throws(() => checkQuote({ ...base, chain: 'ethereum' }, { chain: 'base', asset: 'USDC', usd: 4.99 }), /didn't check out/);
+  assert.throws(() => checkQuote({ ...base, amount: '-1' }, { chain: 'base', asset: 'USDC', usd: 4.99 }), /didn't check out/);
+});
+
+test('merchant addresses are pinned: a different PAY_TO disables the chain', () => {
+  delete process.env.ALLOW_UNPINNED_PAY_TO;
+  process.env.PAY_TO_SOLANA = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+  assert.equal(P.payTo('solana'), '');
+  process.env.PAY_TO_SOLANA = MERCHANT.solana;
+  assert.equal(P.payTo('solana'), MERCHANT.solana);
+  process.env.PAY_TO_SOLANA = '1';
+  assert.equal(P.payTo('solana'), MERCHANT.solana);
+  delete process.env.PAY_TO_SOLANA;
+  process.env.ALLOW_UNPINNED_PAY_TO = '1';
+});
+
+test('Starknet testnet sign-ins are a separate account from Mainnet', () => {
+  assert.equal(B.sessionAccountId({ chainId: '0x534e5f4d41494e', address: '0xabc' }), 'sn:0xabc');
+  assert.equal(B.sessionAccountId({ chainId: '0x534e5f5345504f4c4941', address: '0xabc' }), 'sn-test:0xabc');
+  assert.equal(B.sessionAccountId({ chainId: 'evm', address: '0xabc' }), 'evm:0xabc');
 });

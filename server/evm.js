@@ -45,7 +45,7 @@ export function recoverPersonalSign(message, signature) {
   return '0x' + hex(keccak_256(pub.subarray(1)).subarray(-20));
 }
 
-export function verifyEvmChallenge({ token, signature, message }, now = Date.now()) {
+export async function verifyEvmChallenge({ token, signature, message }, now = Date.now(), useNonce = async () => true) {
   const c = open('evm-challenge', token);
   if (!c) return { error: 'Invalid challenge' };
   if (now - c.issuedAt > CHALLENGE_TTL_MS) return { error: 'Challenge expired' };
@@ -59,6 +59,7 @@ export function verifyEvmChallenge({ token, signature, message }, now = Date.now
     return { error: 'Signature rejected' };
   }
   if (recovered !== c.address) return { error: 'Signature rejected' };
+  if (!(await useNonce(c.nonce))) return { error: 'This sign-in was already used — try again' };
   const exp = now + SESSION_TTL_MS;
   return { session: sign('session', { address: c.address, chainId: 'evm', exp }), address: c.address, chainId: 'evm', exp };
 }

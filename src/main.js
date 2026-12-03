@@ -7,6 +7,7 @@ import { createBilling } from './billing.js';
 import * as voice from './voice.js';
 import { createCalls } from './call.js';
 import { DISTRESS_RE } from './lib/plans.js';
+import { buildSignInTypedData } from './lib/siws.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -106,6 +107,8 @@ async function compressImage(src, max = 640, quality = 0.82) {
 }
 
 const billing = createBilling({ $, showToast, closeModal: (id) => closeModal(id), storage, sessionToken: () => sessionToken(), escapeHtml, evmAddress: () => (getVault()?.kind === 'evm' ? getVault().address : null) });
+
+const REACTION_SET = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 // ==================== STATE ====================
 let appData = {
@@ -426,7 +429,7 @@ async function refreshChainState() {
     hasContract ? chain.agentCount(net, chain.wallet.address) : Promise.reject(),
   ]);
   if (bal.status === 'fulfilled') ui.walletBalance = bal.value;
-  ui.config = cfg.status === 'fulfilled' ? cfg.value : null;
+  ui.config = cfg.status === 'fulfilled' ? { ...cfg.value, net: net.key } : null;
   ui.onchain = {
     human: human.status === 'fulfilled' ? human.value : null,
     agentCount: count.status === 'fulfilled' ? count.value : null,
@@ -601,6 +604,11 @@ async function connectEvmWallet({ reuseVault = false } = {}) {
     const [address] = await eth.request({ method: 'eth_requestAccounts' });
     if (!address) return;
     const { token, message } = await api.evmChallenge(address);
+    // Only ever sign a sign-in message for this very site.
+    const lines = String(message).split('\n');
+    if (lines[0] !== `${location.host} wants you to sign in with your Ethereum account:` || !lines.includes(`URI: https://${location.host}`) || lines[1]?.toLowerCase() !== address.toLowerCase()) {
+      throw new Error('Unexpected sign-in message');
+    }
     const hexMsg = '0x' + Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, '0')).join('');
     const signature = await eth.request({ method: 'personal_sign', params: [hexMsg, address] });
     const res = await api.evmVerify(token, signature, message);
@@ -651,7 +659,12 @@ async function signInWithWallet({ quiet = false } = {}) {
     return null;
   }
   try {
-    const { token, typedData } = await api.challenge(chain.wallet.address, net.chainId);
+    const { token, typedData: fromServer } = await api.challenge(chain.wallet.address, net.chainId);
+    // Build what the wallet signs ourselves; only the nonce and time come from the server.
+    const typedData = buildSignInTypedData({ chainId: net.chainId, nonce: fromServer?.message?.nonce, issuedAt: fromServer?.message?.issued_at, uri: location.origin });
+    if (JSON.stringify(typedData) !== JSON.stringify(fromServer) || !/^0x[0-9a-f]{1,64}$/i.test(String(typedData.message.nonce))) {
+      throw new Error('Unexpected sign-in request');
+    }
     const signature = await chain.signTypedData(typedData);
     const res = await api.verify(token, signature, chain.wallet.address);
     v.session = { token: res.session, exp: res.exp };
@@ -729,7 +742,7 @@ function explainPaymentsUnavailable() {
   else if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
   else if (!net) reason = 'Switch your wallet to Starknet Mainnet or Sepolia';
   else if (!chain.contractAddressFor(net)) reason = `The protocol contract isn't deployed on ${net.label} yet`;
-  else if (!ui.config) reason = 'Still loading protocol prices — try again in a moment';
+  else if (!ui.config || ui.config.net !== net?.key) reason = 'Still loading protocol prices — try again in a moment';
   if (reason) {
     showToast(reason);
     if (!chain.wallet.address || !net) openWalletModal();
@@ -763,9 +776,12 @@ async function requestSettlement({ summary, entry, amountWei, calls, onSuccess }
     status.classList.remove('hidden');
     status.textContent = 'Approve the transaction in your wallet.';
     try {
+      // The wallet may have changed network or account since this sheet opened.
+      if (currentNet()?.key !== net.key || ui.config?.net !== net.key) throw new Error('Your wallet changed network — close this and try again');
       const hash = await chain.execute(calls(net), (h) => {
         btn.textContent = 'Confirming on Starknet…';
-        status.innerHTML = `Submitted <a class="text-coral underline" target="_blank" rel="noopener" href="${chain.explorerTx(net, h)}">${shortAddr(h)}</a> — waiting for L2 acceptance…`;
+        const safeH = /^0x[0-9a-fA-F]{1,64}$/.test(String(h)) ? h : '';
+        status.innerHTML = safeH ? `Submitted <a class="text-coral underline" target="_blank" rel="noopener" href="${chain.explorerTx(net, safeH)}">${shortAddr(safeH)}</a> — waiting for L2 acceptance…` : 'Submitted — waiting for L2 acceptance…';
       });
       v.txs.unshift({
         summary,
@@ -1619,7 +1635,13 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     if (isActive()) await renderChatMessages(true);
     const res = await pending;
 
-    if (res.posture) v.eqPosture[agentId] = res.posture;
+    // Treat the reply as untrusted: types and sizes are checked before anything is stored.
+    const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+    if (str(res.posture, 30)) v.eqPosture[agentId] = str(res.posture, 30);
+    res.react = REACTION_SET.includes(res.react) ? res.react : null;
+    res.userAge = Number.isInteger(res.userAge) && res.userAge >= 13 && res.userAge <= 110 ? res.userAge : null;
+    res.new_activity = str(res.new_activity, 160);
+    res.new_memories = (Array.isArray(res.new_memories) ? res.new_memories : []).map((m) => str(m, 160)).filter(Boolean).slice(0, 5);
     // Remember how this person likes to text, across every companion. Classic is permanent.
     const prof = (v.profile ||= { stylePref: 'auto' });
     if (res.userAge) prof.age = res.userAge;
@@ -1639,6 +1661,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
       const mems = (v.memories[agentId] ||= []);
       if (!mems.some((x) => x.toLowerCase() === fact.toLowerCase())) {
         mems.push(fact);
+        if (mems.length > 80) mems.splice(0, mems.length - 80);
         addBondXp(agentId, 5);
       }
     }
@@ -2147,7 +2170,7 @@ function renderLedger() {
       <div class="flex justify-between gap-2 font-semibold"><span>${escapeHtml(t.summary)}</span><span class="font-mono text-amber-300 shrink-0">${escapeHtml(t.amount)}</span></div>
       <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
         <span>${escapeHtml(t.entry)} · ${escapeHtml(t.time)}</span>
-        <a href="${chain.explorerTx(tn, t.hash)}" target="_blank" rel="noopener" class="text-coral hover:underline">View ↗</a>
+        <a href="${/^0x[0-9a-fA-F]{1,64}$/.test(String(t.hash)) ? chain.explorerTx(tn, t.hash) : '#'}" target="_blank" rel="noopener" class="text-coral hover:underline">View ↗</a>
       </div>
     </div>`;
     })
@@ -2252,7 +2275,7 @@ Object.assign(window, {
   if (chain.contractAddressFor(chain.DEFAULT_NETWORK)) {
     chain.getConfig(chain.DEFAULT_NETWORK).then((c) => {
       if (!ui.config) {
-        ui.config = c;
+        ui.config = { ...c, net: chain.DEFAULT_NETWORK.key };
         applyPrices();
       }
     }).catch(() => {});

@@ -16,7 +16,14 @@ export const POST = withErrors(async (request) => {
       ? buildPortraitPrompt(body.fields)
       : buildSelfiePrompt(resolveAgent(body.agent), body.scene);
   // Each generated image counts toward the plan's daily allowance.
-  await chargeImage(await entitlement(request));
-  const img = await generateImage(prompt);
+  const charge = await chargeImage(await entitlement(request));
+  let img;
+  try {
+    img = await generateImage(prompt);
+  } catch (err) {
+    // Don't charge credits for a photo that never arrived.
+    await charge?.refund?.().catch(() => {});
+    throw err;
+  }
   return json({ dataUrl: `data:${img.mimeType};base64,${img.data}` });
 });

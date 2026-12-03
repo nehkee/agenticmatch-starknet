@@ -5,7 +5,7 @@
 import { CallData, cairo } from 'starknet';
 import * as chain from './chain.js';
 import { NETWORKS } from './networks.js';
-import { CHAINS } from './payments.js';
+import { CHAINS, sameAddress } from './payments.js';
 import { api } from './api.js';
 
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -74,6 +74,9 @@ export async function connect(chainId) {
 
 export async function pay(chainId, q) {
   if (chainId === 'starknet') {
+    // Re-check right before sending: the user may have switched account or network meanwhile.
+    if (chain.wallet.network?.key !== 'mainnet') throw new Error('Switch your Starknet wallet to Mainnet to pay');
+    if (!sameAddress('starknet', chain.wallet.address, q.payer)) throw new Error('Your wallet switched accounts — start again');
     const { transaction_hash } = await chain.wallet.account.execute([
       { contractAddress: q.token, entrypoint: 'transfer', calldata: CallData.compile({ recipient: q.payTo, amount: cairo.uint256(q.amount) }) },
     ]);
@@ -83,13 +86,17 @@ export async function pay(chainId, q) {
   if (chainId === 'ethereum' || chainId === 'base') {
     const eth = window.ethereum;
     const [from] = await eth.request({ method: 'eth_requestAccounts' });
-    if (from.toLowerCase() !== q.payer.toLowerCase()) throw new Error('Your wallet switched accounts — start again');
+    if (!sameAddress('ethereum', from, q.payer)) throw new Error('Your wallet switched accounts — start again');
     const target = CHAINS[chainId].evmChainId;
     const current = await eth.request({ method: 'eth_chainId' }).catch(() => null);
     if (current !== target) await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: target }] });
+    // Some wallets "succeed" without switching. Never send on the wrong network.
+    const now = await eth.request({ method: 'eth_chainId' });
+    if (!now || BigInt(now) !== BigInt(target)) throw new Error(`Switch your wallet to ${CHAINS[chainId].name} and try again`);
+    if (!/^0x[0-9a-fA-F]{40}$/.test(q.payTo) || !(BigInt(q.amount) > 0n)) throw new Error('Invalid payment details');
     const tx = q.token
-      ? { from, to: q.token, data: '0xa9059cbb' + q.payTo.slice(2).toLowerCase().padStart(64, '0') + BigInt(q.amount).toString(16).padStart(64, '0') }
-      : { from, to: q.payTo, value: '0x' + BigInt(q.amount).toString(16) };
+      ? { from, chainId: target, to: q.token, data: '0xa9059cbb' + q.payTo.slice(2).toLowerCase().padStart(64, '0') + BigInt(q.amount).toString(16).padStart(64, '0') }
+      : { from, chainId: target, to: q.payTo, value: '0x' + BigInt(q.amount).toString(16) };
     return eth.request({ method: 'eth_sendTransaction', params: [tx] });
   }
 
@@ -99,6 +106,8 @@ export async function pay(chainId, q) {
     const { Buffer } = await import('buffer');
     globalThis.Buffer ??= Buffer;
     const [{ PublicKey, SystemProgram, Transaction }, spl] = await Promise.all([import('@solana/web3.js'), import('@solana/spl-token')]);
+    const connected = (sp.p.publicKey || (await sp.p.connect())?.publicKey)?.toString();
+    if (connected !== q.payer) throw new Error('Your wallet switched accounts — start again');
     const payer = new PublicKey(q.payer);
     const to = new PublicKey(q.payTo);
     const tx = new Transaction();

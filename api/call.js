@@ -1,6 +1,6 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import { accountIds, entitlement } from '../server/billing.js';
-import { callEnd, callStart, dbConfigured, getCredits } from '../server/db.js';
+import { callEnd, callStart, dbConfigured, getCredits, rateOk } from '../server/db.js';
 import { mintLiveToken } from '../server/gemini.js';
 import { buildCallPrompt, chooseStyle, resolveAgent, sanitizeContext } from '../server/prompts.js';
 import { readSession } from '../server/session.js';
@@ -9,13 +9,17 @@ import { CALL_BLOCK_MINUTES, CALL_CREDITS_PER_MIN, CREDIT_DAYS } from '../src/li
 
 const limit = rateLimiter({ limit: 20, windowMs: 60_000 });
 const clip = (v, n) => String(v ?? '').slice(-n);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Voice calls, paid in credits per minute.
  *  start: reserves up to CALL_BLOCK_MINUTES the user can afford (paid up front) and returns a
- *         Live token that expires when those minutes run out. Calls longer than a block simply
- *         start the next block ("continue"), passing a recap so the companion carries on.
- *  end:   charges whole minutes actually used (minimum 1) and refunds the rest.
+ *         single-use Live token that expires when those minutes run out. Calls longer than a
+ *         block continue with the next block (`previousCallId`), with a recap so the companion
+ *         carries on. Only one call can be live per account at a time.
+ *  end:   charges whole minutes used (minimum 1) and gives the rest back to the lots they came
+ *         from. Blocks are short because Google can't be told to close a session early: someone
+ *         who "ends" a call but keeps the socket open gets at most the rest of one short block.
  */
 export const POST = withErrors(async (request) => {
   checkOrigin(request);
@@ -26,6 +30,9 @@ export const POST = withErrors(async (request) => {
   if (!ids.length) throw new HttpError(401, 'Sign in or start guest mode to make calls');
 
   if (body.action === 'start') {
+    const previous = body.previousCallId == null ? null : String(body.previousCallId);
+    if (previous !== null && !UUID_RE.test(previous)) throw new HttpError(400, 'Bad call id');
+    if (!(await rateOk(`call:${ids[0]}`, 3600, 40))) throw new HttpError(429, 'Too many calls — try again in a while');
     const agent = resolveAgent(body.agent);
     const ent = await entitlement(request);
     const { balance } = await getCredits(ids);
@@ -41,7 +48,8 @@ export const POST = withErrors(async (request) => {
     const systemInstruction = buildCallPrompt(agent, ctx, tier, { style, recap: clip(body.recap, 2500) });
     // Mint first so a failure never charges the user; then reserve the minutes.
     const { token, model } = await mintLiveToken({ agent, systemInstruction, seconds: minutes * 60 + 5 });
-    const call = await callStart(ids, ent.accountId || ids[0], agent.handle, CALL_CREDITS_PER_MIN, minutes);
+    const call = await callStart(ids, ent.accountId || ids[0], agent.handle, CALL_CREDITS_PER_MIN, minutes, previous);
+    if (call?.busy) throw new HttpError(409, 'You already have a call going. Hang up first, then call again.');
     if (!call?.call_id) throw new HttpError(402, 'Not enough credits for a call');
     return json({
       callId: call.call_id,
@@ -55,7 +63,7 @@ export const POST = withErrors(async (request) => {
   }
 
   if (body.action === 'end') {
-    if (!/^[0-9a-f-]{36}$/i.test(String(body.callId || ''))) throw new HttpError(400, 'Bad call id');
+    if (!UUID_RE.test(String(body.callId || ''))) throw new HttpError(400, 'Bad call id');
     const r = await callEnd(body.callId, ids, CREDIT_DAYS);
     return json({ minutes: r?.charged_minutes ?? 0, refunded: r?.refunded ?? 0, balance: r?.balance ?? 0 });
   }

@@ -1,7 +1,7 @@
 // Subscription sheet: plans, wallet-first crypto checkout, manual fallback with QR.
 import qrcode from 'qrcode-generator';
 import { api, ApiError, setAccountToken } from './lib/api.js';
-import { CHAINS, ADDRESS_RE } from './lib/payments.js';
+import { CHAINS, ADDRESS_RE, checkQuote, findAsset, sameAddress } from './lib/payments.js';
 import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, PHOTO_CREDITS, PLANS, PLAN_BONUS_CREDITS } from './lib/plans.js';
 import * as payers from './lib/payers.js';
 import * as chain from './lib/chain.js';
@@ -25,6 +25,24 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     working: { text: '', hash: null },
     timer: null,
   };
+
+  /** Status numbers from the server, coerced so nothing but numbers reaches the page. */
+  function cleanStatus(s) {
+    if (!s || typeof s !== 'object') return null;
+    const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0);
+    const date = (v) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+    return {
+      plan: Object.hasOwn(PLANS, s.plan) ? s.plan : 'free',
+      expiresAt: date(s.expiresAt),
+      imagesToday: n(s.imagesToday),
+      imagesPerDay: n(s.imagesPerDay),
+      messagesToday: n(s.messagesToday),
+      freeMessagesPerDay: s.freeMessagesPerDay == null ? null : n(s.freeMessagesPerDay),
+      credits: n(s.credits),
+      creditsNextExpiry: date(s.creditsNextExpiry),
+      creditsNextExpiryAmount: n(s.creditsNextExpiryAmount),
+    };
+  }
 
   // ---------------------------------------------------------------- account
 
@@ -67,7 +85,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
   // ---------------------------------------------------------------- status
 
   async function refreshStatus() {
-    state.status = await api.billing({ action: 'status' }, sessionToken());
+    state.status = cleanStatus(await api.billing({ action: 'status' }, sessionToken()));
     updateBadge();
     return state.status;
   }
@@ -347,11 +365,15 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     go(view === 'credits' ? 'credits' : 'plans');
     try {
       const info = await api.billing({ action: 'plans' });
-      state.plans = info.plans;
-      if (info.packs) state.packs = info.packs;
-      if (info.rates) state.rates = info.rates;
-      state.assets = info.assets;
-      state.enabled = info.enabled;
+      // Server data is only allowed to change prices and limits (as numbers); names, ids and
+      // everything else that ends up in the page comes from the app itself.
+      const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
+      state.plans = Object.fromEntries(Object.entries(PLANS).map(([id, p]) => [id, { ...p, usd: num(info.plans?.[id]?.usd, p.usd), imagesPerDay: num(info.plans?.[id]?.imagesPerDay, p.imagesPerDay) }]));
+      state.packs = Object.fromEntries(Object.entries(CREDIT_PACKS).map(([id, p]) => [id, { ...p, usd: num(info.packs?.[id]?.usd, p.usd), credits: Math.floor(num(info.packs?.[id]?.credits, p.credits)) }]));
+      const r = info.rates || {};
+      state.rates = { ...state.rates, callPerMinute: num(r.callPerMinute, CALL_CREDITS_PER_MIN) || CALL_CREDITS_PER_MIN, photo: num(r.photo, PHOTO_CREDITS), creditDays: num(r.creditDays, CREDIT_DAYS) };
+      state.assets = (Array.isArray(info.assets) ? info.assets : []).filter((a) => findAsset(a?.chain, a?.asset)).map((a) => ({ ...findAsset(a.chain, a.asset), stable: Boolean(findAsset(a.chain, a.asset).stable) }));
+      state.enabled = Boolean(info.enabled);
       await ensureAccount();
       if (state.enabled) await refreshStatus();
     } catch (err) {
@@ -386,8 +408,14 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   async function getQuote(payer) {
     await ensureAccount();
-    state.quote = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer }, sessionToken());
-    return state.quote.quote;
+    const res = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer }, sessionToken());
+    const p = product(state.sel.plan);
+    // Never trust the server's payment details blindly: check them against the app's own data.
+    const quote = checkQuote(res.quote, { chain: state.sel.chain, asset: state.sel.asset, usd: p?.usd, pinned: !import.meta.env.DEV });
+    if (quote.plan !== state.sel.plan) throw new Error('Payment details didn\'t check out. Nothing was sent — please try again.');
+    if (!sameAddress(quote.chain, quote.payer, payer)) throw new Error('Payment details didn\'t check out. Nothing was sent — please try again.');
+    state.quote = { token: res.token, quote };
+    return quote;
   }
 
   function working(title, text, extra = {}) {
@@ -418,7 +446,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     for (let i = 0; ; i++) {
       try {
         const res = await api.billing({ action: 'claim', token: state.quote.token, txHash }, sessionToken());
-        state.status = res.status;
+        state.status = cleanStatus(res.status);
         updateBadge();
         showToast(res.credits ? `${res.credits} credits added` : `${state.plans[res.plan]?.name || 'Subscription'} active${res.bonusCredits ? ` · +${res.bonusCredits} credits` : ''}`);
         return go('done');

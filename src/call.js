@@ -180,17 +180,15 @@ export function createCalls({ $, showToast, sessionToken, onCallEnded, onNeedCre
     call.swapping = true;
     const old = call;
     try {
-      const block = await requestBlock(call.agent, call.context, { recap: recap() });
+      const block = await requestBlock(call.agent, call.context, { recap: recap(), previousCallId: call.block.callId });
       const ws = await openSession(block, { greet: false });
       if (call !== old) return ws.close();
       const prevWs = call.ws;
-      const prevId = call.block.callId;
       call.ws = ws;
       call.block = block;
       call.balance = block.balance;
       call.ready = true;
-      prevWs.close();
-      api.call({ action: 'end', callId: prevId }, sessionToken()).catch(() => {});
+      prevWs.close(); // the server already closed the previous block as fully used
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
         setStatus('Out of credits — the call will end soon');
@@ -228,7 +226,8 @@ export function createCalls({ $, showToast, sessionToken, onCallEnded, onNeedCre
     if (!navigator.mediaDevices?.getUserMedia) return showToast('Calls need microphone access in this browser');
     $('callName').textContent = agent.name;
     $('callAvatar').src = agent.photo;
-    $('callBg').style.backgroundImage = `url('${agent.photo}')`;
+    const photo = String(agent.photo || '');
+    $('callBg').style.backgroundImage = /^(data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+|\/avatars\/[\w.-]+)$/.test(photo) ? `url("${photo}")` : 'none';
     $('callMuteBtn').classList.remove('bg-white', 'text-black');
     setStatus('Calling…');
     $('callCredits').textContent = '';

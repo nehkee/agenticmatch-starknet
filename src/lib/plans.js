@@ -36,7 +36,7 @@ export const CREDIT_PACKS = {
 /** Voice calls cost this many credits per minute (≈ $0.08–0.10 a minute to the user). */
 export const CALL_CREDITS_PER_MIN = 10;
 /** Calls are reserved in blocks of at most this many minutes (keeps AI context, and cost, bounded). */
-export const CALL_BLOCK_MINUTES = 10;
+export const CALL_BLOCK_MINUTES = 3;
 /** An extra photo beyond the plan's daily allowance. */
 export const PHOTO_CREDITS = 10;
 /** Bonus credits granted with each subscription payment. */

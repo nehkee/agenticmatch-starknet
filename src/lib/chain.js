@@ -55,7 +55,9 @@ async function attach(swo, { silent }) {
 }
 
 export async function connectWallet({ silent = false } = {}) {
-  const swo = await gsConnect({ modalMode: silent ? 'neverAsk' : 'alwaysAsk', modalTheme: 'dark' });
+  // MetaMask's Starknet support works by downloading and running remote code inside our page,
+  // so it's left out; Argent, Braavos and other injected Starknet wallets are unaffected.
+  const swo = await gsConnect({ modalMode: silent ? 'neverAsk' : 'alwaysAsk', modalTheme: 'dark', exclude: ['metamask'] });
   if (!swo) return null;
   const w = await attach(swo, { silent });
   emit();

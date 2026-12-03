@@ -128,12 +128,17 @@ test('EVM sign-in: a real personal_sign signature verifies; tampering fails', as
   const { token, message } = createEvmChallenge(addr, 'app.test');
   const signature = signMsg(message);
   assert.equal(recoverPersonalSign(message, signature), addr);
-  const ok = verifyEvmChallenge({ token, signature, message });
+  const ok = await verifyEvmChallenge({ token, signature, message });
   assert.ok(ok.session, ok.error);
   const req = new Request('http://x', { headers: { authorization: `Bearer ${ok.session}` } });
   assert.deepEqual(readSession(req), { address: addr, chainId: 'evm' });
-  assert.equal(verifyEvmChallenge({ token, signature, message: message + ' ' }).error, 'Message mismatch');
-  assert.equal(verifyEvmChallenge({ token, signature: signMsg('something else'), message }).error, 'Signature rejected');
+  assert.equal((await verifyEvmChallenge({ token, signature, message: message + ' ' })).error, 'Message mismatch');
+  assert.equal((await verifyEvmChallenge({ token, signature: signMsg('something else'), message })).error, 'Signature rejected');
+  // A challenge signs in once.
+  const used = new Set();
+  const useNonce = async (n) => !used.has(n) && used.add(n);
+  assert.ok((await verifyEvmChallenge({ token, signature, message }, Date.now(), useNonce)).session);
+  assert.match((await verifyEvmChallenge({ token, signature, message }, Date.now(), useNonce)).error, /already used/);
 });
 
 test('Google sign-in: verifies RS256 ID tokens for our client id only', async () => {

@@ -41,10 +41,22 @@ export function open(kind, token) {
 
 export const normAddr = (a) => '0x' + BigInt(a).toString(16);
 
-export function createChallenge(address, chainId, now = Date.now()) {
+/**
+ * The app's own origin, used inside sign-in messages. Set APP_ORIGIN in production; otherwise
+ * it falls back to the request's (already origin-checked) Origin, then its host.
+ */
+export function appOrigin(request) {
+  if (process.env.APP_ORIGIN) return process.env.APP_ORIGIN.replace(/\/$/, '');
+  const origin = request?.headers.get('origin');
+  if (origin) return origin;
+  const host = (request?.headers.get('x-forwarded-host') || request?.headers.get('host') || 'localhost').split(',')[0].trim();
+  return `https://${host}`;
+}
+
+export function createChallenge(address, chainId, now = Date.now(), uri = '') {
   const nonce = '0x' + randomBytes(30).toString('hex');
   const issuedAt = Math.floor(now / 1000);
-  const challenge = { address: normAddr(address), chainId, nonce, issuedAt };
+  const challenge = { address: normAddr(address), chainId, nonce, issuedAt, uri };
   return { token: sign('challenge', challenge), typedData: buildSignInTypedData(challenge) };
 }
 
@@ -54,7 +66,7 @@ export function createChallenge(address, chainId, now = Date.now()) {
  */
 export async function verifyChallenge(
   { token, signature, address },
-  { now = Date.now(), verifySignature = defaultVerify } = {},
+  { now = Date.now(), verifySignature = defaultVerify, useNonce = async () => true } = {},
 ) {
   const c = open('challenge', token);
   if (!c) return { error: 'Invalid challenge' };
@@ -69,6 +81,8 @@ export async function verifyChallenge(
     ok = false;
   }
   if (!ok) return { error: 'Signature rejected' };
+  // Each challenge signs in once.
+  if (!(await useNonce(c.nonce))) return { error: 'This sign-in was already used — try again' };
   const exp = now + SESSION_TTL_MS;
   return {
     session: sign('session', { address: c.address, chainId: c.chainId, exp }),

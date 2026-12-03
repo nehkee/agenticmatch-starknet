@@ -16,7 +16,12 @@ async function rpc(fn, params) {
   });
   const text = await res.text();
   if (!res.ok) {
-    if (text.includes('23505')) throw new HttpError(409, 'This transaction was already used for a subscription');
+    if (text.includes('23505')) throw new HttpError(409, 'This transaction has already been used for a payment');
+    if (text.includes('P0001')) throw new HttpError(503, 'Payments are busy right now, try again in a few minutes');
+    if (text.includes('P0002')) throw new HttpError(404, 'Unknown quote — request a new one');
+    if (text.includes('P0003')) throw new HttpError(409, 'This quote was already paid with a different transaction');
+    if (text.includes('P0004')) throw new HttpError(409, 'The amount sent doesn\'t match this quote');
+    if (text.includes('42501') && fn === 'am_claim') throw new HttpError(403, 'This quote belongs to a different account');
     console.error(`DB ${fn} HTTP ${res.status}: ${text.slice(0, 300)}`);
     throw new HttpError(502, 'Subscription database error');
   }
@@ -30,19 +35,47 @@ export async function getSubscription(accountIds) {
   return rows?.[0] || null;
 }
 
-export async function recordPayment(p) {
-  const rows = await rpc('am_record_payment', {
-    p_chain: p.chain,
-    p_tx_hash: p.txHash,
-    p_account: p.accountId,
-    p_tier: p.tier,
-    p_asset: p.asset,
-    p_amount: p.amount,
-    p_usd: p.usd,
-    p_payer: p.payer,
+/** Stores a quote and returns its unique amount (base + n * step) as a string. */
+export async function reserveQuote(r) {
+  const amount = await rpc('am_quote_create', {
+    p_id: r.id,
+    p_account: r.accountId,
+    p_product: r.product,
+    p_usd: r.usd,
+    p_chain: r.chain,
+    p_asset: r.asset,
+    p_base: r.base.toString(),
+    p_step: r.step.toString(),
+    p_pay_to: r.payTo,
+    p_payer: r.payer,
+    p_ttl_seconds: r.ttlSeconds,
+    p_unique_seconds: r.uniqueSeconds,
+  });
+  return String(amount);
+}
+
+/**
+ * Atomically records a verified payment against its quote and applies it: a plan (kind 'plan',
+ * plus bonus credits) or a credit pack (kind 'pack'). Re-claiming with the same tx is a no-op.
+ */
+export async function claimQuote(p) {
+  const rows = await rpc('am_claim', {
+    p_quote: p.quoteId,
+    p_accounts: p.accountIds,
+    p_tx: p.txHash,
+    p_paid: p.paid.toString(),
+    p_kind: p.kind,
     p_days: p.days,
+    p_credits: p.credits,
+    p_credit_days: p.creditDays,
+    p_amount_display: p.amountDisplay,
   });
   return rows?.[0] || null;
+}
+
+/** Shared rate limit (holds across serverless instances). True if allowed. */
+export async function rateOk(key, windowSeconds, max) {
+  return rpc('am_rate', { p_key: key, p_window_seconds: windowSeconds, p_limit: max });
 }
 
 /** Counts one unit of today's usage. Returns false (without counting) if `limit` is reached. */
@@ -64,8 +97,9 @@ export async function getCredits(accountIds) {
   return rows?.[0] || { balance: 0, next_expiry: null, next_expiry_amount: 0 };
 }
 
-export async function grantCredits(accountId, amount, source, ref, days) {
-  return rpc('am_credit_grant', { p_account: accountId, p_amount: amount, p_source: source, p_ref: ref, p_days: days });
+/** Gives back (part of) a spend to the lots it came from. Returns the amount restored. */
+export async function restoreCredits(ref, reason, amount) {
+  return rpc('am_credit_restore', { p_ref: ref, p_reason: reason, p_amount: amount });
 }
 
 /** Spends credits (oldest first). Returns the new balance, or null if the balance is too low. */
@@ -74,23 +108,8 @@ export async function spendCredits(accountIds, amount, reason, ref) {
   return left === -1 ? null : left;
 }
 
-export async function recordCreditPayment(p) {
-  return rpc('am_record_credit_payment', {
-    p_chain: p.chain,
-    p_tx_hash: p.txHash,
-    p_account: p.accountId,
-    p_product: p.product,
-    p_asset: p.asset,
-    p_amount: p.amount,
-    p_usd: p.usd,
-    p_payer: p.payer,
-    p_credits: p.credits,
-    p_days: p.days,
-  });
-}
-
-export async function callStart(accountIds, accountId, agent, rate, maxMinutes) {
-  const rows = await rpc('am_call_start', { p_accounts: accountIds, p_account: accountId, p_agent: agent, p_rate: rate, p_max_minutes: maxMinutes });
+export async function callStart(accountIds, accountId, agent, rate, maxMinutes, previous = null) {
+  const rows = await rpc('am_call_start', { p_accounts: accountIds, p_account: accountId, p_agent: agent, p_rate: rate, p_max_minutes: maxMinutes, p_previous: previous });
   return rows?.[0] || null;
 }
 
