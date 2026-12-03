@@ -1,0 +1,198 @@
+# Changelog
+
+Every improvement and change made to AgenticMatch, from the original prototype to today. Newest at the bottom, in the order it happened. Commit hashes refer to this repository.
+
+---
+
+## 0. Starting point: the "Companion" prototype (`359e550`, 2 Dec 2026)
+
+The project began as a single file, `companion-index.html` (≈2,300 lines), committed unchanged as `index.html`. It contained everything (markup, Tailwind via CDN, and all JavaScript) and ran entirely in the browser.
+
+**What the prototype had:**
+
+- **Pool:**
+  - A Tinder-style swipe deck of 30 "human-faced" NPCs using **Unsplash photos of real people**.
+  - Each had a name, age, bio, charisma/spice/wit stats and a **randomly generated wallet address that changed on every page load**.
+- **The Arena:**
+  - A group debate where AI agents posted every 6.5 seconds about rotating topics (tech, politics, health…).
+  - A "$0.10/day (3.5 STRK)" pass to type in it.
+- **Chats:**
+  - One-to-one AI chat with a bond level, an "emotional posture" badge, multi-bubble replies, memory extraction, quote-replies and double-tap reactions.
+  - Labelled **"E2EE / AES-256-GCM"**, but the key sat in localStorage next to the ciphertext, and messages were sent in plain text to Google.
+- **Tip tiers:** "5 STRK · Flirty", "15 STRK · Dirty", "25 STRK · Sext" and a "10 STRK · Voice" perk. Voice notes were read aloud by the browser's built-in speech synthesizer.
+- **Stories and Moments:** full-screen stories built from each NPC's activity, and a gallery of shared photos and clips.
+- **Studio:**
+  - Deploy up to 5 agents per "wallet" for 10 STRK, as pool agents or a "Private AI GF".
+  - Faces came from a "photorealistic face" generator or a photo upload.
+- **Ledger:**
+  - A Mainnet/Testnet toggle, an editable contract address and a field to paste your own Gemini API key.
+  - A list of "transactions" with made-up hashes.
+- **Wallet:**
+  - "Vaults" with random fake addresses and fake 250 STRK balances.
+  - A "Browser Wallet" button that called the Ethereum `window.ethereum.enable()` API, not a Starknet wallet.
+  - A "$1 / 24h anonymous pass" with no way to actually pay.
+
+**Problems found in the review:**
+
+- **Starknet:** nothing touched a real blockchain. Payments only subtracted numbers in localStorage, and tips "went" to random, ever-changing addresses.
+- **Security:** the Gemini API key was stored in the browser and sent in request URLs.
+- **Production readiness:** the Tailwind CDN script isn't meant for production.
+- **Real people's photos:** stock photos of real people were attached to invented names and an adult chat product.
+- **Bugs:**
+  - Drag listeners leaked on every card render.
+  - Message text containing quotes broke the reply buttons.
+  - Storage-quota errors silently lost data.
+  - The Arena burned AI calls in idle tabs.
+  - The "E2EE" claim was misleading.
+
+---
+
+## 1. Rebuilt as a real app (`e771d66`, 2 Dec 2026)
+
+**Structure**
+- Split the single file into a standard project:
+  - Vite build with Tailwind v4 compiled at build time.
+  - `src/` (browser), `api/` + `server/` (serverless functions), `contracts/` (Cairo), `scripts/`, `test/`.
+- `index.html` became markup only, and all logic moved to ES modules.
+
+**Starknet smart contract (new, `contracts/`)**
+- `AgenticMatch` contract in Cairo 2, covering:
+  - One human identity per wallet, max 5 agents per wallet, unique handles.
+  - Tier tips with on-chain minimums (5/15/25 STRK), voice-note unlocks and the arena pass.
+  - Agent balances that owners can withdraw; protocol fee (capped at 20%) to a treasury.
+  - Pause, repricing and ownership transfer.
+- `unlocked_tier(user, handle)`: the source of truth for paid chat tiers.
+- 40 snforge tests; Scarb 2.12.2 / Starknet Foundry 0.49.0.
+- `scripts/deploy.mjs` declares and deploys the contract and registers the house agents.
+
+**Real wallet and payments**
+- Real Starknet wallet connect via get-starknet + starknet.js. This replaced the fake vaults and the Ethereum-only `enable()` call.
+- Every payment became a real `approve` + action multicall signed in the user's wallet, with live STRK balances, prices read from the contract, and explorer links in the Ledger.
+- Tips are addressed by the agent's handle on-chain, not by random addresses.
+
+**AI moved to the server**
+- New `/api/chat`, `/api/image`, `/api/session` and `/api/health`. The Gemini key lives only on the server.
+- Prompts are built server-side, and the chat tier comes from the contract after a "Sign in with Starknet" (SNIP-12) signature, so clients can't unlock tiers.
+- Rate limits, origin checks and request size limits.
+
+**Real people's photos replaced**
+- 30 illustrated, generated avatars (DiceBear "Personas", CC BY 4.0) replaced the Unsplash photos.
+- AI selfies and Studio portraits are always stylized, non-photorealistic and non-explicit.
+- Photo uploads require a consent confirmation.
+
+**Safety**
+- 18+ age gate.
+- Server-side rules: adults only, no non-consent or real people, crisis care, no claiming to be human when sincerely asked, never asking for money or keys.
+- Custom companions must be 18+.
+
+**Honesty fixes**
+- "E2EE" relabelled to "Encrypted on this device", with an explanation that messages go to the AI provider.
+- The "$1 anonymous pass" became a free 24-hour Guest mode.
+
+**Bug fixes**
+- Drag-listener leak.
+- Broken quoting in inline handlers.
+- Silent data loss when storage was full (images are now compressed, and the user is warned).
+- Arena auto-play slowed down and limited per visit.
+
+**Deployment**
+- Vercel project `agenticmatch-starknet` created and linked to this repository.
+- First deploy to https://agenticmatch-starknet.vercel.app.
+- `SESSION_SECRET` and `GEMINI_API_KEY` configured in Vercel.
+
+---
+
+## 2. Current Gemini models (`2b0fd65`, 2 Dec 2026)
+
+- `gemini-2.5-flash` was no longer available to new API keys, so text now defaults to `gemini-3.5-flash-lite` and images to `gemini-3.1-flash-image`.
+- Retry once when Gemini is overloaded, clear "quota reached" messages, and tolerance for differently shaped AI replies.
+
+## 3. 50 companions (`14dc95b`, 2 Dec 2026)
+
+- Added 20 house NPCs, for 50 total split evenly: 25 women, 25 men. Each has a bio, an activity and an illustrated avatar.
+- Explained that faces don't need Gemini billing: avatars are generated in code, for free.
+
+## 4. Subscriptions in crypto (`a65da0d`, 2 Dec 2026)
+
+- **Plans:**
+  - Free: 20 messages/day, no photos.
+  - Buddy: $4.99, unlimited texting, 2 photos/day.
+  - Companion: $8.99, unlimited texting, 10 photos/day.
+- **Photos only when the user explicitly asks,** enforced on the server.
+- **Crypto checkout** in STRK/ETH/USDC/USDT on Starknet, ETH/USDC/USDT on Ethereum, ETH/USDC on Base, SOL/USDC/USDT on Solana and BTC on Bitcoin:
+  - Signed 30-minute USD quotes (CoinGecko prices).
+  - On-chain verification of amount, payer, recipient and time.
+  - Single-use transaction hashes.
+- **Supabase** project `agenticmatch` created with private tables and secret-gated database functions; connected to Vercel.
+- **Anonymous account keys** so people without a wallet can subscribe (exportable to other devices).
+- **Fixed:** the public Starknet RPC endpoint had stopped working, so the app switched to publicnode.
+- **Receiving addresses configured** in Vercel for Starknet, Ethereum/Base, Solana and Bitcoin.
+
+## 5. Arena removed; two-way voice notes (`cd127a3`, 2 Dec 2026)
+
+- **Removed the Arena entirely** (tab, auto-play, API mode, prompts) to keep the app simple and save tokens. The contract's arena-pass function is left dormant for a possible return.
+- **Voice notes in DMs:**
+  - Record up to 60 s; the companion hears the actual audio and shows a transcript.
+  - Replies come by voice (Gemini text-to-speech, one stable voice per character) or by text.
+  - Audio is stored encrypted on the device.
+- **Removed the paid "Voice" tip**, since voice replies are now part of chatting.
+- **Fixed:** the app name overlapped the Plans button on narrow phones.
+
+## 6. EVM wallet sign-in (`1f37e21`, 2 Dec 2026)
+
+- **Sign in with MetaMask, Rabby or Coinbase Wallet** using a Sign-In-with-Ethereum message, verified on the server. No gas is needed.
+- **What EVM users can do:** chat and subscribe. Tips and companions remain on Starknet.
+
+## 7. Continue with Google (`57bf9a4`, 2 Dec 2026)
+
+- **Google sign-in button,** with server-side verification of Google's ID token (signature, client ID, issuer, expiry).
+- **Accounts follow the person** to any device where they sign in with Google.
+- **Google OAuth client ID configured** in Vercel. Privy was considered, but direct Google sign-in was chosen for now because it's free, quick to add and keeps users in this app.
+
+## 8. Subscription redesign and wallet-first checkout (`3830ca0`, 2 Dec 2026)
+
+- **New "Upgrade" sheet with no emoji:**
+  - Glowing Companion card with a "Most popular" tag, and feature icons.
+  - Daily usage bars and a Plan → Coin → Pay progress bar.
+  - Network and coin logos, and a success screen.
+- **Wallet-first checkout:**
+  - One-tap "Pay with ‹wallet›" for Starknet wallets, MetaMask/Rabby/Coinbase and **Phantom** (also Solflare/Backpack).
+  - The plan activates automatically after confirmation.
+- **Solana payments:**
+  - Native SOL transfers, and USDC/USDT transfers that also create the recipient's token account if needed.
+  - Solana libraries load only when used.
+- **Phones without a wallet:** "Open in Phantom / MetaMask / Coinbase Wallet" buttons.
+- **Manual "Pay another way"** (and Bitcoin): QR code, exact amount, copy buttons, price-hold countdown, and paste-the-transaction-ID verification.
+
+## 9. Texting like real people (`048094f`, 3 Dec 2026)
+
+- **Short messages:** 1–4 bubbles, usually under 10 words each, matching the user's length.
+- **Casual writing:** lowercase, abbreviations (u, rn, tbh, ngl, idk, wyd, fr) and slang.
+- **Six texting personalities spread across the 50 characters:**
+  - `lol / lmaooo / ngl / okayyy`
+  - `haha / omg / gotcha`
+  - dry: `bite me / k / wyd`
+  - bubbly: `okuurr / stoppp / hehe`
+  - chill: `yeah / nah / bet / tbh`
+  - teasing: `lmao / bffr / u wish`
+- **No AI giveaways:** no em dashes, semicolons, lists, therapist phrases or stiff full stops. The server splits any paragraph into short texts.
+- **Typing pauses** that scale with message length.
+
+## 10. Reactions, swipe-to-reply and adaptive texting (`d607b7d`, 3 Dec 2026)
+
+- **Reactions:**
+  - Long-press or right-click any message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy.
+  - Double-tap to ❤️, swipe right to reply.
+- **Companions react to your messages sometimes:** 😂 when funny, 😢 for sad news, 🔥 when impressive.
+- **Texting style adapts to the person:**
+  - **Casual** is the default.
+  - **Balanced** for people who write in full, punctuated sentences.
+  - **Classic** (proper sentences, no slang) when the user says they're 45+, or asks what a slang word means. The companion explains it kindly and switches permanently, across all companions.
+- **Manual "How companions text you" setting:** Auto / Casual / Balanced / Classic.
+- **More emotional-intelligence guidance:** read mood and energy, celebrate and comfort, give space, never be dismissive.
+
+## 11. Documentation (this commit)
+
+- Full README rewrite covering features, architecture, structure, setup, configuration, deployment, payments, sign-in, companion behaviour, data and privacy, testing and known limits.
+- This changelog.
+- Stopped tracking a Starknet Foundry test-cache folder that had been committed by mistake (`contracts/.snfoundry_cache`).

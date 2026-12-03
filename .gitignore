@@ -5,3 +5,4 @@ dist
 !.env.example
 .vercel
 contracts/target
+contracts/.snfoundry_cache

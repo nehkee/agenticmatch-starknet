@@ -1,70 +1,334 @@
 # AgenticMatch
 
-A mobile-first web app for AI companions. Payments run on Starknet in STRK.
+A mobile-first web app where people text, voice-note and swipe with AI companions. Users can sign in with Google, a Starknet wallet or an EVM wallet (or stay a guest), and subscribe in crypto across five networks.
 
-- **Pool** — swipe through 50 house companions (25 women, 25 men) (fictional adults with illustrated avatars).
-- **Chats** — AI conversations with memory, a bond level, illustrated "selfies" and voice notes. History is encrypted at rest in the browser.
-- **Voice notes** — record a voice note in any DM; the companion listens and answers by voice or text.
-- **Studio** — deploy up to 5 of your own companions per wallet (registered on-chain).
-- **Ledger** — your real Starknet transactions, with explorer links.
+**Live:** https://agenticmatch-starknet.vercel.app
 
-## Subscriptions
+> The full history of the project, from the original single-file prototype to today, is in [CHANGELOG.md](CHANGELOG.md).
 
-| Plan | Price / 30 days | Texting | AI photos |
-| --- | --- | --- | --- |
-| Free | — | 20 messages/day (`FREE_DAILY_MESSAGES`) | none |
-| Buddy | $4.99 (`PRICE_BUDDY_USD`) | unlimited | 2/day |
-| Companion | $8.99 (`PRICE_COMPANION_USD`) | unlimited | 10/day |
+---
 
-- Photos are generated **only when the user asks** for one (the server checks the message), and each one counts toward the day's allowance (UTC).
-- Pay in crypto: STRK/ETH/USDC/USDT on Starknet, ETH/USDC/USDT on Ethereum, ETH/USDC on Base, SOL/USDC/USDT on Solana, BTC on Bitcoin. Payments go straight to your addresses (`PAY_TO_*`); nothing is custodied.
-- Checkout is wallet-first. The user picks a network and coin, taps "Pay with <wallet>" (Starknet wallet, MetaMask/Rabby/Coinbase, Phantom/Solflare/Backpack), approves one transfer, and the plan activates automatically. On phones without an injected wallet, "Open in Phantom / MetaMask / Coinbase Wallet" reopens the page in the wallet's browser. Bitcoin, and anyone who prefers it, uses "Pay another way": a QR code, exact amount and a pasted transaction ID.
-- Either way, the server quotes the USD price in the chosen coin (CoinGecko, held 30 min) and verifies on-chain that the right amount went from the payer's address to yours, and that the transaction hasn't been used before.
-- Subscriptions attach to the signed-in Starknet wallet, or to an anonymous account key kept in the browser (exportable under "Using another device?").
-- State lives in Supabase (`subscriptions`, `payments`, `usage_daily`), with RLS on and no policies. The server calls secret-gated `am_*` functions.
-- Not supported: Base USDT (no official Tether deployment on Base), auto-renewal, and refunds (handle manually).
+## Contents
 
-## How it fits together
+1. [What it does](#what-it-does)
+2. [How it works](#how-it-works)
+3. [Project structure](#project-structure)
+4. [Running it locally](#running-it-locally)
+5. [Configuration (environment variables)](#configuration-environment-variables)
+6. [Deploying](#deploying)
+7. [Subscriptions and payments](#subscriptions-and-payments)
+8. [Sign-in](#sign-in)
+9. [How the companions behave](#how-the-companions-behave)
+10. [Data and privacy](#data-and-privacy)
+11. [Testing](#testing)
+12. [Known limits](#known-limits)
+13. [Credits and licenses](#credits-and-licenses)
+
+---
+
+## What it does
+
+| Area | What users get |
+| --- | --- |
+| **Pool** | Swipe through 50 house companions (25 women, 25 men). They're fictional adults with illustrated avatars, bios and live "current activity". Swipe right (or tap ♥) to match. |
+| **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. |
+| **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. |
+| **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
+| **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance. |
+| **Tips (Starknet)** | Tip a companion in STRK to unlock chat tiers (Flirty, Dirty, After-hours). The tier is recorded on-chain and enforced by the server. |
+| **Studio** | Deploy up to 5 of your own companions per Starknet wallet, as public pool agents or private companions, with an AI-generated illustrated portrait or a preset avatar. |
+| **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. |
+| **Ledger** | Your real Starknet transactions with explorer links, plus protocol and service status. |
+
+The app is **18+ only**. An age gate is shown on first visit, and every character is a fictional adult AI.
+
+---
+
+## How it works
 
 ```
-browser (Vite + Tailwind, src/)
- ├─ get-starknet + starknet.js ── approve + action multicalls ──▶ AgenticMatch contract (contracts/)
- └─ /api/* (Vercel functions, api/ + server/)
-      ├─ /api/session  sign in with Starknet (SNIP-12) → HMAC session token
-      ├─ /api/chat     builds prompts server-side, reads unlocked_tier() on-chain, calls Gemini
-      ├─ /api/image    illustrated, non-explicit images only
-      └─ /api/health   what's configured
+Browser (Vite + Tailwind)                      Vercel serverless functions (api/ + server/)
+┌──────────────────────────────┐   HTTPS   ┌──────────────────────────────────────────────┐
+│ src/main.js   app & chat UI  │ ────────▶ │ /api/chat     prompts, style, tiers → Gemini   │
+│ src/billing.js  checkout     │           │ /api/image    illustrated images → Gemini      │
+│ src/voice.js  record/playback│           │ /api/session  sign-in: Starknet, EVM, Google   │
+│ src/lib/*     chain, wallets │           │ /api/billing  plans, quotes, on-chain verify   │
+└──────┬─────────────┬─────────┘           │ /api/health   what's configured                │
+       │             │                     └───────┬──────────────┬──────────────┬─────────┘
+       │             │ wallet signs                │              │              │
+       ▼             ▼                             ▼              ▼              ▼
+ Starknet contract   Payments go straight     Google Gemini   Supabase       Public chain RPCs
+ (tips, agents,      to your addresses on     (text, voice,   (subscriptions, (Starknet, Ethereum,
+  identity)          5 networks                images)        usage, payments) Base, Solana, BTC)
 ```
 
-The Gemini key stays on the server. Prompts are built on the server too. The conversation tier comes from the
-contract, so a client can't unlock paid tiers by editing requests.
+Key ideas:
 
-## Run locally
+- **The Gemini key never reaches the browser.** All AI calls go through `/api/*`. Prompts are built on the server, so users can't rewrite the rules.
+- **Paid things are enforced server-side.**
+  - The chat tier comes from the Starknet contract (`unlocked_tier`) after the user signs in with their wallet.
+  - Subscriptions and daily photo/message limits live in Supabase and are checked on every request.
+- **Payments are verified on-chain.**
+  - The server quotes the USD price in the chosen coin and holds it for 30 minutes.
+  - It then checks the payer's transaction on that network: right amount, from that address, to your address, after the quote was issued.
+  - Each transaction can only be used once.
+
+---
+
+## Project structure
+
+```
+index.html                  Page layout (markup only; all logic is in src/)
+src/
+  main.js                   App: pool, chats, stories, memory, studio, ledger, sign-in, reactions
+  billing.js                Upgrade sheet: plans, wallet-first checkout, QR fallback
+  voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
+  style.css                 Tailwind v4 theme + custom animations
+  data/agents.js            The 50 house companions (shared with the server)
+  ui/icons.js               Inline SVG network/coin/feature icons
+  lib/
+    api.js                  Client for /api/*
+    chain.js                Starknet: get-starknet connect, contract reads, multicalls
+    payers.js               Pay from Starknet, EVM (MetaMask/Rabby/Coinbase) or Solana (Phantom/Solflare/Backpack)
+    payments.js             Accepted networks/coins, token addresses, address formats
+    plans.js                Plan definitions, free-tier allowance, photo-request detection
+    networks.js             Starknet networks, RPCs, house handles, tiers
+    amounts.js              Exact STRK amount parsing/formatting
+    siws.js                 "Sign in with Starknet" typed data (SNIP-12)
+    agenticmatch.abi.json   Contract ABI used by the frontend
+api/                        Vercel functions (one file per endpoint)
+  chat.js  image.js  session.js  billing.js  health.js
+server/                     Shared server code
+  prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
+  gemini.js                 Gemini text, image and text-to-speech clients
+  billing.js                Accounts, plans, daily allowances
+  payments.js               Quotes, prices (CoinGecko), on-chain verification for 5 networks
+  db.js                     Supabase calls (secret-gated database functions)
+  session.js                Signed challenges and session tokens
+  evm.js                    Sign-in with Ethereum (personal_sign verification)
+  google.js                 Google ID token verification
+  chain.js                  Reads the Starknet contract (tiers)
+  http.js                   JSON helpers, origin check, rate limits
+contracts/                  Cairo smart contract (Scarb + Starknet Foundry)
+  src/agentic_match.cairo   The protocol contract
+  tests/                    40 snforge tests
+scripts/
+  deploy.mjs                Declare + deploy the contract and register the house agents
+  generate-avatars.mjs      Regenerate the illustrated avatars
+public/
+  avatars/                  50 companion avatars + 8 Studio presets (SVG)
+  favicon.svg
+test/                       Node tests (server, sign-in, billing, calldata vs ABI)
+vite.config.js              Build config + local /api dev server
+vercel.json                 Vercel build, function and security-header settings
+.env.example                Every setting, documented
+```
+
+---
+
+## Running it locally
+
+Requirements: Node 20+.
 
 ```sh
 npm install
-cp .env.example .env.local   # set GEMINI_API_KEY and SESSION_SECRET at minimum
-npm run dev                  # http://localhost:5173 (the /api routes run inside the dev server)
-npm test                     # server, calldata, and sign-in tests
+cp .env.example .env.local     # fill in at least GEMINI_API_KEY and SESSION_SECRET
+npm run dev                    # http://localhost:5173 — the /api routes run inside the dev server
+npm test                       # all Node tests
+npm run build                  # production build into dist/
 ```
 
-Without `VITE_CONTRACT_ADDRESS_*` the app still runs: swiping, guest chats and the arena work, and
-on-chain actions say the protocol isn't deployed on that network yet.
+The app degrades gracefully when parts aren't configured:
+- **No contract address:** swiping, chats and voice notes still work, and on-chain actions say "not deployed".
+- **No Supabase:** subscriptions show as unavailable.
+- **No Gemini key:** chat shows a clear "AI not configured" message.
 
-## Deploy
+Contract development (Cairo):
 
-1. Deploy the contract: see [contracts/README.md](contracts/README.md).
-2. On Vercel, set `GEMINI_API_KEY`, `SESSION_SECRET` and `VITE_CONTRACT_ADDRESS_SEPOLIA` (and/or `_MAINNET`). See
-   `.env.example`. Redeploy after changing `VITE_*` vars, because they're baked in at build time.
+```sh
+cd contracts
+scarb build
+snforge test        # 40 tests
+```
 
-## Notes and limits
+---
 
-- **18+ only.** The app shows an age gate. Every character is an adult AI and says so if asked sincerely.
-  Server-side rules block minors, non-consent and real people, and generated images are always stylized and non-explicit.
-- **Encryption is on-device, not end-to-end.** Messages are sent to the server and Gemini to generate replies.
-- **Rate limits are per serverless instance.** Before real traffic, add a shared store (e.g. Upstash Redis).
-- **Custom companions live in the creator's browser.** Only the handle, owner and balance are on-chain, so other users
-  don't see someone's pool agent yet. Sharing them needs a metadata store.
-- After one on-chain voice-note purchase, voice notes from that agent stay unlocked for the buyer. The server doesn't count uses.
-- Guest mode is free and local-only (the old "$1 anon pass" had no way to take payment without a wallet).
-- Avatars: DiceBear "Personas" by Draftbit, CC BY 4.0 (`public/avatars/LICENSE.md`).
+## Configuration (environment variables)
+
+All variables are documented in [.env.example](.env.example). Set them in Vercel → Project → Settings → Environment Variables.
+
+| Variable | Side | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | server | Google Gemini key for chat, images and voice |
+| `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL` / `GEMINI_TTS_MODEL` | server | Optional model overrides (defaults: `gemini-3.5-flash-lite`, `gemini-3.1-flash-image`, `gemini-3.8-flash-lite-tts`) |
+| `SESSION_SECRET` | server | 32+ random characters; signs sessions, quotes and account keys |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DB_API_SECRET` | server | Subscription database |
+| `PAY_TO_STARKNET`, `PAY_TO_EVM`, `PAY_TO_SOLANA`, `PAY_TO_BITCOIN` | server | Your receiving addresses. A network appears at checkout only when its address is set. |
+| `PRICE_BUDDY_USD`, `PRICE_COMPANION_USD` | server | Optional price overrides (default 4.99 / 8.99) |
+| `FREE_DAILY_MESSAGES` | server | Free users' daily message allowance (default 20, or `unlimited`) |
+| `VITE_GOOGLE_CLIENT_ID` | public | Google OAuth web client ID ("Continue with Google") |
+| `VITE_CONTRACT_ADDRESS_SEPOLIA` / `_MAINNET` | public | Deployed AgenticMatch contract |
+| `VITE_DEFAULT_NETWORK` | public | `sepolia` or `mainnet` for read-only data before a wallet connects |
+| `RPC_URL_*`, `BITCOIN_API`, `COINGECKO_API_KEY`, `ALLOWED_ORIGINS` | server | Optional endpoint overrides |
+
+`VITE_*` values are baked in at build time, so redeploy after changing them.
+
+---
+
+## Deploying
+
+**App (Vercel).** The project `agenticmatch-starknet` builds with `vite build` and serves `dist/` plus the functions in `api/`. Push to the connected branch, or redeploy from the Vercel dashboard.
+
+**Subscription database (Supabase).** It uses three private tables (`subscriptions`, `payments`, `usage_daily`) with row-level security on and no policies, plus functions named `am_status`, `am_record_payment`, `am_consume` and `am_usage`. Those functions only run when called with `DB_API_SECRET`; the database stores its SHA-256 hash.
+
+**Contract (Starknet)** — see [contracts/README.md](contracts/README.md). In short:
+
+```sh
+cd contracts && scarb build && cd ..
+STARKNET_NETWORK=sepolia DEPLOYER_ADDRESS=0x... DEPLOYER_PRIVATE_KEY=0x... node scripts/deploy.mjs
+```
+
+The script prints `VITE_CONTRACT_ADDRESS_SEPOLIA=0x...`; add it to Vercel and redeploy.
+
+---
+
+## Subscriptions and payments
+
+| Plan | Price / 30 days | Texting | AI photos |
+| --- | --- | --- | --- |
+| Free | — | 20 messages a day | none |
+| Buddy | $4.99 | unlimited | 2 a day |
+| Companion | $8.99 | unlimited | 10 a day |
+
+- No auto-renew. Paying again adds 30 days, and upgrading keeps remaining time.
+- Limits reset daily (UTC). When a free user hits the limit, an upgrade prompt appears in the chat.
+
+**Accepted coins:**
+
+| Network | Coins |
+| --- | --- |
+| Starknet | STRK, ETH, USDC, USDT |
+| Ethereum | ETH, USDC, USDT |
+| Base | ETH, USDC |
+| Solana | SOL, USDC, USDT |
+| Bitcoin | BTC |
+
+USDT on Base is deliberately excluded: Tether doesn't officially issue it there.
+
+**Checkout is wallet-first:**
+1. Pick a network and coin.
+2. Tap **Pay with ‹wallet›**: Starknet wallet, MetaMask/Rabby/Coinbase, or Phantom/Solflare/Backpack.
+3. Approve one transfer. The plan activates automatically once the network confirms.
+
+**Other ways to pay:**
+- **Phones without a wallet:** the user gets **Open in Phantom / MetaMask / Coinbase Wallet**, which reopens the page inside that wallet's app.
+- **Pay another way** (and Bitcoin): a QR code, the exact amount and address, a 30-minute price countdown, and a box to paste the transaction ID.
+
+Money goes straight from the user's wallet to your addresses. The app never holds funds and never asks for spending approvals.
+
+---
+
+## Sign-in
+
+| Method | What it unlocks | How it's verified |
+| --- | --- | --- |
+| **Continue with Google** | Chats, voice notes, subscriptions on any device | Google ID token checked against Google's keys, your client ID, issuer and expiry |
+| **Starknet wallet** (Ready, Braavos) | Everything, including tips, Studio and on-chain identity | SNIP-12 signed message, checked by the account contract |
+| **EVM wallet** (MetaMask, Rabby, Coinbase) | Chats, voice notes, subscriptions | Sign-In-with-Ethereum message (`personal_sign`), verified server-side |
+| **Guest** | Free chats for 24 h on this device | Anonymous account key kept in the browser (exportable) |
+
+---
+
+## How the companions behave
+
+- **They text like people.**
+  - 1–4 short messages, usually under 10 words each, matching the user's length.
+  - The server splits any paragraph the AI writes into separate texts.
+  - The app pauses longer before longer messages, like real typing.
+- **Each of the six texting personalities has its own slang:**
+  - `lol / lmaooo / ngl`
+  - `haha / omg / gotcha`
+  - `bite me / k / wyd`
+  - `okuurr / stoppp / hehe`
+  - `yeah / nah / bet / tbh`
+  - `lmao / bffr / u wish`
+- **The style adapts to the user:**
+  - **Casual** is the default.
+  - **Balanced** is used for people who write in full, punctuated sentences.
+  - **Classic** (proper sentences, no slang) is used when the user gives an age of 45+, or says they don't understand a word. In that case the companion explains it kindly and switches permanently, across all companions.
+  - Users can also choose a style manually: 🧠 → "How companions text you".
+- **Emotional intelligence.** Companions read mood and energy, comfort and celebrate, give space when the user is tired, remember facts the user shares, and react to messages with emoji.
+- **Photos only on request.** The server checks that the user explicitly asked, including in voice notes. Images are always stylized illustrations of fictional adults, never photorealistic and never explicit.
+- **Safety rules on every reply:**
+  - Adults only; no minors, ever.
+  - No non-consent and no real people.
+  - Crisis messages get genuine care and a pointer to help.
+  - A companion never claims to be human when sincerely asked.
+  - Companions never ask for money, keys or passwords.
+- **Chat tiers.** Flirty, Dirty and After-hours are unlocked by on-chain tips, verified by the server, never taken from the client.
+
+---
+
+## Data and privacy
+
+| Data | Where it lives |
+| --- | --- |
+| Chat history, memories, reactions | The user's browser, encrypted with AES-256-GCM (key stored in the browser) |
+| Voice-note audio | The user's browser (IndexedDB), encrypted with the same key |
+| Age and texting-style preference | The user's browser |
+| Subscriptions, payments (tx hash, amount, payer address), daily usage counts | Supabase (private tables) |
+| Messages sent for a reply | Sent over HTTPS to the server and Google Gemini to generate the reply, and not stored by the app server |
+| Google email | Shown in the app only; not stored in the database |
+
+This is **on-device encryption, not end-to-end encryption**, and the app says so in the chat's Encryption panel.
+
+---
+
+## Testing
+
+```sh
+npm test                         # 25 Node tests
+cd contracts && snforge test     # 40 Cairo tests
+```
+
+What the tests cover:
+- **Sign-in:**
+  - Starknet signed messages hashed and verified with a real key.
+  - Ethereum signatures recovered from real secp256k1 signatures.
+  - Google tokens: forged, expired, wrong-app and tampered tokens all rejected.
+- **Billing:**
+  - Plans and prices.
+  - Signed quotes and tamper detection.
+  - Amount tolerance and payment time window.
+  - Free users can't generate photos.
+  - Photo requests detected only when the user explicitly asks.
+- **Prompts:**
+  - Adults-only rules.
+  - Tier gating.
+  - House companions can't be overridden by the client.
+  - Texting-style selection (age, formality, slang confusion, manual setting).
+  - Paragraph splitting.
+- **Contract:** every action the app sends matches the contract's interface.
+- **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.
+
+Payment verification was also checked against real mainnet transactions on Ethereum, Base, Solana, Bitcoin and Starknet.
+
+---
+
+## Known limits
+
+- **Rate limits are per server instance.** Add a shared store (e.g. Upstash Redis) before heavy traffic.
+- **Chats, age and style preference are stored in the browser,** so they don't follow a user to a new device. Subscriptions do follow them when they sign in with Google or a wallet.
+- **Custom companions from Studio are visible only to their creator.** Only the handle, owner and balance are on-chain.
+- **Smart-contract EVM wallets (EIP-1271) can't sign in yet.**
+- **Phones in a normal browser can't connect a wallet directly yet.** Today they're sent to the wallet's app via the "Open in …" buttons; WalletConnect would add direct pairing.
+- **The Starknet contract isn't deployed to mainnet yet.** Tips and Studio need it, and the arena-pass function in it is unused (the Arena was removed).
+- **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
+- **Card payments aren't supported.** Most card processors restrict adult-content apps.
+
+---
+
+## Credits and licenses
+
+- Avatars: [DiceBear](https://www.dicebear.com) "Personas" style by [Draftbit](https://draftbit.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `public/avatars/LICENSE.md`.
+- Built with Vite, Tailwind CSS, starknet.js, get-starknet, @solana/web3.js, @noble/curves, qrcode-generator, Google Gemini, Supabase and Vercel.
