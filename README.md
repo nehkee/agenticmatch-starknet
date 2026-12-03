@@ -338,7 +338,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 38 Node tests
+npm test                         # 40 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -379,6 +379,10 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **Rate limits are per server instance.** Add a shared store (e.g. Upstash Redis) before heavy traffic.
 - **Without sync, chats stay on the device they were made on.** Guests can't sync.
 - **Custom companions from Studio are visible only to their creator** (and their synced devices).
+- **Paid tiers are enforced in the prompt.** The server decides the tier from verified payments and tells the model it's authoritative, but a determined user can still try to talk a model past it; an output check would harden this further.
+- **Studio's credit charge isn't tied to the companion.** A user who tampers with their own browser can create companions without paying; this only affects their own device. A signed creation token checked by the chat API would close it.
+- **A stolen session could delete a user's synced copy** (not read it). Requiring proof of the key before a wipe would close this.
+- **Never sign the "unlock my chats" message on another site:** it's what unlocks synced chats with a wallet.
 - **Smart-contract EVM wallets (EIP-1271) can't sign in yet.**
 - **Phones in a normal browser can't connect a wallet directly yet.** Today they're sent to the wallet's app via the "Open in …" buttons; WalletConnect would add direct pairing.
 - **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.

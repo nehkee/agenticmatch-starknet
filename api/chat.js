@@ -7,7 +7,7 @@ import {
   sanitizeContext,
   sanitizeHistory,
 } from '../server/prompts.js';
-import { chargeMessage, chatTier, entitlement } from '../server/billing.js';
+import { accountIds, chargeMessage, chatTier, entitlement } from '../server/billing.js';
 import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
 import { dbConfigured, rateOk } from '../server/db.js';
@@ -112,10 +112,15 @@ function sanitizeAudio(a) {
  * Studio helper: turns a rough personality description into a vivid, usable one. Never adds
  * anything sexual or about minors; the companion's safety rules apply regardless.
  */
-async function improveDescription(body, ip) {
-  if (dbConfigured() && !(await rateOk(`improve:${ip}`, 3600, 20))) throw new HttpError(429, 'Try again in a little while');
+async function improveDescription(request, body, ip) {
+  const ids = accountIds(request);
+  if (!ids.length) throw new HttpError(401, 'Sign in or start a chat first');
+  if (!dbConfigured()) throw new HttpError(503, 'Not available on this deployment');
+  if (!(await rateOk(`improve:${ids[0]}`, 86400, 15)) || !(await rateOk(`improve-ip:${ip}`, 3600, 20)) || !(await rateOk('improve-all', 86400, 5000))) {
+    throw new HttpError(429, 'Try again in a little while');
+  }
   const draft = clip(body.description, PERSONA_LIMITS.description);
-  const name = clip(body.name, 40) || 'this character';
+  const name = clip(String(body.name || '').replace(/[\u0000-\u001f\u007f"`]+/g, ' '), 40) || 'this character';
   const gender = body.gender === 'Male' ? 'man' : 'woman';
   const age = Math.max(18, Math.min(99, Math.round(Number(body.age)) || 25));
   if (draft.length < 3) throw new HttpError(400, 'Write a few words about their personality first');
@@ -130,6 +135,8 @@ Return STRICT JSON: {"description":"..."}`;
   } catch {
     /* fall through */
   }
+  // Only accept something shaped like a character description, not arbitrary output.
+  if (out && (!/^You('| a)re\b/i.test(out) || /https?:\/\/|```|<\w/.test(out))) out = '';
   if (!out) throw new HttpError(502, 'Could not improve that — try again');
   return { description: out };
 }
@@ -142,7 +149,7 @@ export const POST = withErrors(async (request) => {
   if (!chatLimit(ip)) throw new HttpError(429, 'Slow down a little and try again in a minute');
   if (!aiConfigured()) throw new HttpError(503, 'AI is not configured on this deployment');
 
-  if (body.mode === 'improve') return json(await improveDescription(body, ip));
+  if (body.mode === 'improve') return json(await improveDescription(request, body, ip));
 
   const agent = resolveAgent(body.agent);
 
@@ -160,6 +167,7 @@ export const POST = withErrors(async (request) => {
     history[history.length - 1].parts.push({ inlineData: audio });
   }
   const ctx = sanitizeContext(body.context);
+  ctx.event = body.event === 'tip' ? 'tip' : null;
   const userTexts = history.filter((m) => m.role === 'user').map((m) => m.parts[0].text);
   // Pick up an age stated in this very message so the first reply already fits.
   ctx.userAge ||= statedAge(userTexts.at(-1));

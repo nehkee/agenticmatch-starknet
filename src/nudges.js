@@ -77,7 +77,8 @@ export function createNudges(deps) {
         } catch {
           continue; // encrypted for another device's key: leave it for that device
         }
-        if (typeof m?.g !== 'string' || typeof m?.t !== 'string') continue;
+        if (!/^[0-9a-f-]{36}$/i.test(String(it.id))) continue;
+        if (typeof m?.g !== 'string' || !/^[a-z0-9_]{2,31}$/.test(m.g) || typeof m?.t !== 'string') continue;
         const ok = await deps.deliver(m.g, { id: `n_${it.id}`, from: 'them', text: m.t.slice(0, 500), ts: Number(it.at) || Date.now(), nudge: true });
         if (ok) added++;
         done.push(it.id);

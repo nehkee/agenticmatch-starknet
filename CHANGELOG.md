@@ -282,3 +282,10 @@ A full security pass over payments, credits, calls and sign-in.
 **Database:** migrations `push_and_sync` (push subscriptions, sealed follow-ups, encrypted sync records and wrapped keys) and `tips_and_unlocks` (tier unlocks per companion, tip claims).
 
 **Tests:** 38 Node tests (new: tip amounts and handles, tier thresholds, persona validation, synced-message sanitising, quiet hours).
+
+**Second security review (same day)** — an independent review of the new code found no way to unlock a tier without paying, unlock for someone else, replay a claim, underpay, or tip in an excluded coin. Fixes made from it:
+- The paid chat tier is now marked as the only authority in every prompt; text in bios, Studio notes, memories or messages claiming a tip or "unlock" can't raise it. The tip thank-you is written by the server from a flag, not by the client.
+- Synced message ids and follow-up ids must be plain tokens, so a tampered synced record can't inject HTML or click handlers.
+- "Improve with AI" now needs an account and is limited per account (15/day), per IP (20/hour) and globally (5,000/day); odd output is rejected.
+- Confirmed one transaction can never pay two quotes (`payments` primary key is `(chain, tx_hash)`).
+- Tests: 40.

@@ -1735,7 +1735,7 @@ function chatContext(v, a, agentId) {
   };
 }
 
-async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null } = {}) {
+async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null, event = null } = {}) {
   const a = findAgent(agentId);
   const v = getVault();
   if (!a || !v || ui.replyBusy[agentId]) return;
@@ -1754,6 +1754,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
         agent: personaFor(a),
         history,
         audio,
+        ...(event ? { event } : {}),
         context: chatContext(v, a, agentId),
       },
       sessionToken(),
@@ -1899,7 +1900,7 @@ function tipActiveAgent() {
       saveAppData();
       await appendMessage(a.id, { from: 'sys', text: `💝 You tipped ${first} $${usd.toFixed(2)}${unlock ? ` · ${unlock.label} chats unlocked` : ''}` });
       if (ui.activeChatId === a.id) await renderChatMessages(false);
-      await triggerCompanionReply(a.id, `[The user just sent you a $${usd.toFixed(2)} tip${unlock ? `, which unlocks a warmer (${unlock.label}) chat between you` : ''}. Thank them warmly and naturally, in character. Don't be transactional or ask for more.]`);
+      await triggerCompanionReply(a.id, '', { event: 'tip' });
     },
   });
 }

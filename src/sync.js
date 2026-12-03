@@ -377,11 +377,12 @@ const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
  * Returns null for anything that shouldn't be synced or shown.
  */
 export function sanitizeMessage(m) {
-  if (!m || typeof m !== 'object' || typeof m.id !== 'string') return null;
+  // Ids end up in HTML attributes and click handlers: plain tokens only.
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(m.id)) return null;
   const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
   const num = (x, max) => Math.max(0, Math.min(max, Number(x) || 0));
   if (!['me', 'them', 'sys', 'call'].includes(m.from)) return null;
-  const out = { id: m.id.slice(0, 80), from: m.from, text: str(m.text, 4000), ts: num(m.ts, 1e13) };
+  const out = { id: m.id, from: m.from, text: str(m.text, 4000), ts: num(m.ts, 1e13) };
   if (m.u) out.u = num(m.u, 1e13);
   if (m.seen) out.seen = true;
   if (m.nudge) out.nudge = true;
