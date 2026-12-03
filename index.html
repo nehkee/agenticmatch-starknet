@@ -450,6 +450,15 @@
           <div id="memFactsList" class="space-y-1.5"></div>
         </div>
 
+        <div class="bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-300">How companions text you</span>
+            <span class="text-[10px] text-slate-500">all chats</span>
+          </div>
+          <div id="styleChooser" class="grid grid-cols-4 gap-1"></div>
+          <p id="styleHint" class="text-[10px] text-slate-500"></p>
+        </div>
+
         <form onsubmit="addManualMemory(event)" class="flex gap-2">
           <input id="manualMemInput" type="text" placeholder="Add a fact they should never forget..." class="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
           <button type="submit" class="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold">Add</button>
@@ -561,6 +570,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Reaction menu (long-press a message) -->
+  <div id="reactMenu" class="hidden fixed z-[55]"></div>
 
   <!-- Toast -->
   <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-white text-black text-xs font-bold shadow-2xl max-w-[90%] truncate"></div>

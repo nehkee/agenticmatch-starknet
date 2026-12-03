@@ -182,3 +182,24 @@ test('texting style: long paragraphs are split into short bubbles without AI pun
   assert.equal(out.at(-1), 'gotcha');
   assert.ok(out.includes('lol'));
 });
+
+test('texting style adapts to age, formality and preference', async () => {
+  const { chooseStyle, looksFormal } = await import('../server/prompts.js');
+  const { statedAge, humanizeBubbles } = await import('../api/chat.js');
+  const base = { userStyle: 'auto', userAge: null, detectedStyle: null };
+  assert.equal(chooseStyle(base, ['hey', 'lol wyd']), 'casual');
+  assert.equal(chooseStyle({ ...base, userAge: 62 }, ['lol']), 'classic');
+  assert.equal(chooseStyle({ ...base, detectedStyle: 'classic' }, ['lol']), 'classic', 'classic is sticky');
+  assert.equal(chooseStyle({ ...base, userStyle: 'casual', userAge: 70 }, []), 'casual', 'explicit preference wins');
+  assert.equal(chooseStyle(base, ['Good evening, how was your day today?', 'I spent the afternoon in my garden with the roses.']), 'balanced');
+  assert.ok(looksFormal('I am not sure what that means, could you explain?'));
+  assert.equal(chooseStyle(base, ['hey', "I don't know what this means haha"]), 'classic');
+  assert.equal(chooseStyle(base, ['what does ngl mean']), 'classic');
+  assert.equal(chooseStyle(base, ['wait what do you mean']), 'classic');
+  assert.equal(chooseStyle(base, ['i mean it lol']), 'casual');
+  assert.ok(!looksFormal('idk what that means lol'));
+  assert.equal(statedAge("I'm 62 years old and retired"), 62);
+  assert.equal(statedAge('be there in 20 minutes'), null);
+  assert.deepEqual(humanizeBubbles(['That sounds lovely.'], 'classic'), ['That sounds lovely.']);
+  assert.deepEqual(humanizeBubbles(['that sounds fun.'], 'casual'), ['that sounds fun']);
+});

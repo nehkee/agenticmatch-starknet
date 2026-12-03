@@ -2,6 +2,7 @@ import { aiConfigured, generateSpeech, generateText } from '../server/gemini.js'
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import {
   buildCompanionPrompt,
+  chooseStyle,
   resolveAgent,
   sanitizeContext,
   sanitizeHistory,
@@ -16,7 +17,7 @@ const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 
 /** Breaks paragraph-style bubbles into short texts and removes punctuation people don't text with. */
-export function humanizeBubbles(bubbles) {
+export function humanizeBubbles(bubbles, style = 'casual') {
   const out = [];
   for (let b of bubbles) {
     b = b.replace(/\s*[—–]\s*/g, ', ').replace(/;\s*/g, ', ').replace(/\*[^*]{1,40}\*/g, '').replace(/\s{2,}/g, ' ').trim();
@@ -38,8 +39,17 @@ export function humanizeBubbles(bubbles) {
     }
     if (cur.trim()) out.push(cur.trim());
   }
-  // A trailing period reads stiff in chat.
-  return out.map((b) => b.replace(/(?<![.!?])\.$/, '')).filter(Boolean).slice(0, 5);
+  // A trailing period reads stiff in casual chat; conventional texters keep their punctuation.
+  return out.map((b) => (style === 'casual' ? b.replace(/(?<![.!?])\.$/, '') : b)).filter(Boolean).slice(0, 5);
+}
+
+const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+
+/** Age stated outright in the user's message ("I'm 62 years old", "62 yo"), as a fallback. */
+export function statedAge(text) {
+  const m = String(text || '').match(/\b(\d{2,3})\s*(?:years?\s*old|yrs?\s*old|y\/o|yo)\b/i);
+  const n = m ? Number(m[1]) : NaN;
+  return n >= 13 && n <= 110 ? n : null;
 }
 
 function parseCompanionReply(raw) {
@@ -58,7 +68,11 @@ function parseCompanionReply(raw) {
     parsed.media && parsed.media.scene
       ? { type: parsed.media.type === 'clip' ? 'clip' : 'photo', scene: clip(parsed.media.scene, 300) }
       : null;
+  const age = Math.round(Number(parsed.user_age));
   return {
+    react: REACTIONS.includes(parsed.react) ? parsed.react : null,
+    styleSignal: ['casual', 'classic'].includes(parsed.style_signal) ? parsed.style_signal : null,
+    userAge: age >= 13 && age <= 110 ? age : null,
     heard: parsed.heard ? clip(parsed.heard, 1000) : null,
     replyAs: parsed.reply_as === 'voice' ? 'voice' : 'text',
     posture: clip(parsed.posture, 30) || null,
@@ -105,10 +119,18 @@ export const POST = withErrors(async (request) => {
     // The user's latest turn is a voice note: let the model hear it.
     history[history.length - 1].parts.push({ inlineData: audio });
   }
-  const prompt = buildCompanionPrompt(agent, sanitizeContext(body.context), tier, { voiceIn: Boolean(audio) });
+  const ctx = sanitizeContext(body.context);
+  const userTexts = history.filter((m) => m.role === 'user').map((m) => m.parts[0].text);
+  // Pick up an age stated in this very message so the first reply already fits.
+  ctx.userAge ||= statedAge(userTexts.at(-1));
+  const style = chooseStyle(ctx, userTexts);
+  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style });
   const raw = await generateText(prompt, history, { json: true });
   const reply = parseCompanionReply(raw);
   if (!audio) reply.heard = null;
+  reply.userAge ||= statedAge(reply.heard || userTexts.at(-1));
+  // Confusion about our wording always means: switch to conventional texting for good.
+  if (style === 'classic' && !ctx.detectedStyle && ctx.userAge == null && ctx.userStyle === 'auto') reply.styleSignal = 'classic';
 
   // Images only when the user explicitly asked, and only if their plan includes them.
   const lastUser = reply.heard || [...history].reverse().find((m) => m.role === 'user')?.parts[0].text || '';
@@ -127,6 +149,6 @@ export const POST = withErrors(async (request) => {
       console.error('tts failed:', err?.message);
     }
   }
-  if (!voice) reply.bubbles = humanizeBubbles(reply.bubbles);
-  return json({ ...reply, voice, tier, imageNote, plan: ent.plan.id });
+  if (!voice) reply.bubbles = humanizeBubbles(reply.bubbles, style);
+  return json({ ...reply, style, voice, tier, imageNote, plan: ent.plan.id });
 });

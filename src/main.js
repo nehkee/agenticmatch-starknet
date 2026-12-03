@@ -1184,23 +1184,27 @@ async function renderChatMessages(typing = false) {
     // Bubbles preserve whitespace for text; strip template indentation from media markup.
     if (m.type) inner = inner.replace(/\n\s*/g, '');
 
-    const reactBadge = m.reaction ? `<span class="absolute -bottom-2.5 ${mine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-surface border border-white/15 text-[11px] shadow">${escapeHtml(m.reaction)}</span>` : '';
-    const replyBtn = `<button onclick="setReplyQuote('${m.id}')" aria-label="Reply" class="opacity-35 hover:opacity-100 text-[10px] text-slate-400 px-1">↩</button>`;
+    // Reactions: yours (m.reaction) and the companion's (m.agentReaction), shown as badges.
+    const badges = [m.reaction, m.agentReaction].filter(Boolean);
+    const reactBadge = badges.length
+      ? `<span class="absolute -bottom-3 ${mine ? 'left-2' : 'right-2'} flex gap-0.5 px-1.5 py-0.5 rounded-full bg-surface border border-white/15 text-[12px] leading-none shadow pop-in">${badges.map(escapeHtml).join('')}</span>`
+      : '';
+    const extraGap = badges.length ? 'mb-2' : '';
 
     if (mine) {
       html += `
-        <div class="${mt} flex justify-end items-end gap-1.5 w-full">
-          ${replyBtn}
-          <div class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-br-[6px] bg-gradient-to-br from-coral to-pink-600 text-white text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-md">${inner}${reactBadge}</div>
+        <div class="msg-row ${mt} ${extraGap} flex justify-end items-end gap-1.5 w-full" data-mid="${m.id}">
+          <span class="swipe-hint text-slate-400 text-xs opacity-0">↩</span>
+          <div data-mid="${m.id}" class="msg-bubble relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-br-[6px] bg-gradient-to-br from-coral to-pink-600 text-white text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-md">${inner}${reactBadge}</div>
         </div>
         ${!sameNext ? `<div class="text-[9px] text-slate-500 text-right mt-1 pr-1">${timeStr}</div>` : ''}`;
     } else {
       const avatarCol = !sameNext ? imgTag(a.photo, a.name, 'w-[26px] h-[26px] rounded-full object-cover shrink-0 border border-white/15 bg-surface') : '<div class="w-[26px] shrink-0"></div>';
       html += `
-        <div class="${mt} flex justify-start items-end gap-2 w-full">
+        <div class="msg-row ${mt} ${extraGap} flex justify-start items-end gap-2 w-full" data-mid="${m.id}">
+          <span class="swipe-hint text-slate-400 text-xs opacity-0 -mr-1">↩</span>
           ${avatarCol}
-          <div ondblclick="toggleReaction('${m.id}')" class="relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 text-slate-100 text-[13px] leading-relaxed break-words whitespace-pre-wrap select-none">${inner}${reactBadge}</div>
-          ${replyBtn}
+          <div data-mid="${m.id}" class="msg-bubble relative inline-block w-fit max-w-[78%] min-w-[44px] px-3.5 py-2.5 rounded-[20px] rounded-bl-[6px] bg-white/[0.09] border border-white/10 text-slate-100 text-[13px] leading-relaxed break-words whitespace-pre-wrap">${inner}${reactBadge}</div>
         </div>
         ${!sameNext ? `<div class="text-[9px] text-slate-500 mt-1 pl-9">${timeStr}</div>` : ''}`;
     }
@@ -1235,12 +1239,139 @@ function clearReplyQuote() {
   $('replyQuoteBar').classList.add('hidden');
 }
 
-async function toggleReaction(msgId) {
+const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+
+async function setReaction(msgId, emoji) {
   if (!ui.activeChatId) return;
   await updateStoredMessage(ui.activeChatId, msgId, (m) => {
-    m.reaction = !m.reaction ? '❤️' : m.reaction === '❤️' ? '🔥' : null;
+    m.reaction = m.reaction === emoji ? null : emoji;
   });
+  navigator.vibrate?.(8);
+  closeReactMenu();
   renderChatMessages();
+}
+
+function openReactMenu(msgId, bubble) {
+  const m = (ui.decryptedCache[ui.activeChatId] || []).find((x) => x.id === msgId);
+  if (!m) return;
+  const menu = $('reactMenu');
+  menu.innerHTML = `
+    <div class="flex items-center gap-1 px-2 py-1.5 rounded-full bg-surface/95 border border-white/15 shadow-2xl backdrop-blur">
+      ${REACTIONS.map((e) => `<button onclick="setReaction('${msgId}','${e}')" class="w-9 h-9 rounded-full text-xl flex items-center justify-center transition hover:scale-125 ${m.reaction === e ? 'bg-white/15' : ''}">${e}</button>`).join('')}
+    </div>
+    <div class="mt-1.5 flex gap-1.5 justify-center">
+      <button onclick="replyFromMenu('${msgId}')" class="px-3 py-1.5 rounded-full bg-surface/95 border border-white/15 text-[11px] font-bold">Reply</button>
+      ${m.text ? `<button onclick="copyMessage('${msgId}')" class="px-3 py-1.5 rounded-full bg-surface/95 border border-white/15 text-[11px] font-bold">Copy</button>` : ''}
+    </div>`;
+  menu.classList.remove('hidden');
+  const r = bubble.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  const top = r.top - h - 8 > 60 ? r.top - h - 8 : Math.min(window.innerHeight - h - 8, r.bottom + 8);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  bubble.classList.add('bubble-focus');
+  navigator.vibrate?.(12);
+}
+
+function closeReactMenu() {
+  $('reactMenu')?.classList.add('hidden');
+  document.querySelectorAll('.bubble-focus').forEach((b) => b.classList.remove('bubble-focus'));
+}
+
+function replyFromMenu(msgId) {
+  closeReactMenu();
+  setReplyQuote(msgId);
+}
+
+function copyMessage(msgId) {
+  const m = (ui.decryptedCache[ui.activeChatId] || []).find((x) => x.id === msgId);
+  closeReactMenu();
+  if (m?.text) navigator.clipboard?.writeText(m.text).then(() => showToast('Copied'));
+}
+
+/**
+ * Message gestures (delegated on the chat list):
+ *  - long-press or right-click: reaction bar + Reply/Copy
+ *  - double-tap: ❤️
+ *  - swipe right: reply
+ */
+function initMessageGestures() {
+  const box = $('chatMessages');
+  let g = null;
+  let lastTap = { id: null, at: 0 };
+  const LONG_PRESS = 420;
+  const SWIPE = 64;
+
+  box.addEventListener('pointerdown', (e) => {
+    const bubble = e.target.closest('.msg-bubble');
+    if (!bubble || e.target.closest('button, a, input') || e.button > 0) return;
+    const row = bubble.closest('.msg-row');
+    g = { id: bubble.dataset.mid, bubble, row, x: e.clientX, y: e.clientY, dx: 0, moved: false, swiping: false, longPressed: false };
+    g.timer = setTimeout(() => {
+      if (g && !g.moved) {
+        g.longPressed = true;
+        openReactMenu(g.id, bubble);
+      }
+    }, LONG_PRESS);
+  });
+
+  box.addEventListener('pointermove', (e) => {
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      g.moved = true;
+      clearTimeout(g.timer);
+    }
+    if (!g.swiping && dx > 12 && Math.abs(dy) < Math.abs(dx)) g.swiping = true;
+    if (g.swiping) {
+      g.dx = Math.max(0, Math.min(90, dx));
+      g.row.style.transition = 'none';
+      g.row.style.transform = `translateX(${g.dx}px)`;
+      const hint = g.row.querySelector('.swipe-hint');
+      if (hint) hint.style.opacity = String(Math.min(1, g.dx / SWIPE));
+    }
+  });
+
+  const end = () => {
+    if (!g) return;
+    clearTimeout(g.timer);
+    const { id, row, swiping, dx, moved, longPressed, bubble } = g;
+    g = null;
+    if (swiping) {
+      row.style.transition = 'transform .22s cubic-bezier(.22,1,.36,1)';
+      row.style.transform = '';
+      const hint = row.querySelector('.swipe-hint');
+      if (hint) hint.style.opacity = '0';
+      if (dx >= SWIPE) {
+        navigator.vibrate?.(10);
+        setReplyQuote(id);
+      }
+      return;
+    }
+    if (moved || longPressed) return;
+    // Double-tap to heart.
+    const now = Date.now();
+    if (lastTap.id === id && now - lastTap.at < 320) {
+      lastTap = { id: null, at: 0 };
+      bubble.classList.add('heart-burst');
+      setReaction(id, '❤️');
+    } else lastTap = { id, at: now };
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  box.addEventListener('contextmenu', (e) => {
+    const bubble = e.target.closest('.msg-bubble');
+    if (!bubble) return;
+    e.preventDefault();
+    openReactMenu(bubble.dataset.mid, bubble);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('#reactMenu') && !e.target.closest('.msg-bubble')) closeReactMenu();
+  });
+  box.addEventListener('scroll', closeReactMenu, { passive: true });
 }
 
 let currentAudio = null;
@@ -1422,12 +1553,25 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
           bondLabel: bond.label,
           humanName: v.human?.name || (v.kind === 'guest' ? v.label : ''),
           humanVibe: v.human?.vibe || '',
+          userAge: v.profile?.age ?? null,
+          userStyle: v.profile?.stylePref || 'auto',
+          detectedStyle: v.profile?.detectedStyle || null,
         },
       },
       sessionToken(),
     );
 
     if (res.posture) v.eqPosture[agentId] = res.posture;
+    // Remember how this person likes to text, across every companion. Classic is permanent.
+    const prof = (v.profile ||= { stylePref: 'auto' });
+    if (res.userAge) prof.age = res.userAge;
+    if (res.styleSignal === 'classic') prof.detectedStyle = 'classic';
+    else if (res.styleSignal === 'casual' && prof.detectedStyle !== 'classic') prof.detectedStyle = 'casual';
+    // The companion sometimes reacts to your latest message.
+    if (res.react) {
+      const lastMine = [...(await getDecryptedMessages(agentId))].reverse().find((m) => m.from === 'me');
+      if (lastMine) await updateStoredMessage(agentId, lastMine.id, (m) => { m.agentReaction = res.react; });
+    }
     if (res.new_activity) v.activities[agentId] = res.new_activity;
     for (const fact of res.new_memories || []) {
       const mems = (v.memories[agentId] ||= []);
@@ -1610,6 +1754,7 @@ function renderMemoryDrawer() {
   $('memBondXp').textContent = `${xp} XP`;
   $('memBondBar').style.width = `${Math.max(8, bond.pct)}%`;
   $('memActivity').textContent = `Right now: ${v.activities[a.id] || a.activity}`;
+  renderStyleChooser();
 
   const mems = v.memories[a.id] || [];
   $('memFactsList').innerHTML = mems.length
@@ -1636,6 +1781,37 @@ function renderMemoryDrawer() {
         )
         .join('')
     : `<div class="col-span-3 text-center py-8 text-xs text-slate-500">Shared photos and clips appear here.</div>`;
+}
+
+const STYLE_OPTIONS = [
+  ['auto', 'Auto', 'Adapts to how you text and your age if you share it.'],
+  ['casual', 'Casual', 'lol, ngl, wyd: relaxed slang and short texts.'],
+  ['balanced', 'Balanced', 'Relaxed but easy to read, light slang only.'],
+  ['classic', 'Classic', 'Full sentences, no slang or abbreviations.'],
+];
+
+function renderStyleChooser() {
+  const v = getVault();
+  if (!v) return;
+  const pref = v.profile?.stylePref || 'auto';
+  $('styleChooser').innerHTML = STYLE_OPTIONS.map(
+    ([id, label]) => `<button onclick="setTextingStyle('${id}')" class="py-1.5 rounded-xl text-[11px] font-bold ${pref === id ? 'bg-coral text-white' : 'bg-white/5 text-slate-300'}">${label}</button>`,
+  ).join('');
+  const detected = v.profile?.detectedStyle;
+  const hint = STYLE_OPTIONS.find(([id]) => id === pref)[2];
+  $('styleHint').textContent = pref === 'auto' && detected === 'classic' ? `${hint} Currently using Classic.` : hint;
+}
+
+function setTextingStyle(id) {
+  const v = getVault();
+  if (!v) return;
+  const prof = (v.profile ||= { stylePref: 'auto' });
+  prof.stylePref = id;
+  // Choosing Auto again lets the companions re-learn your style from scratch.
+  if (id === 'auto') prof.detectedStyle = null;
+  saveAppData();
+  renderStyleChooser();
+  showToast(id === 'auto' ? 'Companions will adapt to how you text' : `Texting style: ${STYLE_OPTIONS.find(([k]) => k === id)[1]}`);
 }
 
 function addManualMemory(e) {
@@ -1960,7 +2136,10 @@ Object.assign(window, {
   sendHumanChatMessage,
   setReplyQuote,
   clearReplyQuote,
-  toggleReaction,
+  setReaction,
+  replyFromMenu,
+  copyMessage,
+  setTextingStyle,
   playVoiceNote,
   toggleTranscript,
   openMessageMedia,
@@ -1989,6 +2168,7 @@ Object.assign(window, {
   await ensureE2eeKey();
   initStudioPresets();
   initDrag();
+  initMessageGestures();
   updateHeaderUI();
   renderCard();
   renderLedger();

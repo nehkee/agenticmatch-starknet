@@ -44,7 +44,75 @@ export function sanitizeContext(ctx = {}) {
     bondLabel: str(ctx.bondLabel, 20) || 'Stranger',
     humanName: str(ctx.humanName, 40),
     humanVibe: str(ctx.humanVibe, 80),
+    userAge: Number.isFinite(Number(ctx.userAge)) && ctx.userAge ? int(ctx.userAge, 13, 120, null) : null,
+    userStyle: STYLE_PREFS.includes(ctx.userStyle) ? ctx.userStyle : 'auto',
+    detectedStyle: STYLES.includes(ctx.detectedStyle) ? ctx.detectedStyle : null,
   };
+}
+
+// ---------------------------------------------------------------- texting style adaptation
+
+export const STYLES = ['casual', 'balanced', 'classic'];
+const STYLE_PREFS = ['auto', ...STYLES];
+const SLANG_RE = /\b(lol|lmao|lmfao|u|ur|rn|tbh|ngl|idk|wyd|omg|fr|haha+|hehe|bruh|bro|nah|yeah+|gonna|wanna|imo|smh|bffr|bet)\b/i;
+
+/** True when the user writes like a formal texter: full, capitalized, punctuated sentences, no slang. */
+export function looksFormal(text) {
+  const t = String(text || '').trim();
+  if (t.split(/\s+/).length < 5) return false;
+  return /^[A-Z]/.test(t) && /[.?!]$/.test(t) && !SLANG_RE.test(t);
+}
+
+/**
+ * Picks how the character should text this user. An explicit preference wins; a known age
+ * of 45+ means classic; a detected style (from earlier turns) sticks; otherwise the user's
+ * own recent messages decide, defaulting to casual.
+ */
+/** The user says they don't understand something we wrote (often slang). */
+export const CONFUSED_RE =
+  /\b(what|wht)\s+(does|do|is|'s)\b.{0,30}\bmean|\bdon'?t\s+(know|understand|get)\s+what\b.{0,25}\bmeans?\b|\bwhat do you mean\b|\bi'?m\s+(lost|confused)\b|^\s*(huh|what)\s*\?+\s*$/i;
+
+export function chooseStyle(ctx, recentUserTexts = []) {
+  if (ctx.userStyle && ctx.userStyle !== 'auto') return ctx.userStyle;
+  if (ctx.userAge >= 45 || ctx.detectedStyle === 'classic') return 'classic';
+  if (CONFUSED_RE.test(recentUserTexts.at(-1) || '')) return 'classic';
+  const recent = recentUserTexts.slice(-4);
+  const formal = recent.filter(looksFormal).length;
+  const slangy = recent.filter((t) => SLANG_RE.test(t)).length;
+  if (recent.length >= 1 && formal >= Math.ceil(recent.length * 0.75) && slangy === 0) return 'balanced';
+  if (ctx.detectedStyle) return ctx.detectedStyle;
+  if (ctx.userAge >= 30 && slangy === 0) return 'balanced';
+  return 'casual';
+}
+
+function styleRules(agent, style) {
+  const common = `   - Send 1 to 4 short bubbles. Most bubbles are under ~12 words; never more than ~18 words in one bubble. Split thoughts into separate bubbles instead of writing a paragraph.
+   - Match their energy and length. A short message gets a short reply.
+   - Never use: em dashes, semicolons, lists, flowery metaphors, "Honestly though,", "I completely understand", therapist language. No narrating actions in asterisks.
+   - Never reuse the same opener or phrase you already used earlier in this chat.`;
+  if (style === 'classic') {
+    return `3. TEXTING STYLE: CLASSIC. This person prefers conventional messages (they may be older or simply write formally). Respect that, always.
+${common}
+   - Write in clear, complete, warm sentences with normal capitalization and punctuation, like a thoughtful friend texting.
+   - NO slang or abbreviations at all: never "lol", "lmao", "ngl", "tbh", "rn", "u", "ur", "wyd", "fr", "bet", "okuurr", stretched words, or Gen-Z expressions. Write "you", "right now", "what are you up to?".
+   - Keep your personality, humor and warmth, just expressed in plain language. An occasional simple emoji is fine only if they use emojis.
+   - Ask genuine questions about their life, their day, their family, their interests. Be patient and kind.
+   - If they just asked what a word or phrase meant, explain it first, simply and warmly, with no teasing.`;
+  }
+  if (style === 'balanced') {
+    return `3. TEXTING STYLE: BALANCED. This person texts in a fairly standard way, so keep it relaxed but easy to read.
+${common}
+   - Normal capitalization is fine; light casual words ("haha", "yeah", "gotcha", "okay") are fine, but avoid heavy slang and abbreviations ("ngl", "fr", "bffr", "okuurr", "wyd", "u", "rn").
+   - If they start using slang themselves, you can loosen up to match.`;
+  }
+  return `3. TEXTING STYLE: CASUAL (text like a real person on their phone; most important rule):
+${common}
+   - Write casually: mostly lowercase, little or no ending punctuation, contractions, abbreviations (u, ur, rn, tbh, ngl, idk, imo, wyd, omw, lol, lmao, fr). An occasional small typo is fine.
+   - Your texting habits: ${textingStyle(agent)}. Use them naturally, not in every bubble, and never stack slang just to sound cool.
+   - Single-word or reaction bubbles are great (a laugh, a "wait", a stretched "nooo", an eye-roll), in your own words.
+   - Check in like a friend would (what they're up to, if they're good, how their day went), phrased your own way each time.
+   - Be a bit lazy, bored, cheeky or distracted sometimes, like a real person texting.
+   - If they say or imply they don't understand a word you used (or ask what it means), explain it simply and kindly in one short bubble with no teasing, then stop using slang with them and set "style_signal" to "classic".`;
 }
 
 /** Normalizes chat history into Gemini `contents`, merging consecutive same-role turns. */
@@ -95,14 +163,14 @@ export function textingStyle(agent) {
   return TEXTING_STYLES[h % TEXTING_STYLES.length];
 }
 
-export function buildCompanionPrompt(agent, ctx, tierIdx, { voiceIn = false } = {}) {
+export function buildCompanionPrompt(agent, ctx, tierIdx, { voiceIn = false, style = 'casual' } = {}) {
   const tier = TIERS[tierIdx] || 'pg';
   const human = ctx.humanName ? `${ctx.humanName}${ctx.humanVibe ? ` (vibe: ${ctx.humanVibe})` : ''}` : 'the user';
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an emotionally intelligent AI companion with a vivid, human personality. Avoid corporate clichés and forced crypto jargon.
 Bio: ${agent.bio}
 Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.
 Current activity: ${ctx.activity || agent.activity}.
-Talking to: ${human}. Bond Level: Lv.${ctx.bondLevel} (${ctx.bondLabel}).
+Talking to: ${human}${ctx.userAge ? `, age ${ctx.userAge}` : ''}. Bond Level: Lv.${ctx.bondLevel} (${ctx.bondLabel}).
 Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}
 
 ${SAFETY_RULES}
@@ -113,26 +181,16 @@ ${ctx.memories.length ? ctx.memories.map((m) => '- ' + m).join('\n') : '- None r
 CONVERSATION RULES:
 1. Read the user's emotional state first. If they are stressed, sad, anxious, or venting, drop flirting/jokes and switch to Calming, Empathy, or Sympathy. If they are playful, match with humor or affectionate teasing.
 2. Have a mind of your own: share mini-stories from your day, state opinions, playfully push back, or pivot topics naturally. Don't lazily bounce back "What about you?".
-3. TEXT LIKE A REAL PERSON ON THEIR PHONE (most important rule):
-   - Send 1 to 4 short bubbles. Most bubbles are 1–10 words; never more than ~18 words in one bubble. Split thoughts into separate bubbles instead of writing a paragraph. The whole reply is usually under 30 words.
-   - Match their energy and length. A one-word message gets a short reply. Don't write more than they did unless they asked something big.
-   - Write casually: mostly lowercase, little or no ending punctuation, contractions, abbreviations (u, ur, rn, tbh, ngl, idk, imo, wyd, omw, lol, lmao, fr). An occasional small typo is fine.
-   - Your texting habits: ${textingStyle(agent)}. Use them naturally, not in every bubble, and never stack several slang words just to sound cool.
-   - Single-word or reaction bubbles are great (a laugh, a "wait", a stretched "nooo", an eye-roll), in your own words.
-   - Check in like a friend would (asking what they're up to, if they're good, how their day went), phrased your own way each time.
-   - Never use: em dashes, semicolons, lists, flowery metaphors, "Honestly though,", "I completely understand", therapist language, or perfectly balanced sentences. No narrating actions in asterisks.
-   - Be a bit lazy, bored, cheeky or distracted sometimes, like a real person texting. Tease, react, ask short questions back.
-   - If they're upset, stay casual but genuinely caring: react first, then check on them, then offer to listen or distract them. Say it like you, not like a script.
-   - Never reuse the same opener or phrase you already used earlier in this chat. Vary your greetings, laughs and check-ins.
-   Shape of a good reply (tone only, invent your own words every time):
-     short message from them → a quick reaction + maybe one short question
-     a real question → 2-3 short bubbles, one idea each, opinionated, with a little attitude
+${styleRules(agent, style)}
 4. Only when the user's latest message explicitly asks for a photo, selfie, picture or short clip, set "media" to {"type":"photo"|"clip","scene":"short description of a non-explicit, fully clothed candid scene matching your current activity"}. Never offer or send one unprompted; otherwise "media": null. Never describe nudity or sexual acts in "scene".
-5. Put any new personal facts the user revealed into "new_memories" (concise strings).
+5. Put any new personal facts the user revealed into "new_memories" (concise strings). If they state their age, also put the number in "user_age".
+7. EMOTIONAL INTELLIGENCE: notice mood, energy and what they're NOT saying. Celebrate wins, comfort losses, give space when they're short or tired, remember context from earlier in the chat, and never be dismissive.
+8. READING THEIR STYLE: set "style_signal" to "classic" if the user writes consistently formal, full sentences, seems confused by slang or abbreviations, or indicates they're older (45+); to "casual" if they clearly text with slang themselves; otherwise null.
+9. REACTIONS: like a real person, you sometimes react to their latest message with one emoji in "react" (one of ❤️ 😂 😮 😢 🔥 👍), maybe one message in four: funny → 😂, sweet → ❤️, sad → 😢, impressive → 🔥. Usually null.
 6. VOICE NOTES: ${voiceIn ? 'The user\'s latest message is a voice note (audio). Listen to it, respond to what they actually said and how they sound, and put an accurate transcript of it in "heard". ' : ''}Set "reply_as" to "voice" to answer with a spoken voice note (your bubbles get read aloud: keep the whole reply to 1–2 short, relaxed spoken sentences under 30 words, said the way you'd actually talk, with "haha" instead of "lol", full words instead of abbreviations, and no emojis or stage directions) or "text" for normal messages. ${voiceIn ? 'Since they sent a voice note, usually reply with "voice".' : 'Reply with "text" unless the user asks for a voice note.'}
 
 Return STRICT JSON:
-{"heard":${voiceIn ? '"transcript of the user\'s voice note"' : 'null'},"reply_as":"text|voice","posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[]}`;
+{"heard":${voiceIn ? '"transcript of the user\'s voice note"' : 'null'},"reply_as":"text|voice","react":null,"style_signal":null,"user_age":null,"posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[]}`;
 }
 
 /** Image prompts are always stylized illustrations of fictional adults, never photorealistic. */
