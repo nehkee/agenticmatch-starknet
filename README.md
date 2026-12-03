@@ -1,6 +1,6 @@
 # AgenticMatch
 
-A mobile-first web app where people text, voice-note and swipe with AI companions. Users can sign in with Google, a Starknet wallet or an EVM wallet (or stay a guest), and subscribe in crypto across five networks.
+A mobile-first web app where people text, voice-note and swipe with AI companions. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
 
 **Live:** https://agenticmatch-starknet.vercel.app
 
@@ -37,10 +37,11 @@ A mobile-first web app where people text, voice-note and swipe with AI companion
 | **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. |
 | **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
 | **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance. |
-| **Tips (Starknet)** | Tip a companion in STRK to unlock chat tiers (Flirty, Dirty, After-hours). The tier is recorded on-chain and enforced by the server. |
-| **Studio** | Deploy up to 5 of your own companions per Starknet wallet, as public pool agents or private companions, with an AI-generated illustrated portrait or a preset avatar. |
-| **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. |
-| **Ledger** | Your real Starknet transactions with explorer links, plus protocol and service status. |
+| **Tips** | A 🎁 button in every chat. Pick an amount ($3 / $8 / $15 / $25 or custom, $1–$200) and approve the payment in your wallet. $3 unlocks Flirty chats with that companion, $8 Dirty, $15 After hours. Card payments come later. |
+| **Texting first** | Companions can send a follow-up later ("how did the exam go??"), delivered as a push notification. At most 3 a day, never 23:00–08:00, encrypted so the server can't read it. Off until the user allows it. |
+| **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
+| **Studio** | Create up to 5 of your own companions for **300 credits each** (signed-in users). A guided personality description with an ✨ Improve-with-AI rewrite, 9 temperament dials, texting style, relationship, love language, interests, daily life and a choice of 6 voices plus an optional accent. |
+| **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. |
 
 **Every companion has their own voice.** Each one has a cast base voice plus a fixed accent and manner (e.g. "warm Nigerian-British accent, confident, quick laugh"), used for both voice notes and calls (`src/data/voices.js`).
 
@@ -54,23 +55,25 @@ The app is **18+ only**. An age gate is shown on first visit, and every characte
 Browser (Vite + Tailwind)                      Vercel serverless functions (api/ + server/)
 ┌──────────────────────────────┐   HTTPS   ┌──────────────────────────────────────────────┐
 │ src/main.js   app & chat UI  │ ────────▶ │ /api/chat     prompts, style, tiers → Gemini   │
-│ src/billing.js  checkout     │           │ /api/image    illustrated images → Gemini      │
-│ src/voice.js  record/playback│           │ /api/session  sign-in: Starknet, EVM, Google   │
-│ src/lib/*     chain, wallets │           │ /api/billing  plans, quotes, on-chain verify   │
-└──────┬─────────────┬─────────┘           │ /api/health   what's configured                │
-       │             │                     └───────┬──────────────┬──────────────┬─────────┘
+│ src/billing.js  checkout,tips│           │ /api/image    illustrated images → Gemini      │
+│ src/keys.js   E2EE keys      │           │ /api/session  sign-in: Starknet, EVM, Google   │
+│ src/sync.js   encrypted sync │           │ /api/billing  quotes, tips, credits, verify    │
+│ src/nudges.js text-me-first  │           │ /api/sync     encrypted blobs only             │
+│ public/sw.js  notifications  │           │ /api/push     web push + encrypted follow-ups  │
+└──────┬─────────────┬─────────┘           └───────┬──────────────┬──────────────┬─────────┘
        │             │ wallet signs                │              │              │
        ▼             ▼                             ▼              ▼              ▼
- Starknet contract   Payments go straight     Google Gemini   Supabase       Public chain RPCs
- (tips, agents,      to your addresses on     (text, voice,   (subscriptions, (Starknet, Ethereum,
-  identity)          5 networks                images)        usage, payments) Base, Solana, BTC)
+ Tier contract       Payments go straight     Google Gemini   Supabase        Public chain RPCs
+ (older tips)        to your addresses on     (text, voice,   (billing, unlocks, (Starknet, Ethereum,
+                     5 networks                images)        ciphertext only)  Base, Solana, BTC)
 ```
 
 Key ideas:
 
 - **The Gemini key never reaches the browser.** All AI calls go through `/api/*`. Prompts are built on the server, so users can't rewrite the rules.
 - **Paid things are enforced server-side.**
-  - The chat tier comes from the Starknet contract (`unlocked_tier`) after the user signs in with their wallet.
+  - The chat tier is the higher of what the user unlocked with tips (Supabase `unlocks`, written only when a verified tip payment is claimed) and the older on-chain tier from the contract. The client's claimed tier is never used.
+  - Creating a companion spends credits on the server before the companion is saved.
   - Subscriptions and daily photo/message limits live in Supabase and are checked on every request.
 - **Payments are verified on-chain.**
   - The server quotes the USD price in the chosen coin and holds it for 30 minutes.
@@ -84,8 +87,11 @@ Key ideas:
 ```
 index.html                  Page layout (markup only; all logic is in src/)
 src/
-  main.js                   App: pool, chats, stories, memory, studio, ledger, sign-in, reactions
-  billing.js                Upgrade sheet: plans, wallet-first checkout, QR fallback
+  main.js                   App: pool, chats, stories, memory, studio, sign-in, reactions, privacy & sync UI
+  billing.js                Upgrade sheet + tip sheet: plans, credits, tips, wallet-first checkout, QR fallback
+  keys.js                   Chat keys (non-extractable, IndexedDB), recovery codes, wallet unlock, sealing
+  sync.js                   End-to-end encrypted sync of chats, memories, profile and companions
+  nudges.js                 "Text me first": schedules encrypted follow-ups, push subscription, inbox
   voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
   style.css                 Tailwind v4 theme + custom animations
   data/agents.js            The 50 house companions (shared with the server)
@@ -95,13 +101,14 @@ src/
     chain.js                Starknet: get-starknet connect, contract reads, multicalls
     payers.js               Pay from Starknet, EVM (MetaMask/Rabby/Coinbase) or Solana (Phantom/Solflare/Backpack)
     payments.js             Accepted networks/coins, token addresses, address formats
-    plans.js                Plan definitions, free-tier allowance, photo-request detection
+    plans.js                Plans, credits, tip amounts/tiers, companion price, photo-request detection
+    persona.js              Studio personality: dials, style choices, voices (shared with the server)
     networks.js             Starknet networks, RPCs, house handles, tiers
     amounts.js              Exact STRK amount parsing/formatting
     siws.js                 "Sign in with Starknet" typed data (SNIP-12)
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
-  chat.js  image.js  session.js  billing.js  health.js
+  chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  health.js
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
   gemini.js                 Gemini text, image and text-to-speech clients
@@ -121,7 +128,8 @@ scripts/
   generate-avatars.mjs      Regenerate the illustrated avatars
 public/
   avatars/                  50 companion avatars + 8 Studio presets (SVG)
-  favicon.svg
+  favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
+  sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
 vite.config.js              Build config + local /api dev server
 vercel.json                 Vercel build, function and security-header settings
@@ -143,7 +151,8 @@ npm run build                  # production build into dist/
 ```
 
 The app degrades gracefully when parts aren't configured:
-- **No contract address:** swiping, chats and voice notes still work, and on-chain actions say "not deployed".
+- **No contract address:** everything works; only the older contract tiers are skipped.
+- **No VAPID keys:** "text me first" messages still arrive when the app is opened, just without notifications.
 - **No Supabase:** subscriptions show as unavailable.
 - **No Gemini key:** chat shows a clear "AI not configured" message.
 
@@ -170,6 +179,8 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 | `PAY_TO_STARKNET`, `PAY_TO_EVM`, `PAY_TO_SOLANA`, `PAY_TO_BITCOIN` | server | Your receiving addresses. A network appears at checkout only when its address is set. |
 | `PRICE_BUDDY_USD`, `PRICE_COMPANION_USD` | server | Optional price overrides (default 4.99 / 8.99) |
 | `FREE_DAILY_MESSAGES` | server | Free users' daily message allowance (default 20, or `unlimited`) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | server | Web push keys for "text me first" notifications (generate with `npx web-push generate-vapid-keys`; subject is a `mailto:` or https URL) |
+| `CRON_SECRET` | server | Shared secret the database scheduler sends (header `x-cron-secret`) when it asks `/api/push` to deliver due follow-ups |
 | `VITE_GOOGLE_CLIENT_ID` | public | Google OAuth web client ID ("Continue with Google") |
 | `VITE_CONTRACT_ADDRESS_SEPOLIA` / `_MAINNET` | public | Deployed AgenticMatch contract |
 | `VITE_DEFAULT_NETWORK` | public | `sepolia` or `mainnet` for read-only data before a wallet connects |
@@ -183,7 +194,9 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 
 **App (Vercel).** The project `agenticmatch-starknet` builds with `vite build` and serves `dist/` plus the functions in `api/`. Push to the connected branch, or redeploy from the Vercel dashboard.
 
-**Subscription database (Supabase).** It uses three private tables (`subscriptions`, `payments`, `usage_daily`) with row-level security on and no policies, plus functions named `am_status`, `am_record_payment`, `am_consume` and `am_usage`. Those functions only run when called with `DB_API_SECRET`; the database stores its SHA-256 hash.
+**Database (Supabase).** All tables are private (row-level security on, no policies) and are only reached through `am_*` functions that check `DB_API_SECRET` (the database stores its SHA-256 hash). See [supabase/README.md](supabase/README.md) for the tables and migrations.
+
+**"Text me first" delivery.** A `pg_cron` job in Supabase calls `POST /api/push` with `{"action":"dispatch"}` and the `x-cron-secret` header every 5 minutes, and runs `am_housekeeping()` daily to delete old data. Without it, follow-ups still arrive the next time the user opens the app.
 
 **Contract (Starknet)** — see [contracts/README.md](contracts/README.md). In short:
 
@@ -230,6 +243,8 @@ USDT on Base is deliberately excluded: Tether doesn't officially issue it there.
 
 Money goes straight from the user's wallet to your addresses. The app never holds funds and never asks for spending approvals.
 
+**Tips** use the same checkout. They're $1–$200 in whole cents, can't be paid in STRK or on Bitcoin (STRK stays on the subscription page only), and the claimed amount must match the quote exactly. A verified tip records the unlocked tier for that companion in Supabase (`unlocks`); it only ever goes up.
+
 ---
 
 ## Credits and voice calls
@@ -243,6 +258,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 - **What credits buy:**
   - Voice calls: 10 credits a minute.
   - Extra photos beyond the plan's daily allowance: 10 credits each.
+- **Creating a companion in the Studio: 300 credits** (about $2.50–$3.00 depending on the pack). It's a one-off cost with almost no running cost to us (the description is only a little extra prompt text), so it is close to pure margin while costing less than a month of either plan. Max 5 companions per user, 10 creations a day.
 - **Subscription bonus:** Buddy adds 100 credits with each payment, Companion adds 300.
 - **Expiry:** each purchase expires 60 days after it was bought, and the oldest credits are spent first. Topping up never shortens existing credits.
 - **How calls are metered:**
@@ -258,8 +274,8 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 | Method | What it unlocks | How it's verified |
 | --- | --- | --- |
 | **Continue with Google** | Chats, voice notes, subscriptions on any device | Google ID token checked against Google's keys, your client ID, issuer and expiry |
-| **Starknet wallet** (Ready, Braavos) | Everything, including tips, Studio and on-chain identity | SNIP-12 signed message, checked by the account contract |
-| **EVM wallet** (MetaMask, Rabby, Coinbase) | Chats, voice notes, subscriptions | Sign-In-with-Ethereum message (`personal_sign`), verified server-side |
+| **Wallet** (Ready, Braavos) | Everything | SNIP-12 signed message, checked by the account contract |
+| **EVM wallet** (MetaMask, Rabby, Coinbase) | Everything; can also unlock synced chats on a new device | Sign-In-with-Ethereum message (`personal_sign`), verified server-side |
 | **Guest** | Free chats for 24 h on this device | Anonymous account key kept in the browser (exportable) |
 
 ---
@@ -296,7 +312,9 @@ Money goes straight from the user's wallet to your addresses. The app never hold
   - Crisis messages get genuine care and a pointer to help.
   - A companion never claims to be human when sincerely asked.
   - Companions never ask for money, keys or passwords.
-- **Chat tiers.** Flirty, Dirty and After-hours are unlocked by on-chain tips, verified by the server, never taken from the client.
+- **Chat tiers.** Flirty, Dirty and After-hours are unlocked by tips, verified by the server, never taken from the client.
+- **Studio companions** follow the user's description, dials and style choices, but the safety rules above always win. Everything from the Studio is re-validated and length-limited on the server.
+- **Texting first.** When it fits, a reply can include a planned follow-up. The app schedules it (encrypted), cancels it if the user writes first, and never sends one at night.
 
 ---
 
@@ -304,21 +322,23 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 
 | Data | Where it lives |
 | --- | --- |
-| Chat history, memories, reactions | The user's browser, encrypted with AES-256-GCM (key stored in the browser) |
-| Voice-note audio | The user's browser (IndexedDB), encrypted with the same key |
-| Age and texting-style preference | The user's browser |
-| Subscriptions, payments (tx hash, amount, payer address), daily usage counts | Supabase (private tables) |
+| Chat history, memories, reactions, companions | The user's devices, encrypted with AES-256-GCM. The key is non-extractable and kept in IndexedDB, not next to the data. |
+| Synced copies (if sync is on) | Supabase `vault_records`: ciphertext only, under random-looking HMAC record ids, so the server can't read content or tell which companion a record belongs to |
+| The sync key | Wrapped (encrypted) with the user's recovery code, and optionally with an EVM wallet signature, in `vault_keys`. The server never sees the code, the signature or the key. |
+| "Text me first" follow-ups | Supabase `nudges`, sealed with the user's key; only their devices (and the notification worker on them) can open them |
+| Voice-note audio | The user's browser (IndexedDB), encrypted with the same key; not synced |
+| Subscriptions, payments (tx hash, amount, payer address), daily usage, tip unlocks | Supabase (private tables) |
 | Messages sent for a reply | Sent over HTTPS to the server and Google Gemini to generate the reply, and not stored by the app server |
 | Google email | Shown in the app only; not stored in the database |
 
-This is **on-device encryption, not end-to-end encryption**, and the app says so in the chat's Encryption panel.
+**What this does and doesn't protect.** Stored chats are end-to-end encrypted: we (the operators) can't read them from the database. But to generate a reply, the current conversation has to be sent to the server and to Gemini in plain text, so it's visible in transit while that reply is made, and the app is served from our domain, so a malicious code update could in principle read chats in the browser. The Privacy & sync panel explains this to users. Losing the recovery code and every signed-in device means the synced chats can't be recovered by anyone.
 
 ---
 
 ## Testing
 
 ```sh
-npm test                         # 25 Node tests
+npm test                         # 38 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -339,6 +359,7 @@ What the tests cover:
   - House companions can't be overridden by the client.
   - Texting-style selection (age, formality, slang confusion, manual setting).
   - Paragraph splitting.
+- **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.
 
@@ -350,16 +371,19 @@ Payment verification was also checked against real mainnet transactions on Ether
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
 - **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.
-- **Companions can't text first yet** (needs web push notifications), **and chats aren't synced across devices yet** (needs server-side storage). Both are next on the roadmap.
+- **iPhone notifications need the app on the Home Screen** (Share → Add to Home Screen), an iOS rule for web apps. Otherwise follow-ups appear when the app is opened.
+- **Wallet unlock for sync is EVM-only.** Other wallets use the recovery code. Voice-note audio isn't synced.
+- **The Content-Security-Policy still allows inline scripts** (the markup uses inline `onclick` handlers). Moving to event listeners would allow a strict CSP.
+- **Some Solana library dependencies have published advisories** (`npm audit`); none affect the code paths used, but they should be upgraded when fixes land.
 
 - **Rate limits are per server instance.** Add a shared store (e.g. Upstash Redis) before heavy traffic.
-- **Chats, age and style preference are stored in the browser,** so they don't follow a user to a new device. Subscriptions do follow them when they sign in with Google or a wallet.
-- **Custom companions from Studio are visible only to their creator.** Only the handle, owner and balance are on-chain.
+- **Without sync, chats stay on the device they were made on.** Guests can't sync.
+- **Custom companions from Studio are visible only to their creator** (and their synced devices).
 - **Smart-contract EVM wallets (EIP-1271) can't sign in yet.**
 - **Phones in a normal browser can't connect a wallet directly yet.** Today they're sent to the wallet's app via the "Open in …" buttons; WalletConnect would add direct pairing.
-- **The Starknet contract isn't deployed to mainnet yet.** Tips and Studio need it, and the arena-pass function in it is unused (the Arena was removed).
+- **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.
 - **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
-- **Card payments aren't supported.** Most card processors restrict adult-content apps.
+- **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Most card processors restrict adult-content apps.
 
 ---
 

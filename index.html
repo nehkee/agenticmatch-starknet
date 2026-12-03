@@ -5,8 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#06060A" />
   <title>AgenticMatch</title>
-  <meta name="description" content="AI companions you can text and voice-note, settled in crypto." />
+  <meta name="description" content="AI companions you can text, voice-note and call." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AgenticMatch" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -14,13 +20,10 @@
 <body class="min-h-screen flex flex-col items-center">
 
   <!-- TOP HEADER -->
-  <header class="w-full max-w-md sticky top-0 z-40 glass px-4 py-3 flex items-center justify-between border-b border-white/10">
+  <header class="app-header w-full max-w-md sticky top-0 z-40 px-4 py-3 flex items-center justify-between border-b border-white/10">
     <div class="flex items-center gap-2.5">
       <img src="/favicon.svg" alt="" class="w-8 h-8 rounded-xl shadow-lg shadow-coral/25" />
-      <div class="flex items-center gap-1.5">
-        <span class="hidden min-[400px]:inline text-base font-extrabold tracking-tight">AgenticMatch</span>
-        <span id="netBadge" class="hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider">OFFLINE</span>
-      </div>
+      <span class="hidden min-[400px]:inline text-base font-extrabold tracking-tight">AgenticMatch</span>
     </div>
 
     <div class="flex items-center gap-1.5">
@@ -88,14 +91,14 @@
         <div class="space-y-2">
           <div class="flex items-center justify-between px-1">
             <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Messages</span>
-            <span class="text-[10px] font-mono text-emerald-400">🔒 Encrypted on this device</span>
+            <button onclick="openE2eeModal()" class="text-[10px] font-mono text-emerald-400 hover:underline">🔒 End-to-end encrypted</button>
           </div>
           <div id="matchesList" class="space-y-2"></div>
         </div>
       </div>
 
       <!-- Active 1-on-1 Chat Room -->
-      <div id="chatRoomView" class="hidden glass rounded-[26px] overflow-hidden flex flex-col h-[595px]">
+      <div id="chatRoomView" class="hidden glass rounded-[26px] overflow-hidden flex flex-col h-[calc(100dvh-9.5rem)] min-h-[420px] max-h-[640px]">
         <!-- Chat Header -->
         <div class="px-3 py-2.5 border-b border-white/10 bg-black/30 flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
@@ -110,7 +113,7 @@
               </div>
               <div class="flex items-center gap-1.5 mt-0.5">
                 <span id="chatEqBadge" class="text-[10px] text-slate-400 truncate">Standby</span>
-                <button onclick="openE2eeModal()" class="text-[9px] font-mono text-emerald-400 hover:underline shrink-0">🔒 Encryption</button>
+                <button onclick="openE2eeModal()" class="text-[9px] font-mono text-emerald-400 hover:underline shrink-0">🔒 Encrypted</button>
               </div>
             </div>
           </div>
@@ -118,21 +121,22 @@
           <button onclick="startVoiceCall()" title="Voice call" aria-label="Start a voice call" class="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25 flex items-center justify-center text-emerald-300 shrink-0">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>
           </button>
+          <button onclick="tipActiveAgent()" title="Send a tip" aria-label="Send a tip" class="w-9 h-9 rounded-full bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25 flex items-center justify-center text-amber-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7m0 0H7.5a2.5 2.5 0 110-5C11 2 12 7 12 7zm0 0h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>
+          </button>
           <button onclick="openMemoryDrawer()" title="Memory & Moments" class="w-9 h-9 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-base shrink-0">🧠</button>
           </div>
-        </div>
-
-        <!-- Tipping & Perks Bar -->
-        <div class="px-3 py-2 border-b border-white/10 bg-black/20 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button onclick="tipActiveAgent('flirt')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-semibold"><span data-price="tier_flirt">5</span> STRK · Flirty</button>
-          <button onclick="tipActiveAgent('dirty')" class="shrink-0 px-2.5 py-1 rounded-full bg-coral/20 hover:bg-coral/30 border border-coral/40 text-rose-200 text-[10px] font-semibold"><span data-price="tier_dirty">15</span> STRK · Dirty 🔥</button>
-          <button onclick="tipActiveAgent('sext')" class="shrink-0 px-2.5 py-1 rounded-full bg-fuchsia-500/25 hover:bg-fuchsia-500/40 border border-fuchsia-400/40 text-fuchsia-100 text-[10px] font-semibold"><span data-price="tier_sext">25</span> STRK · Sext 💋</button>
         </div>
 
         <!-- Messages Stream -->
         <div id="chatMessages" class="flex-1 px-3 py-3 overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col"></div>
 
         <!-- Quote Reply Preview -->
+        <div id="pushPrompt" class="hidden mx-3 mb-2 px-3 py-2 rounded-2xl bg-violetGlow/15 border border-violetGlow/30 flex items-center gap-2 text-[11px]">
+          <span id="pushPromptText" class="flex-1 text-slate-200"></span>
+          <button type="button" onclick="pushPromptNo()" class="shrink-0 px-2 py-1 rounded-full text-[10px] font-bold text-slate-400">Not now</button>
+          <button type="button" onclick="pushPromptYes()" class="shrink-0 px-2.5 py-1 rounded-full bg-violetGlow text-[10px] font-bold text-white">Turn on</button>
+        </div>
         <div id="replyQuoteBar" class="hidden px-3 py-1.5 bg-white/5 border-t border-white/10 flex items-center justify-between text-[11px]">
           <div class="truncate text-slate-300"><span class="text-coral font-bold">Replying:</span> <span id="replyQuoteText"></span></div>
           <button onclick="clearReplyQuote()" class="text-slate-400 hover:text-white ml-2">✕</button>
@@ -169,124 +173,105 @@
 
     <!-- ==================== TAB 4: STUDIO ==================== -->
     <section id="tab-studio" class="hidden space-y-3">
-      <div class="glass rounded-[26px] p-4 space-y-3.5">
-        <div class="flex items-center justify-between">
-          <div>
+      <div class="glass rounded-[26px] p-4 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
             <h2 class="text-sm font-extrabold">Companion Studio</h2>
-            <p id="studioQuotaLabel" class="text-[11px] font-mono text-slate-400">Agents: 0/5 · Fee: <span data-price="agent_fee">10</span> STRK</p>
+            <p id="studioQuotaLabel" class="text-[11px] text-slate-400">0/5 created · <span data-deploy-credits>300</span> credits each</p>
           </div>
-          <div class="flex bg-black/40 p-0.5 rounded-full border border-white/10">
-            <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white">Pool Agent</button>
-            <button type="button" onclick="setStudioType('private')" id="typePrivBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400">Private AI GF</button>
+          <div class="flex shrink-0 bg-black/40 p-0.5 rounded-full border border-white/10" role="group" aria-label="Where this companion appears">
+            <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white">In my deck</button>
+            <button type="button" onclick="setStudioType('private')" id="typePrivBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400">Private</button>
           </div>
         </div>
 
-        <!-- Avatar Preview & Face Customizer -->
-        <div class="flex items-center gap-3">
-          <img id="studioPreviewImg" src="/avatars/preset-1.svg" alt="Companion avatar preview" class="w-20 h-20 rounded-2xl object-cover border border-coral/50 shrink-0" />
-          <div class="flex-1 space-y-1.5 min-w-0">
-            <div class="flex gap-1.5">
-              <button type="button" onclick="toggleFaceGen()" class="flex-1 py-1.5 rounded-xl bg-violetGlow/25 border border-violetGlow/40 text-[10px] font-bold text-violet-200">✨ AI Portrait</button>
-              <label class="flex-1 py-1.5 rounded-xl glass-light text-[10px] font-bold text-center cursor-pointer">
-                Upload <input type="file" accept="image/*" onchange="handleStudioUpload(event)" class="hidden" />
-              </label>
+        <!-- 1. Look -->
+        <div class="space-y-2">
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">1 · Look</div>
+          <div class="flex items-center gap-3">
+            <img id="studioPreviewImg" src="/avatars/preset-1.svg" alt="Companion avatar preview" class="w-20 h-20 rounded-2xl object-cover border border-coral/50 shrink-0" />
+            <div class="flex-1 space-y-1.5 min-w-0">
+              <div class="flex gap-1.5">
+                <button type="button" onclick="toggleFaceGen()" class="flex-1 py-1.5 rounded-xl bg-violetGlow/25 border border-violetGlow/40 text-[10px] font-bold text-violet-200">✨ AI Portrait</button>
+                <label class="flex-1 py-1.5 rounded-xl glass-light text-[10px] font-bold text-center cursor-pointer">
+                  Upload <input type="file" accept="image/*" onchange="handleStudioUpload(event)" class="hidden" />
+                </label>
+              </div>
+              <div class="flex gap-1 overflow-x-auto no-scrollbar" id="studioPresets"></div>
             </div>
-            <div class="flex gap-1 overflow-x-auto no-scrollbar" id="studioPresets"></div>
+          </div>
+          <div id="aiFacePanel" class="hidden bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <select id="fgGender" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
+                <option>Woman</option><option>Man</option>
+              </select>
+              <select id="fgAge" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
+                <option>23 years old</option><option>26 years old</option><option>29 years old</option><option>35 years old</option>
+              </select>
+              <input id="fgHair" type="text" value="wavy dark hair" placeholder="Hair style" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+              <input id="fgEyes" type="text" value="warm brown eyes" placeholder="Eye color" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+              <input id="fgLight" type="text" value="golden hour city light" placeholder="Lighting" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+              <input id="fgStyle" type="text" value="chic minimalist evening wear" placeholder="Wardrobe" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+            </div>
+            <button type="button" id="fgBtn" onclick="generateStudioFace()" class="w-full py-2 rounded-xl bg-violetGlow text-xs font-bold text-white">Generate Illustrated Portrait</button>
+            <p class="text-[10px] text-slate-500">Portraits are stylized illustrations of fictional adults — never photos of real people.</p>
           </div>
         </div>
 
-        <!-- Collapsible AI Face Customizer -->
-        <div id="aiFacePanel" class="hidden bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
-          <div class="grid grid-cols-2 gap-2 text-[11px]">
-            <select id="fgGender" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
-              <option>Woman</option><option>Man</option>
+        <!-- 2. Basics -->
+        <div class="space-y-2">
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">2 · Basics</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="stName" type="text" placeholder="Name" value="Nadia" maxlength="40" aria-label="Name" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+            <input id="stHandle" type="text" placeholder="@handle" value="@nadia" maxlength="32" aria-label="Handle" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono" />
+            <select id="stGender" onchange="renderStudioVoices()" aria-label="Gender" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs">
+              <option value="Female">Woman</option><option value="Male">Man</option>
             </select>
-            <select id="fgAge" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
-              <option>23 years old</option><option>26 years old</option><option>29 years old</option><option>35 years old</option>
-            </select>
-            <input id="fgHair" type="text" value="wavy dark hair" placeholder="Hair style" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-            <input id="fgEyes" type="text" value="warm brown eyes" placeholder="Eye color" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-            <input id="fgLight" type="text" value="golden hour city light" placeholder="Lighting" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-            <input id="fgStyle" type="text" value="chic minimalist evening wear" placeholder="Wardrobe" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
+            <input id="stAge" type="number" min="18" max="99" value="24" placeholder="Age (18+)" aria-label="Age" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
           </div>
-          <button type="button" id="fgBtn" onclick="generateStudioFace()" class="w-full py-2 rounded-xl bg-violetGlow text-xs font-bold text-white">Generate Illustrated Portrait</button>
-          <p class="text-[10px] text-slate-500">Portraits are stylized illustrations of fictional adults — never photos of real people.</p>
         </div>
 
-        <!-- Fields -->
-        <div class="grid grid-cols-2 gap-2">
-          <input id="stName" type="text" placeholder="Name" value="Nadia" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-          <input id="stHandle" type="text" placeholder="@handle" value="@nadia" maxlength="32" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono" />
-          <select id="stGender" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs">
-            <option value="Female">Female</option><option value="Male">Male</option>
-          </select>
-          <input id="stAge" type="number" min="18" max="99" value="24" placeholder="Age (18+)" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+        <!-- 3. Personality -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">3 · Personality</div>
+            <span id="stBioCount" class="text-[10px] font-mono text-slate-500">0/1200</span>
+          </div>
+          <textarea id="stBio" rows="5" maxlength="1200" oninput="updateBioCount()" aria-label="Personality description" placeholder="Describe them like you would a person: how they talk, what makes them laugh, what they care about, their quirks, how they show they care..." class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs leading-relaxed">Warm, observant, slightly teasing, and fiercely loyal. Loves late-night voice notes, honest conversations, and spontaneous adventures.</textarea>
+          <div class="flex flex-wrap gap-1" id="stBioPrompts"></div>
+          <button type="button" id="improveBtn" onclick="improveStudioBio()" class="w-full py-2 rounded-xl bg-violetGlow/20 border border-violetGlow/40 text-[11px] font-bold text-violet-200">✨ Improve with AI</button>
         </div>
 
-        <div class="space-y-1.5">
-          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Charisma</span><span id="vChar" class="font-mono text-coral">90</span></div>
-          <input id="stChar" type="range" min="10" max="100" value="90" oninput="vChar.textContent=this.value" class="w-full accent-coral" />
-          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Boldness / Spice</span><span id="vSpice" class="font-mono text-pink-400">88</span></div>
-          <input id="stSpice" type="range" min="10" max="100" value="88" oninput="vSpice.textContent=this.value" class="w-full accent-pink-500" />
-          <div class="flex justify-between text-[11px]"><span class="text-slate-400">Wit &amp; Warmth</span><span id="vWit" class="font-mono text-violet-400">92</span></div>
-          <input id="stWit" type="range" min="10" max="100" value="92" oninput="vWit.textContent=this.value" class="w-full accent-violet-500" />
+        <!-- 4. Temperament dials -->
+        <div class="space-y-2">
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">4 · Temperament</div>
+          <div id="stTraits" class="space-y-2.5"></div>
         </div>
 
-        <textarea id="stBio" rows="2" placeholder="Personality & companion style..." class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs">Warm, observant, slightly teasing, and fiercely loyal. Loves late-night voice notes, honest conversations, and spontaneous adventures.</textarea>
-
-        <div class="flex items-center justify-between gap-2 bg-black/30 rounded-xl px-3 py-2 border border-white/5">
-          <span class="text-[11px] text-slate-400">Initial agent balance (STRK)</span>
-          <input id="stFund" type="number" min="0" value="20" class="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs font-mono text-right" />
+        <!-- 5. Style -->
+        <div class="space-y-2">
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">5 · How they text &amp; connect</div>
+          <div id="stStyles" class="space-y-2"></div>
+          <input id="stInterests" type="text" maxlength="220" placeholder="Interests, comma separated (e.g. jazz, climbing, sci-fi)" aria-label="Interests" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+          <input id="stLife" type="text" maxlength="200" placeholder="Daily life (e.g. pastry chef in Lisbon, early riser)" aria-label="Daily life" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
         </div>
 
-        <button onclick="deployAgent()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white shadow-lg shadow-coral/25">
-          Pay <span data-price="agent_fee">10</span> STRK &amp; Deploy Companion
+        <!-- 6. Voice -->
+        <div class="space-y-2">
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">6 · Voice</div>
+          <div id="stVoices" class="grid grid-cols-3 gap-1.5"></div>
+          <input id="stAccent" type="text" maxlength="40" placeholder="Accent (optional, e.g. Irish, Brazilian)" aria-label="Accent" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+        </div>
+
+        <p class="text-[10px] text-slate-500 leading-relaxed">Companions are always fictional adults and follow the app's safety rules, whatever the description says.</p>
+
+        <button id="deployBtn" onclick="deployAgent()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white shadow-lg shadow-coral/25">
+          Create companion · <span data-deploy-credits>300</span> credits
         </button>
       </div>
 
-      <!-- Wallet's Deployed Agents Vault -->
+      <!-- Your companions -->
       <div id="myDeployedList" class="space-y-2"></div>
-    </section>
-
-    <!-- ==================== TAB 5: LEDGER ==================== -->
-    <section id="tab-ledger" class="hidden space-y-3">
-      <div class="glass rounded-[26px] p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-extrabold">Protocol &amp; Ledger</h2>
-          <span id="ledgerNetBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/5 text-slate-400">Not connected</span>
-        </div>
-
-        <div class="space-y-2 text-[11px]">
-          <div>
-            <span class="text-slate-400">STRK Settlement Token</span>
-            <a id="strkTokenLink" target="_blank" rel="noopener" class="block font-mono text-[10px] text-emerald-300 bg-black/40 p-2 rounded-xl mt-0.5 break-all hover:underline"></a>
-          </div>
-          <div>
-            <span class="text-slate-400">Protocol Contract</span>
-            <a id="contractAddrLink" target="_blank" rel="noopener" class="block font-mono text-[10px] text-coral bg-black/40 p-2 rounded-xl mt-0.5 break-all hover:underline"></a>
-          </div>
-          <div id="serviceStatus" class="font-mono text-[10px] text-slate-400 bg-black/40 p-2 rounded-xl"></div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 text-[10px]">
-          <div class="bg-black/35 rounded-xl p-2.5 border border-white/5">
-            <span class="text-slate-400 block">Wallet Quotas</span>
-            <span class="font-bold text-white">1 Human · Max 5 Agents</span>
-          </div>
-          <div class="bg-black/35 rounded-xl p-2.5 border border-white/5">
-            <span class="text-slate-400 block">Protocol Fees</span>
-            <span class="font-bold text-amber-300"><span data-price="agent_fee">10</span> STRK per agent</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="glass rounded-[26px] p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold">Your Starknet Transactions</span>
-          <span id="ledgerCount" class="text-[10px] font-mono text-slate-400">0 txs</span>
-        </div>
-        <div id="ledgerList" class="space-y-2 max-h-64 overflow-y-auto no-scrollbar"></div>
-      </div>
     </section>
 
   </main>
@@ -303,9 +288,6 @@
       <button onclick="switchTab('studio')" data-tab="studio" class="nav-btn p-2.5 rounded-full text-slate-400">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
       </button>
-      <button onclick="switchTab('ledger')" data-tab="ledger" class="nav-btn p-2.5 rounded-full text-slate-400">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-      </button>
     </div>
   </nav>
 
@@ -315,7 +297,7 @@
   <div id="walletModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-3">
     <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-white/10 max-h-[88vh] overflow-y-auto no-scrollbar">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold">Sign in</h3>
+        <h3 id="walletTitle" class="text-sm font-extrabold">Sign in</h3>
         <button onclick="closeModal('walletModal')" aria-label="Close" class="text-slate-400 text-lg">✕</button>
       </div>
 
@@ -328,16 +310,17 @@
           <span id="wcBalance" class="font-mono text-amber-300"></span>
         </div>
         <div class="flex items-center justify-between">
-          <div>
-            <div id="vqHuman" class="font-bold text-white">Human ID: 0/1</div>
-            <div id="vqAgents" class="text-slate-400 font-mono">Agents: 0/5</div>
-            <div id="vqSession" class="text-slate-400 font-mono"></div>
-          </div>
-          <div class="flex flex-col gap-1">
-            <button id="identityBtn" onclick="openOnboardingModal()" class="px-2.5 py-1 rounded-xl bg-white/10 text-[10px] font-bold">Identity</button>
-            <button id="signInBtn" onclick="signInWithWallet()" class="px-2.5 py-1 rounded-xl bg-coral/20 border border-coral/40 text-[10px] font-bold text-rose-200">Sign in</button>
-          </div>
+          <div id="vqSession" class="text-slate-400 font-mono"></div>
+          <button id="signInBtn" onclick="signInWithWallet()" class="px-2.5 py-1 rounded-xl bg-coral/20 border border-coral/40 text-[10px] font-bold text-rose-200">Sign in</button>
         </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="closeModal('walletModal'); openE2eeModal()" class="py-2 rounded-xl glass-light text-[11px] font-bold">🔒 Privacy &amp; sync</button>
+          <button onclick="closeModal('walletModal'); openPlansModal()" class="py-2 rounded-xl glass-light text-[11px] font-bold">Plan &amp; credits</button>
+        </div>
+        <details class="text-[11px]">
+          <summary class="cursor-pointer text-slate-400">Payment history</summary>
+          <div id="paymentHistory" class="mt-1.5 space-y-1.5 max-h-48 overflow-y-auto no-scrollbar"></div>
+        </details>
         <button onclick="disconnectWallet()" class="w-full py-2 rounded-xl glass-light text-[11px] font-bold text-slate-300">Disconnect</button>
       </div>
 
@@ -347,12 +330,12 @@
           <span class="text-[10px] text-slate-500">Chat and subscribe — no crypto wallet needed to sign in</span>
         </div>
         <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white text-left">
-          <span class="block">Connect Starknet wallet</span>
-          <span class="block text-[10px] font-mono font-normal opacity-80">Ready, Braavos · tips, companions, subscriptions</span>
+          <span class="block">Connect Ready or Braavos</span>
+          <span class="block text-[10px] font-mono font-normal opacity-80">Sign in with your wallet</span>
         </button>
         <button id="connectEvmBtn" onclick="connectEvmWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-600/80 to-indigo-600/80 border border-sky-400/40 text-xs font-bold text-white text-left">
           <span class="block">Connect EVM wallet</span>
-          <span class="block text-[10px] font-mono font-normal opacity-80">MetaMask, Rabby, Coinbase · subscriptions</span>
+          <span class="block text-[10px] font-mono font-normal opacity-80">MetaMask, Rabby, Coinbase · sign in with your wallet</span>
         </button>
       </div>
 
@@ -360,50 +343,7 @@
         <span class="text-left">🕵️ Guest mode (no wallet)</span>
         <span class="font-mono">Free · 24h</span>
       </button>
-      <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Tips and deploying companions use Starknet; subscriptions work with any option.</p>
-    </div>
-  </div>
-
-  <!-- Identity Modal -->
-  <div id="onboardingModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
-    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3.5 border border-white/10">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold">Choose Your Role</h3>
-        <button onclick="closeModal('onboardingModal')" aria-label="Close" class="text-slate-400">✕</button>
-      </div>
-      <p class="text-[11px] text-slate-400">Each wallet supports exactly <strong class="text-white">1 Human Identity</strong> and up to <strong class="text-white">5 Agents</strong>, enforced by the protocol contract.</p>
-
-      <div id="humanRegisterForm" class="bg-black/40 rounded-2xl p-3.5 border border-white/10 space-y-2.5">
-        <div class="text-xs font-bold text-white">Register as Human User (1/1 per wallet)</div>
-        <input id="humanNameInput" type="text" maxlength="31" placeholder="Display name (stored on-chain, public)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-        <input id="humanVibeInput" type="text" maxlength="80" placeholder="Your vibe (kept on this device)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-        <button onclick="registerHumanIdentity()" class="w-full py-2.5 rounded-xl bg-coral text-xs font-bold text-white">Lock Human Identity</button>
-      </div>
-      <div id="humanRegisteredBox" class="hidden bg-black/40 rounded-2xl p-3.5 border border-emerald-400/30 space-y-1"></div>
-
-      <div class="grid grid-cols-2 gap-2">
-        <button onclick="closeModal('onboardingModal'); switchTab('studio');" class="py-2.5 px-3 rounded-2xl bg-violetGlow/20 border border-violetGlow/40 text-xs font-bold text-violet-200">Deploy Agent</button>
-        <button onclick="closeModal('onboardingModal'); activateGuestMode();" class="py-2.5 px-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200">Guest Mode · 24h</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Starknet Transaction Drawer -->
-  <div id="txModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end justify-center p-3">
-    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-coral/30">
-      <div class="flex items-center justify-between">
-        <span id="txTitle" class="text-[11px] font-bold uppercase tracking-wider text-coral">Confirm Starknet Transaction</span>
-        <button id="txCloseBtn" onclick="closeModal('txModal')" aria-label="Close" class="text-slate-400">✕</button>
-      </div>
-      <div id="txSummary" class="text-sm font-bold"></div>
-      <div class="bg-black/50 rounded-2xl p-3 space-y-1.5 text-[11px] font-mono">
-        <div class="flex justify-between"><span class="text-slate-400">Action:</span><span id="txEntry" class="text-emerald-300"></span></div>
-        <div class="flex justify-between"><span class="text-slate-400">Amount:</span><span id="txAmount" class="text-amber-300"></span></div>
-        <div class="flex justify-between"><span class="text-slate-400">Contract:</span><span id="txTo" class="text-slate-300"></span></div>
-        <div class="flex justify-between"><span class="text-slate-400">Network fee:</span><span class="text-slate-400">shown in your wallet</span></div>
-      </div>
-      <div id="txStatus" class="hidden text-[11px] font-mono text-slate-300 bg-black/40 rounded-xl p-2.5 break-all"></div>
-      <button id="txConfirmBtn" class="w-full py-3 rounded-2xl bg-coral hover:bg-pink-600 text-xs font-extrabold text-white">Confirm in Wallet</button>
+      <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Sign in to sync chats across your devices and to create companions.</p>
     </div>
   </div>
 
@@ -414,7 +354,7 @@
       <img id="matchModalImg" alt="" class="w-28 h-28 rounded-full object-cover mx-auto border-2 border-coral shadow-xl shadow-coral/30" />
       <div>
         <h3 id="matchModalName" class="text-xl font-extrabold"></h3>
-        <p class="text-xs text-slate-400 mt-1">Encrypted channel ready. Say hello when you're ready.</p>
+        <p class="text-xs text-slate-400 mt-1">Say hello when you're ready.</p>
       </div>
       <div class="flex gap-2">
         <button onclick="closeModal('matchModal')" class="flex-1 py-2.5 rounded-2xl glass-light text-xs font-bold">Keep Swiping</button>
@@ -477,27 +417,47 @@
     </div>
   </div>
 
-  <!-- Encryption Inspector Modal -->
+  <!-- Privacy & Sync Sheet -->
   <div id="e2eeModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
-    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-emerald-400/30">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-emerald-400/30 max-h-[90vh] overflow-y-auto no-scrollbar">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-extrabold text-emerald-300">🔒 On-device encryption (AES-256-GCM)</span>
+        <span class="text-xs font-extrabold text-emerald-300">🔒 Privacy &amp; sync</span>
         <button onclick="closeModal('e2eeModal')" aria-label="Close" class="text-slate-400">✕</button>
       </div>
-      <p class="text-[11px] text-slate-400 leading-relaxed">Chat history is encrypted before it is saved in this browser. To generate replies, your recent messages are sent over HTTPS to this app's server and its AI provider (Google Gemini) — so this is not end-to-end encryption.</p>
-      <div class="bg-black/50 rounded-2xl p-3 space-y-2 text-[10px] font-mono">
-        <div>
-          <span class="text-slate-400 block">Key Fingerprint (SHA-256)</span>
-          <span id="e2eeFingerprint" class="text-emerald-300 break-all"></span>
+      <p class="text-[11px] text-slate-300 leading-relaxed">Your chats, memories and photos are encrypted on your device with a key only your devices hold. Synced copies and "text me first" messages are stored encrypted — we can't read them.</p>
+      <details class="text-[10px] text-slate-400 leading-relaxed">
+        <summary class="cursor-pointer text-slate-300 font-bold">What we can and can't see</summary>
+        <p class="mt-1">To write a reply, your companion has to read your recent messages: they pass through our server to the AI provider for that moment and aren't stored there. Everything kept — history, memories, synced data — is ciphertext. Lose all your devices <em>and</em> your recovery code, and your synced chats can't be recovered by anyone, including us.</p>
+      </details>
+
+      <!-- Sync -->
+      <div class="bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold">Sync across devices</span>
+          <span id="syncState" class="text-[10px] font-mono text-slate-400">Off</span>
         </div>
-        <div>
-          <span class="text-slate-400 block">Latest Stored Ciphertext + IV</span>
-          <span id="e2eeCipherPreview" class="text-slate-300 break-all whitespace-pre-wrap"></span>
+        <div id="syncBody" class="space-y-2 text-[11px]"></div>
+      </div>
+
+      <!-- Notifications -->
+      <div class="bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold">Companions can text first</div>
+            <div class="text-[10px] text-slate-400">"how did the exam go??" — at most 3 a day, encrypted.</div>
+          </div>
+          <button id="pushToggle" onclick="togglePush()" class="shrink-0 px-3 py-1.5 rounded-full bg-white/10 text-[10px] font-bold">Turn on</button>
         </div>
+        <p id="pushHint" class="hidden text-[10px] text-slate-500"></p>
+      </div>
+
+      <div class="bg-black/50 rounded-2xl p-3 space-y-1 text-[10px] font-mono">
+        <span class="text-slate-400 block">Key fingerprint</span>
+        <span id="e2eeFingerprint" class="text-emerald-300 break-all"></span>
       </div>
       <div class="flex gap-2">
-        <button onclick="rotateE2eeKey()" class="flex-1 py-2.5 rounded-xl glass-light text-xs font-bold">Rotate Key</button>
-        <button onclick="burnSession()" class="flex-1 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold">Wipe Local Data</button>
+        <button id="rotateBtn" onclick="rotateE2eeKey()" class="flex-1 py-2.5 rounded-xl glass-light text-xs font-bold">New key</button>
+        <button onclick="burnSession()" class="flex-1 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold">Wipe my chats</button>
       </div>
     </div>
   </div>
@@ -542,8 +502,8 @@
       <div class="sticky top-0 z-10 px-5 pt-5 pb-3 bg-gradient-to-b from-[#0d0d16] via-[#0d0d16] to-transparent">
         <div class="flex items-start justify-between">
           <div>
-            <h3 class="text-lg font-extrabold tracking-tight">Upgrade</h3>
-            <p class="text-[11px] text-slate-400">Unlimited texting, voice notes and photos on request.</p>
+            <h3 id="plansTitle" class="text-lg font-extrabold tracking-tight">Upgrade</h3>
+            <p id="plansSub" class="text-[11px] text-slate-400">Unlimited texting, voice notes and photos on request.</p>
           </div>
           <button onclick="closeModal('plansModal')" aria-label="Close" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center">✕</button>
         </div>
@@ -553,7 +513,7 @@
       <details class="px-5 pb-5 text-[10px] text-slate-500">
         <summary class="cursor-pointer">Using another device?</summary>
         <div class="mt-1.5 space-y-1.5">
-          <p>Your subscription is tied to the account you're signed in with (Google, Starknet or EVM wallet), or to this browser's account key if you're a guest. Copy the key to restore it elsewhere.</p>
+          <p>Your subscription is tied to the account you're signed in with (Google or a wallet), or to this browser's account key if you're a guest. Copy the key to restore it elsewhere.</p>
           <div class="flex gap-1.5">
             <button onclick="copyAccountKey()" class="flex-1 py-1.5 rounded-lg glass-light font-bold">Copy account key</button>
             <button onclick="restoreAccountKey()" class="flex-1 py-1.5 rounded-lg glass-light font-bold">Restore key</button>

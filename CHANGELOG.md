@@ -223,3 +223,62 @@ The project began as a single file, `companion-index.html` (≈2,300 lines), com
   - Messages that show distress are never blocked by the free daily limit.
   - Companions never guilt or pressure users and encourage real-world connection.
 - **Database:** new Supabase tables (`credit_lots`, `credit_events`, `calls`) and secret-gated functions for balances, spending, call reservation and refunds.
+
+## 13. Payment and billing hardening (`bfb25ed`, 3 Dec 2026)
+
+A full security pass over payments, credits, calls and sign-in.
+
+- **Payments can't be claimed by the wrong person:**
+  - Quotes are stored on the server with an amount unique among open quotes, and a claim must match it exactly.
+  - Transaction hashes are canonicalised (Starknet leading zeros, Solana base58), so one payment can't be claimed twice.
+  - Claims are one atomic, idempotent database step.
+- **Payments can't be misdirected:** merchant addresses are pinned in code, and the browser checks every quote (payee, token, decimals, amount) before asking a wallet to sign.
+- **Credits can't be overspent:** spending locks the balance first; refunds go back to the original lots; one live call per account; 3-minute call blocks.
+- **No cheap upgrades:** Companion and Buddy time are tracked separately.
+- **Sign-in:** messages are bound to the site's origin and single-use; testnet and mainnet accounts are separate.
+- **Prices:** CoinGecko cross-checked against Coinbase, stricter confirmations, timestamps fail closed.
+- **Abuse limits:** shared database rate limits, a capped distress exemption, photo credits refunded on failure.
+- **Browser hardening:** CSP, HSTS and COOP headers; server data sanitised before rendering; the MetaMask Starknet snap (remote code) excluded.
+
+## 14. End-to-end encryption, sync, "text me first", tips and a new Studio (3 Dec 2026)
+
+**End-to-end encrypted chats and sync**
+- The chat key moved out of localStorage into IndexedDB as a non-extractable key. Existing keys are migrated automatically.
+- New **Privacy & sync** panel (tap "End-to-end encrypted" in Chats, or Account → Privacy & sync):
+  - Turn on sync to keep chats, memories, profile and Studio companions on every signed-in device.
+  - Everything is encrypted on the device before upload, under HMAC record ids; the server stores only ciphertext.
+  - A recovery code (shown once) unlocks chats on a new device. EVM wallets can also unlock with a signature (only if the wallet signs deterministically, checked by signing twice).
+  - Deletions (messages, memories, companions) sync too, so deleted things don't come back.
+  - Synced data is sanitised before use (message fields, image URLs, ids that end up in buttons).
+  - "Wipe my chats" deletes the device's data and keys, and the server copy if sync is on.
+- Unencrypted records are refused once a key exists.
+
+**Companions can text first**
+- A reply can include a planned follow-up. It's sealed with the user's key and held by the server until it's due.
+- Delivered as a push notification (service worker decrypts it on the device), or in the app the next time it's opened.
+- At most 3 a day, never 23:00–08:00, cancelled if the user writes first, and off until the user agrees. A one-time "Let X text you first?" prompt appears in the chat.
+- The app is now installable (web manifest and icons), which iPhones require for notifications.
+
+**Tips in every chat**
+- A 🎁 button in the chat header opens a tip sheet: $3 / $8 / $15 / $25 or a custom amount ($1–$200), then approve the payment in a wallet.
+- $3 unlocks Flirty chats with that companion, $8 Dirty, $15 After hours. The unlock is stored server-side only after the payment is verified and only ever goes up.
+- Tips can't be paid in STRK or on Bitcoin. Card payments are planned for later.
+- The companion thanks the user in character, and the tip shows in the account's payment history.
+
+**Studio: companions cost credits, with a much richer editor**
+- Creating a companion now costs **300 credits** (≈ $2.50–$3), charged by the server. Max 5, signed-in users only. The old "Pay 10 STRK & deploy" flow, agent balances, top-ups and withdrawals are gone.
+- New editor:
+  - A guided personality description (up to 1,200 characters) with prompt chips and **✨ Improve with AI**.
+  - 9 temperament dials (calm↔energetic, reserved↔affectionate, serious↔playful, platonic↔flirty, shy↔bold, lighthearted↔deep, gentle↔blunt, lets-you-lead↔asks-lots, understated↔dramatic).
+  - Texting style, message length, emoji, relationship and love language.
+  - Interests, daily life, and 6 voices per gender plus an optional accent.
+- The server re-validates every field and turns them into character notes; the safety rules still always win.
+- Companions can be removed.
+
+**No network branding in the app**
+- Removed the Ledger tab, network badges, testnet labels, protocol fees and the on-chain identity drawer. Payments still run on Starknet infrastructure; STRK now appears only as a subscription payment option.
+- The header is solid, so content no longer shows through it when scrolling.
+
+**Database:** migrations `push_and_sync` (push subscriptions, sealed follow-ups, encrypted sync records and wrapped keys) and `tips_and_unlocks` (tier unlocks per companion, tip claims).
+
+**Tests:** 38 Node tests (new: tip amounts and handles, tier thresholds, persona validation, synced-message sanitising, quiet hours).

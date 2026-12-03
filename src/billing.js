@@ -2,7 +2,7 @@
 import qrcode from 'qrcode-generator';
 import { api, ApiError, setAccountToken } from './lib/api.js';
 import { CHAINS, ADDRESS_RE, checkQuote, findAsset, sameAddress } from './lib/payments.js';
-import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, PHOTO_CREDITS, PLANS, PLAN_BONUS_CREDITS } from './lib/plans.js';
+import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, DEPLOY_CREDITS, PHOTO_CREDITS, PLANS, PLAN_BONUS_CREDITS, TIP_EXCLUDED, TIP_MAX_USD, TIP_MIN_USD, TIP_PRESETS, TIP_TIERS, tipTier } from './lib/plans.js';
 import * as payers from './lib/payers.js';
 import * as chain from './lib/chain.js';
 import { COIN_ICONS, FEATURE_ICONS, NETWORK_ICONS } from './ui/icons.js';
@@ -14,12 +14,13 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
   const state = {
     plans: PLANS,
     packs: CREDIT_PACKS,
-    rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS },
+    rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS, deploy: DEPLOY_CREDITS },
     note: null,
     assets: [],
     enabled: false,
     status: null,
-    view: 'plans', // plans | credits | pay | manual | quote | working | done
+    view: 'plans', // plans | credits | tip | pay | manual | quote | working | done
+    tip: null, // { handle, name, usd, onPaid } while tipping a companion
     sel: { plan: null, chain: null, asset: null },
     quote: null, // { token, quote }
     working: { text: '', hash: null },
@@ -99,14 +100,16 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
   // ---------------------------------------------------------------- rendering helpers
 
   const money = (usd) => `$${Number(usd).toFixed(2)}`;
-  const product = (id) => state.plans[id] || state.packs[id];
+  const isTipSel = () => state.sel.plan === 'tip' && Boolean(state.tip);
+  const product = (id) => (id === 'tip' && state.tip ? { id: 'tip', name: `Tip for ${state.tip.name}`, usd: state.tip.usd } : state.plans[id] || state.packs[id]);
   const isPack = (id) => Boolean(state.packs[id]);
-  const chainsAvailable = () => CHAIN_ORDER.filter((c) => state.assets.some((a) => a.chain === c));
-  const assetsFor = (c) => state.assets.filter((a) => a.chain === c);
+  const usable = (a) => !isTipSel() || (!TIP_EXCLUDED.assets.includes(a.asset) && !TIP_EXCLUDED.chains.includes(a.chain));
+  const chainsAvailable = () => CHAIN_ORDER.filter((c) => state.assets.some((a) => a.chain === c && usable(a)));
+  const assetsFor = (c) => state.assets.filter((a) => a.chain === c && usable(a));
 
   function renderSteps() {
-    const idx = { plans: 0, credits: 0, pay: 1, manual: 1, quote: 2, working: 2, done: 2 }[state.view];
-    const first = state.view === 'credits' || isPack(state.sel.plan) ? 'Credits' : 'Plan';
+    const idx = { plans: 0, credits: 0, tip: 0, pay: 1, manual: 1, quote: 2, working: 2, done: 2 }[state.view];
+    const first = state.view === 'tip' || isTipSel() ? 'Amount' : state.view === 'credits' || isPack(state.sel.plan) ? 'Credits' : 'Plan';
     $('planSteps').innerHTML = [first, 'Coin', 'Pay']
       .map((label, i) => {
         const on = i <= idx;
@@ -209,6 +212,32 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       ${packs.map(card).join('')}`;
   }
 
+  function viewTip() {
+    const t = state.tip;
+    const tier = tipTier(t.usd);
+    const chip = (usd) => {
+      const on = Math.abs(usd - t.usd) < 0.001;
+      const unlock = TIP_TIERS.find((x) => x.usd === usd);
+      return `<button onclick="setTipAmount(${usd})" class="flex flex-col items-center gap-0.5 py-3 rounded-2xl border ${on ? 'border-coral bg-coral/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'}">
+        <span class="text-lg font-extrabold">${money(usd)}</span>
+        <span class="text-[10px] ${on ? 'text-rose-200' : 'text-slate-500'}">${unlock ? `unlocks ${escapeHtml(unlock.label)}` : 'just because'}</span>
+      </button>`;
+    };
+    const unlockNote = tier
+      ? `Unlocks <span class="font-bold text-white">${escapeHtml(TIP_TIERS.find((x) => x.tier === tier).label)}</span> chats with ${escapeHtml(t.name)}.`
+      : `A little thank-you for ${escapeHtml(t.name)}.`;
+    return `
+      <div class="grid grid-cols-2 gap-2">${TIP_PRESETS.map(chip).join('')}</div>
+      <div class="flex items-center gap-2 rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2">
+        <span class="text-sm font-extrabold text-slate-400">$</span>
+        <input id="tipCustom" type="number" inputmode="decimal" min="${TIP_MIN_USD}" max="${TIP_MAX_USD}" step="0.01" value="${t.usd}" oninput="setTipAmount(this.value, true)" class="flex-1 min-w-0 bg-transparent text-sm font-bold outline-none" aria-label="Tip amount in US dollars" />
+        <span class="text-[10px] text-slate-500">$${TIP_MIN_USD}–$${TIP_MAX_USD}</span>
+      </div>
+      <p id="tipNote" class="text-[11px] text-slate-400 text-center">${unlockNote}</p>
+      <button onclick="continueTip()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-sm font-extrabold text-white shadow-lg shadow-coral/30">Tip ${money(t.usd)}</button>
+      <p class="text-[10px] text-slate-500 text-center">You'll approve the payment in your wallet. Card payments are coming later.</p>`;
+  }
+
   function viewPay() {
     const p = product(state.sel.plan);
     const chains = chainsAvailable();
@@ -230,11 +259,17 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     } else {
       cta = `<button onclick="payManually()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-sm font-extrabold text-white">Continue to payment</button>`;
     }
-    const manualLink = opt.ok || opt.openIn?.length ? `<button onclick="payManually()" class="w-full text-[11px] text-slate-400 hover:text-white py-1">Pay another way (send from any wallet)</button>` : '';
+    if (isTipSel() && !opt.ok && !opt.openIn?.length) {
+      cta = `<p class="text-[12px] text-slate-400 text-center rounded-2xl bg-white/[0.03] border border-white/10 p-3">Tips are approved in a wallet. Install or open a wallet for this network, or pick another network.</p>`;
+    }
+    const manualLink = !isTipSel() && (opt.ok || opt.openIn?.length) ? `<button onclick="payManually()" class="w-full text-[11px] text-slate-400 hover:text-white py-1">Pay another way (send from any wallet)</button>` : '';
+    const backTo = isTipSel() ? 'tip' : isPack(state.sel.plan) ? 'credits' : 'plans';
+    const backLabel = isTipSel() ? 'Amount' : isPack(state.sel.plan) ? 'Credits' : 'Plans';
+    const title = isTipSel() ? `${escapeHtml(p.name)} · ${money(p.usd)}` : `${isPack(state.sel.plan) ? `${p.credits.toLocaleString()} credits` : p.name} · ${money(p.usd)}`;
     return `
       <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
-        <button onclick="planBack('${isPack(state.sel.plan) ? 'credits' : 'plans'}')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}${isPack(state.sel.plan) ? 'Credits' : 'Plans'}</button>
-        <span class="text-xs font-extrabold">${isPack(state.sel.plan) ? `${p.credits.toLocaleString()} credits` : p.name} · ${money(p.usd)}</span>
+        <button onclick="planBack('${backTo}')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}${backLabel}</button>
+        <span class="text-xs font-extrabold truncate">${title}</span>
       </div>
       <div class="space-y-1.5">
         <span class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Network</span>
@@ -309,6 +344,15 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   function viewDone() {
     const s = state.status;
+    if (isTipSel()) {
+      const tier = tipTier(state.tip.usd);
+      return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
+        <div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-white [&>svg]:w-7 [&>svg]:h-7">${FEATURE_ICONS.check}</div>
+        <div class="text-lg font-extrabold">Tip sent to ${escapeHtml(state.tip.name)}</div>
+        <p class="text-[12px] text-slate-400">${tier ? `${escapeHtml(TIP_TIERS.find((x) => x.tier === tier).label)} chats are unlocked. ` : ''}They'll see it in your chat.</p>
+        <button onclick="closeModal('plansModal')" class="mt-2 w-full py-3 rounded-2xl bg-white text-black text-sm font-extrabold">Back to chat</button>
+      </div></div>`;
+    }
     if (isPack(state.sel.plan)) {
       const p = product(state.sel.plan);
       return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
@@ -330,7 +374,10 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   function render() {
     renderSteps();
-    const views = { plans: viewPlans, credits: viewCredits, pay: viewPay, manual: viewManual, quote: viewQuote, working: viewWorking, done: viewDone };
+    const views = { plans: viewPlans, credits: viewCredits, tip: viewTip, pay: viewPay, manual: viewManual, quote: viewQuote, working: viewWorking, done: viewDone };
+    const tipping = state.view === 'tip' || isTipSel();
+    $('plansTitle').textContent = tipping ? `Tip ${state.tip?.name || ''}` : 'Upgrade';
+    $('plansSub').textContent = tipping ? 'Say thanks — bigger tips unlock warmer chats.' : 'Unlimited texting, voice notes and photos on request.';
     $('planBody').innerHTML = views[state.view]();
     if (state.view === 'quote') startTimer();
     else clearInterval(state.timer);
@@ -361,8 +408,52 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   async function openPlansModal(view = 'plans', note = null) {
     state.note = note;
+    state.tip = null;
+    if (state.sel.plan === 'tip') state.sel.plan = null;
     $('plansModal').classList.remove('hidden');
     go(view === 'credits' ? 'credits' : 'plans');
+    await loadInfo();
+    if (state.view === 'plans' || state.view === 'credits') render();
+  }
+
+  /** Tip a companion: pick an amount, then pay from a wallet (approve in the wallet). */
+  async function openTip({ handle, name, onPaid }) {
+    state.note = null;
+    state.tip = { handle, name, usd: TIP_PRESETS[0], onPaid };
+    state.sel = { plan: null, chain: state.sel.chain, asset: null };
+    $('plansModal').classList.remove('hidden');
+    go('tip');
+    await loadInfo();
+  }
+
+  function setTipAmount(v, fromInput = false) {
+    const usd = Math.round(Number(v) * 100) / 100;
+    if (!state.tip || !Number.isFinite(usd)) return;
+    state.tip.usd = usd;
+    if (fromInput) {
+      const tier = tipTier(usd);
+      const note = $('tipNote');
+      if (note) note.textContent = tier ? `Unlocks ${TIP_TIERS.find((x) => x.tier === tier).label} chats with ${state.tip.name}.` : `A little thank-you for ${state.tip.name}.`;
+      const btn = document.querySelector('[onclick="continueTip()"]');
+      if (btn) btn.textContent = `Tip ${money(usd >= 0 ? usd : 0)}`;
+      return;
+    }
+    render();
+  }
+
+  function continueTip() {
+    const usd = state.tip?.usd;
+    if (!(usd >= TIP_MIN_USD && usd <= TIP_MAX_USD)) return showToast(`Tips are $${TIP_MIN_USD}–$${TIP_MAX_USD}`);
+    if (!state.enabled) return showToast('Tips aren\'t set up on this deployment yet');
+    state.sel.plan = 'tip';
+    if (!chainsAvailable().length) {
+      state.sel.plan = null;
+      return showToast('No wallet payment options are available for tips right now');
+    }
+    choosePlan('tip');
+  }
+
+  async function loadInfo() {
     try {
       const info = await api.billing({ action: 'plans' });
       // Server data is only allowed to change prices and limits (as numbers); names, ids and
@@ -371,7 +462,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       state.plans = Object.fromEntries(Object.entries(PLANS).map(([id, p]) => [id, { ...p, usd: num(info.plans?.[id]?.usd, p.usd), imagesPerDay: num(info.plans?.[id]?.imagesPerDay, p.imagesPerDay) }]));
       state.packs = Object.fromEntries(Object.entries(CREDIT_PACKS).map(([id, p]) => [id, { ...p, usd: num(info.packs?.[id]?.usd, p.usd), credits: Math.floor(num(info.packs?.[id]?.credits, p.credits)) }]));
       const r = info.rates || {};
-      state.rates = { ...state.rates, callPerMinute: num(r.callPerMinute, CALL_CREDITS_PER_MIN) || CALL_CREDITS_PER_MIN, photo: num(r.photo, PHOTO_CREDITS), creditDays: num(r.creditDays, CREDIT_DAYS) };
+      state.rates = { ...state.rates, callPerMinute: num(r.callPerMinute, CALL_CREDITS_PER_MIN) || CALL_CREDITS_PER_MIN, photo: num(r.photo, PHOTO_CREDITS), creditDays: num(r.creditDays, CREDIT_DAYS), deploy: Math.floor(num(r.deploy, DEPLOY_CREDITS)) || DEPLOY_CREDITS };
       state.assets = (Array.isArray(info.assets) ? info.assets : []).filter((a) => findAsset(a?.chain, a?.asset)).map((a) => ({ ...findAsset(a.chain, a.asset), stable: Boolean(findAsset(a.chain, a.asset).stable) }));
       state.enabled = Boolean(info.enabled);
       await ensureAccount();
@@ -380,14 +471,14 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       state.enabled = false;
       if (err instanceof ApiError && err.status !== 503) showToast(err.message);
     }
-    if (state.view === 'plans' || state.view === 'credits') render();
   }
 
   function choosePlan(id) {
     if (!state.assets.length) return showToast('No payment methods are configured yet');
     const chains = chainsAvailable();
     const c = chains.includes(state.sel.chain) ? state.sel.chain : chains[0];
-    state.sel = { plan: id, chain: c, asset: pickAsset(c) };
+    state.sel = { plan: id, chain: c, asset: null };
+    state.sel.asset = pickAsset(c);
     go('pay');
   }
 
@@ -408,11 +499,13 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   async function getQuote(payer) {
     await ensureAccount();
-    const res = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer }, sessionToken());
+    const tip = isTipSel() ? { handle: state.tip.handle, usd: state.tip.usd } : {};
+    const res = await api.billing({ action: 'quote', plan: state.sel.plan, chain: state.sel.chain, asset: state.sel.asset, payer, ...tip }, sessionToken());
     const p = product(state.sel.plan);
     // Never trust the server's payment details blindly: check them against the app's own data.
     const quote = checkQuote(res.quote, { chain: state.sel.chain, asset: state.sel.asset, usd: p?.usd, pinned: !import.meta.env.DEV });
-    if (quote.plan !== state.sel.plan) throw new Error('Payment details didn\'t check out. Nothing was sent — please try again.');
+    const want = isTipSel() ? `tip:${state.tip.handle}` : state.sel.plan;
+    if (quote.plan !== want || (isTipSel() && Math.abs(Number(quote.usd) - state.tip.usd) > 0.001)) throw new Error('Payment details didn\'t check out. Nothing was sent — please try again.');
     if (!sameAddress(quote.chain, quote.payer, payer)) throw new Error('Payment details didn\'t check out. Nothing was sent — please try again.');
     state.quote = { token: res.token, quote };
     return quote;
@@ -448,6 +541,12 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
         const res = await api.billing({ action: 'claim', token: state.quote.token, txHash }, sessionToken());
         state.status = cleanStatus(res.status);
         updateBadge();
+        if (isTipSel()) {
+          const t = state.tip;
+          go('done');
+          Promise.resolve(t.onPaid?.({ usd: t.usd, tier: tipTier(t.usd), txHash, chain: state.sel.chain, asset: state.sel.asset })).catch(() => {});
+          return;
+        }
         showToast(res.credits ? `${res.credits} credits added` : `${state.plans[res.plan]?.name || 'Subscription'} active${res.bonusCredits ? ` · +${res.bonusCredits} credits` : ''}`);
         return go('done');
       } catch (err) {
@@ -517,7 +616,10 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     ensureAccount,
     refreshStatus,
     openPlansModal,
+    openTip,
     globals: {
+      setTipAmount,
+      continueTip,
       openPlansModal: (view) => openPlansModal(typeof view === 'string' ? view : 'plans'),
       choosePlan,
       choosePayChain,

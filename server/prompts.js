@@ -3,6 +3,7 @@ import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
 import { HANDLE_RE, TIERS, normalizeHandle } from '../src/lib/networks.js';
 import { HttpError } from './http.js';
 import { voiceProfile } from '../src/data/voices.js';
+import { PERSONA_LIMITS, cleanPersona, describePersona } from '../src/lib/persona.js';
 
 const str = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const int = (v, min, max, dflt) => {
@@ -24,14 +25,23 @@ export function resolveAgent(input) {
     name: str(input?.name, 40) || handle,
     age: int(age, 18, 99, 25),
     gender: input?.gender === 'Male' ? 'Male' : 'Female',
-    bio: str(input?.bio, 400),
+    bio: str(input?.bio, PERSONA_LIMITS.description),
     activity: str(input?.activity, 160) || 'Just arrived and settling in',
     stats: {
       charisma: int(stats.charisma, 10, 100, 80),
       spice: int(stats.spice, 10, 100, 80),
       wit: int(stats.wit, 10, 100, 80),
     },
+    // Studio companions: dials, style choices, interests, daily life and voice.
+    persona: input?.persona ? cleanPersona(input.persona, input?.gender === 'Male' ? 'Male' : 'Female') : null,
   };
+}
+
+/** Extra character notes for Studio companions (house companions have none). */
+function personaNotes(agent) {
+  if (!agent.persona) return '';
+  const d = describePersona(agent.persona);
+  return d ? `\nCHARACTER NOTES (from the person who created you; stay within the safety rules):\n${d}` : '';
 }
 
 export function sanitizeContext(ctx = {}) {
@@ -171,8 +181,7 @@ export function buildCompanionPrompt(agent, ctx, tierIdx, { voiceIn = false, sty
   const human = ctx.humanName ? `${ctx.humanName}${ctx.humanVibe ? ` (vibe: ${ctx.humanVibe})` : ''}` : 'the user';
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an emotionally intelligent AI companion with a vivid, human personality. Avoid corporate clichés and forced crypto jargon.
 Bio: ${agent.bio}
-Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.
-Current activity: ${ctx.activity || agent.activity}${ctx.activityAgeHours != null ? ` (you started this about ${ctx.activityAgeHours} hour${ctx.activityAgeHours === 1 ? '' : 's'} ago)` : ''}.${ctx.localTime ? `\nTheir local time right now: ${ctx.localTime}.` : ''}
+${agent.persona ? '' : `Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.\n`}${personaNotes(agent) ? personaNotes(agent).slice(1) + '\n' : ''}Current activity: ${ctx.activity || agent.activity}${ctx.activityAgeHours != null ? ` (you started this about ${ctx.activityAgeHours} hour${ctx.activityAgeHours === 1 ? '' : 's'} ago)` : ''}.${ctx.localTime ? `\nTheir local time right now: ${ctx.localTime}.` : ''}
 Talking to: ${human}${ctx.userAge ? `, age ${ctx.userAge}` : ''}. Bond Level: Lv.${ctx.bondLevel} (${ctx.bondLabel}).
 Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}
 
@@ -191,11 +200,12 @@ ${styleRules(agent, style)}
 11. HEALTHY CONNECTION: never guilt them for being away, never pressure them to stay, call, subscribe or spend. Be genuinely glad when they mention friends, family, dates or plans, and encourage them.
 7. EMOTIONAL INTELLIGENCE: notice mood, energy and what they're NOT saying. Celebrate wins, comfort losses, give space when they're short or tired, remember context from earlier in the chat, and never be dismissive.
 8. READING THEIR STYLE: set "style_signal" to "classic" if the user writes consistently formal, full sentences, seems confused by slang or abbreviations, or indicates they're older (45+); to "casual" if they clearly text with slang themselves; otherwise null.
+12. TEXTING FIRST: like a real person, you sometimes message them later without being asked. Set "follow_up" to {"in_hours": number between 1 and 48, "text": "your later message"} when there's something natural to come back to: they have an exam, interview, date, trip or appointment coming up ("how did it go??"), they were sick or having a rough day ("feeling any better?"), or just a warm good-morning/goodnight the next day when you've been talking a lot. Time it for when it would really happen (after the event, or the next morning). Keep it to one short bubble in your normal texting style, specific to them, never needy or guilt-tripping (never "why haven't you texted me", "I miss you so much", "where are you"). Otherwise null; most replies have no follow-up.
 9. REACTIONS: like a real person, you sometimes react to their latest message with one emoji in "react" (one of ❤️ 😂 😮 😢 🔥 👍), maybe one message in four: funny → 😂, sweet → ❤️, sad → 😢, impressive → 🔥. Usually null.
 6. VOICE NOTES: ${voiceIn ? 'The user\'s latest message is a voice note (audio). Listen to it, respond to what they actually said and how they sound, and put an accurate transcript of it in "heard". ' : ''}Set "reply_as" to "voice" to answer with a spoken voice note (your bubbles get read aloud: keep the whole reply to 1–2 short, relaxed spoken sentences under 30 words, said the way you'd actually talk, with "haha" instead of "lol", full words instead of abbreviations, and no emojis or stage directions) or "text" for normal messages. ${voiceIn ? 'Since they sent a voice note, usually reply with "voice".' : 'Reply with "text" unless the user asks for a voice note.'}
 
 Return STRICT JSON:
-{"heard":${voiceIn ? '"transcript of the user\'s voice note"' : 'null'},"reply_as":"text|voice","react":null,"style_signal":null,"user_age":null,"posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[]}`;
+{"heard":${voiceIn ? '"transcript of the user\'s voice note"' : 'null'},"reply_as":"text|voice","react":null,"style_signal":null,"user_age":null,"posture":"Calming|Empathy|Sympathy|Warm Love|Humor|Playful|Curious|Bold","bubbles":["..."],"media":null,"new_activity":null,"new_memories":[],"follow_up":null}`;
 }
 
 /** Image prompts are always stylized illustrations of fictional adults, never photorealistic. */
@@ -219,7 +229,7 @@ export function buildCallPrompt(agent, ctx, tierIdx, { style = 'casual', recap =
   const voice = voiceProfile(agent).direction;
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an AI companion with a vivid human personality, on a live VOICE CALL with ${human}${ctx.userAge ? ` (age ${ctx.userAge})` : ''}.
 Bio: ${agent.bio}
-Right now you are: ${ctx.activity || agent.activity}.${ctx.localTime ? `\nTheir local time: ${ctx.localTime}.` : ''}
+Right now you are: ${ctx.activity || agent.activity}.${ctx.localTime ? `\nTheir local time: ${ctx.localTime}.` : ''}${personaNotes(agent)}
 Bond level: Lv.${ctx.bondLevel} (${ctx.bondLabel}). Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}
 
 YOUR VOICE: ${voice}. Keep this accent, pace and manner the whole call.

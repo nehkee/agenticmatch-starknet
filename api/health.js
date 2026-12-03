@@ -12,6 +12,8 @@ export function GET() {
     sessions: sessionsEnabled(),
     billing: dbConfigured(),
     google: Boolean(googleClientId()),
+    push: process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY ? process.env.VAPID_PUBLIC_KEY : null,
+    sync: dbConfigured() && sessionsEnabled(),
     contracts: Object.fromEntries(Object.values(NETWORKS).map((n) => [n.key, Boolean(contractFor(n))])),
   });
 }

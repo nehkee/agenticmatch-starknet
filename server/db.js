@@ -21,6 +21,8 @@ async function rpc(fn, params) {
     if (text.includes('P0002')) throw new HttpError(404, 'Unknown quote — request a new one');
     if (text.includes('P0003')) throw new HttpError(409, 'This quote was already paid with a different transaction');
     if (text.includes('P0004')) throw new HttpError(409, 'The amount sent doesn\'t match this quote');
+    if (text.includes('P0005')) throw new HttpError(429, 'Too many scheduled messages');
+    if (text.includes('P0006')) throw new HttpError(413, 'Your synced storage is full');
     if (text.includes('42501') && fn === 'am_claim') throw new HttpError(403, 'This quote belongs to a different account');
     console.error(`DB ${fn} HTTP ${res.status}: ${text.slice(0, 300)}`);
     throw new HttpError(502, 'Subscription database error');
@@ -116,4 +118,33 @@ export async function callStart(accountIds, accountId, agent, rate, maxMinutes, 
 export async function callEnd(callId, accountIds, days) {
   const rows = await rpc('am_call_end', { p_call: callId, p_accounts: accountIds, p_days: days });
   return rows?.[0] || null;
+}
+
+// ---------------------------------------------------------------- push & follow-ups
+
+export const pushSubscribe = (account, endpoint, p256dh, auth) =>
+  rpc('am_push_subscribe', { p_account: account, p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth });
+export const pushUnsubscribe = (endpoint) => rpc('am_push_unsubscribe', { p_endpoint: endpoint });
+export const pushTargets = async (account) => (await rpc('am_push_targets', { p_account: account })) || [];
+export const nudgeSchedule = (account, slot, sendAt, payload) =>
+  rpc('am_nudge_schedule', { p_account: account, p_slot: slot, p_send_at: sendAt, p_payload: payload });
+export const nudgeCancel = (account, slot) => rpc('am_nudge_cancel', { p_account: account, p_slot: slot });
+export const nudgesDue = async (max) => (await rpc('am_nudges_due', { p_limit: max })) || [];
+export const inbox = async (accounts) => (await rpc('am_inbox', { p_accounts: accounts })) || [];
+export const inboxAck = (accounts, ids) => rpc('am_inbox_ack', { p_accounts: accounts, p_ids: ids });
+
+// ---------------------------------------------------------------- encrypted sync (ciphertext only)
+
+export const syncPut = (account, records) => rpc('am_sync_put', { p_account: account, p_records: records });
+export const syncPull = async (account, since, max) => (await rpc('am_sync_pull', { p_account: account, p_since: since, p_limit: max })) || [];
+export const keysGet = async (account) => (await rpc('am_keys_get', { p_account: account })) || [];
+export const keysPut = (account, kind, wrapped) => rpc('am_keys_put', { p_account: account, p_kind: kind, p_wrapped: wrapped });
+export const syncWipe = (account) => rpc('am_sync_wipe', { p_account: account });
+
+// ---------------------------------------------------------------- tips
+
+/** Highest chat tier (0..3) these accounts have unlocked with `handle` by tipping. */
+export async function unlockedTierDb(accountIds, handle) {
+  if (!accountIds.length) return 0;
+  return Number(await rpc('am_unlocked', { p_accounts: accountIds, p_handle: handle })) || 0;
 }

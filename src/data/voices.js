@@ -2,6 +2,7 @@
 // `base` is a prebuilt Gemini voice (at most two characters share one); `direction` is how that
 // character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
 // All voices are synthetic; none imitate a real person.
+import { studioVoice } from '../lib/persona.js';
 
 export const VOICE_CASTING = {
   // ---- women
@@ -67,7 +68,8 @@ const FALLBACK = {
 /** Voice for any companion: cast for house characters, derived for user-made ones. */
 export function voiceProfile(agent) {
   const cast = VOICE_CASTING[agent.handle];
-  if (cast) return cast;
+  if (cast && !agent.persona) return cast;
+  if (agent.persona) return studioVoice(agent.persona, agent.gender);
   const list = FALLBACK[agent.gender === 'Male' ? 'Male' : 'Female'];
   let h = 0;
   for (const c of agent.handle || 'x') h = (h * 31 + c.charCodeAt(0)) >>> 0;

@@ -48,3 +48,23 @@ export const PLAN_BONUS_CREDITS = { buddy: 100, companion: 300 };
  */
 export const DISTRESS_RE =
   /\b(?:suicid\w*|kill myself|end it all|self[- ]harm\w*|want to die|hopeless\w*|depress\w*|panic attacks?|grief|griev\w*|passed away|funeral|lost my (?:mom|mum|dad|father|mother|wife|husband|son|daughter|brother|sister|friend|job)|can'?t cope|crying|so alone|nobody cares|abused?)\b/i;
+
+// ---------------------------------------------------------------- tips & companion creation
+
+/** Tips are paid in USD-priced crypto from a wallet. Tiers unlocked per companion (see the tips migration). */
+export const TIP_MIN_USD = 1;
+export const TIP_MAX_USD = 200;
+export const TIP_PRESETS = [3, 8, 15, 25];
+/** Tip of at least `usd` unlocks chat tier `tier` (1 flirty, 2 dirty, 3 after-hours) with that companion. */
+export const TIP_TIERS = [
+  { usd: 3, tier: 1, label: 'Flirty' },
+  { usd: 8, tier: 2, label: 'Dirty' },
+  { usd: 15, tier: 3, label: 'After hours' },
+];
+export const tipTier = (usd) => TIP_TIERS.reduce((t, x) => (usd >= x.usd ? x.tier : t), 0);
+/** Tips can't be paid in these (STRK is offered for subscriptions and credits only; Bitcoin can't be wallet-approved here). */
+export const TIP_EXCLUDED = { assets: ['STRK'], chains: ['bitcoin'] };
+
+/** Creating a companion in the Studio costs this many credits (≈ $2.50–3.00). */
+export const DEPLOY_CREDITS = 300;
+export const MAX_COMPANIONS = 5;

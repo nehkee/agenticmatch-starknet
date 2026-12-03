@@ -1,12 +1,16 @@
 import './style.css';
 import { HOUSE_AGENTS } from './data/agents.js';
-import { HANDLE_RE, NETWORKS, STRK_TOKEN, TIERS, normalizeHandle } from './lib/networks.js';
+import { HANDLE_RE, TIERS, normalizeHandle } from './lib/networks.js';
 import { api, ApiError } from './lib/api.js';
 import * as chain from './lib/chain.js';
 import { createBilling } from './billing.js';
 import * as voice from './voice.js';
 import { createCalls } from './call.js';
-import { DISTRESS_RE } from './lib/plans.js';
+import { DEPLOY_CREDITS, DISTRESS_RE, MAX_COMPANIONS, TIP_TIERS } from './lib/plans.js';
+import { PERSONA_LIMITS, STUDIO_VOICES, STYLE_CHOICES, TRAITS, cleanPersona } from './lib/persona.js';
+import * as K from './keys.js';
+import { accountIdFromSession, createSync } from './sync.js';
+import { createNudges, pushSupported } from './nudges.js';
 import { buildSignInTypedData } from './lib/siws.js';
 
 // ==================== SAFE STORAGE ====================
@@ -130,13 +134,12 @@ const ui = {
   storyTimer: null,
   storyPaused: false,
   storyPct: 0,
+  keys: null, // { master, names, aes, fp } for the active account (see src/keys.js)
   e2eeKeyObj: null,
   e2eeFingerprint: '',
   decryptedCache: {},
   replyBusy: {},
   health: null,
-  config: null, // on-chain prices for the current network
-  agentBalances: new Map(), // handle -> { at, wei }
   renderMatchesToken: 0,
 };
 
@@ -182,11 +185,13 @@ function loadAppData() {
   if (!appData.vaults[appData.activeVaultId]) appData.activeVaultId = null;
 }
 
-function saveAppData() {
+function saveAppData(opts = {}) {
   if (!storage.set(STORAGE_KEY, JSON.stringify(appData))) {
     showToast('Device storage is full — wipe old chats or moments to keep saving');
     return false;
   }
+  // Local changes go to the user's other devices (encrypted) a few seconds later.
+  if (!opts.fromSync) sync?.schedule();
   return true;
 }
 
@@ -215,8 +220,8 @@ const findAgent = (id) => getAllVisibleAgents().find((a) => a.id === id) || null
 /** What the API needs to know about an agent (house agents are resolved server-side). */
 function personaFor(a) {
   if (a.house) return { handle: a.handle };
-  const { handle, name, age, gender, bio, activity, stats } = a;
-  return { handle, name, age, gender, bio, activity, stats };
+  const { handle, name, age, gender, bio, activity, stats, persona } = a;
+  return { handle, name, age, gender, bio, activity, stats, ...(persona ? { persona } : {}) };
 }
 
 // ==================== ON-DEVICE ENCRYPTION (AES-256-GCM) ====================
@@ -233,43 +238,54 @@ function b64ToBuf(b64) {
   return bytes;
 }
 
+/**
+ * Loads the active account's chat key (src/keys.js). Keys from older versions, which were kept
+ * in localStorage next to the chats, are moved into IndexedDB as non-extractable keys.
+ */
 async function ensureE2eeKey() {
   const v = getVault();
+  ui.keys = null;
   ui.e2eeKeyObj = null;
   ui.e2eeFingerprint = '';
   if (!v) return;
   if (!window.crypto?.subtle) {
-    ui.e2eeFingerprint = 'UNAVAILABLE (insecure context)';
+    ui.e2eeFingerprint = 'Unavailable (insecure context)';
     return;
   }
-  if (!v.e2eeKeyRaw) {
-    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
-    v.e2eeKeyRaw = bufToB64(await crypto.subtle.exportKey('raw', key));
-    saveAppData();
+  let set;
+  try {
+    set = await K.loadKeys(v.id, v.e2eeKeyRaw || null);
+    if (v.e2eeKeyRaw) {
+      delete v.e2eeKeyRaw;
+      saveAppData({ fromSync: true });
+    }
+  } catch {
+    // No IndexedDB (some private-browsing modes): keep a key with this session's data instead.
+    v.e2eeKeyRaw ||= K.b64(K.newRawKey());
+    set = await K.setKeysTemp(K.unb64(v.e2eeKeyRaw));
+    saveAppData({ fromSync: true });
   }
-  const rawBytes = b64ToBuf(v.e2eeKeyRaw);
-  ui.e2eeKeyObj = await crypto.subtle.importKey('raw', rawBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-  const hash = await crypto.subtle.digest('SHA-256', rawBytes);
-  ui.e2eeFingerprint = Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase()
-    .match(/.{1,4}/g)
-    .slice(0, 8)
-    .join(':');
+  ui.keys = set;
+  ui.e2eeKeyObj = set.aes;
+  ui.e2eeFingerprint = set.fp;
 }
 
-async function encryptPayload(obj) {
+async function encryptWith(key, obj) {
   const json = JSON.stringify(obj);
-  if (!ui.e2eeKeyObj) return { id: obj.id, iv: 'plain', ct: btoa(unescape(encodeURIComponent(json))) };
+  if (!key) return { id: obj.id, iv: 'plain', ct: btoa(unescape(encodeURIComponent(json))) };
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ui.e2eeKeyObj, new TextEncoder().encode(json));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json));
   return { id: obj.id, iv: bufToB64(iv), ct: bufToB64(ct) };
 }
+const encryptPayload = (obj) => encryptWith(ui.e2eeKeyObj, obj);
 
 async function decryptPayload(rec) {
   try {
-    if (rec.iv === 'plain') return JSON.parse(decodeURIComponent(escape(atob(rec.ct))));
+    if (rec.iv === 'plain') {
+      // Unencrypted records only exist where encryption was unavailable; once there's a key,
+      // anything unencrypted is refused rather than shown.
+      return ui.e2eeKeyObj ? null : JSON.parse(decodeURIComponent(escape(atob(rec.ct))));
+    }
     if (!ui.e2eeKeyObj) return null;
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBuf(rec.iv) }, ui.e2eeKeyObj, b64ToBuf(rec.ct));
     return JSON.parse(new TextDecoder().decode(plain));
@@ -309,59 +325,350 @@ async function updateStoredMessage(agentId, msgId, updater) {
   const idx = list.findIndex((m) => m.id === msgId);
   if (idx === -1) return;
   updater(list[idx]);
+  list[idx].u = Date.now(); // the newest edit wins when devices sync
   const encIdx = v.encryptedChats[agentId].findIndex((r) => r.id === msgId);
   if (encIdx !== -1) v.encryptedChats[agentId][encIdx] = await encryptPayload(list[idx]);
   saveAppData();
 }
 
-async function openE2eeModal() {
+/** Replaces a whole chat (used when merging synced messages). */
+async function replaceMessages(agentId, list) {
   const v = getVault();
-  $('e2eeFingerprint').textContent = ui.e2eeFingerprint || 'No local data yet';
-  const encList = (v && ui.activeChatId && v.encryptedChats[ui.activeChatId]) || [];
-  const last = encList[encList.length - 1];
-  $('e2eeCipherPreview').textContent = last
-    ? `IV: ${last.iv}\nCT: ${last.ct.slice(0, 120)}...`
-    : 'No encrypted payloads stored in this channel yet.';
-  $('e2eeModal').classList.remove('hidden');
+  if (!v) return;
+  const enc = [];
+  for (const m of list) enc.push(await encryptPayload(m));
+  v.encryptedChats[agentId] = enc;
+  ui.decryptedCache[agentId] = list;
+}
+
+/** Remembers a deletion so it also happens on the user's other devices. */
+function tombstone(v, kind, agentId, id) {
+  const del = (v.syncDel ||= { mem: {}, msg: {} });
+  const list = ((del[kind] ||= {})[agentId] ||= []);
+  if (!list.includes(id)) list.push(id);
+  if (list.length > 300) list.splice(0, list.length - 300);
+}
+
+/**
+ * Re-encrypts everything stored on this device under a new key (rotation, or adopting the
+ * account key from another device). The new key is only saved once the data is re-encrypted.
+ */
+async function switchKey(rawBytes) {
+  const v = getVault();
+  if (!v) return;
+  const all = {};
+  for (const aid of Object.keys(v.encryptedChats)) all[aid] = await getDecryptedMessages(aid);
+  const next = await K.setKeysTemp(rawBytes);
+  const chats = {};
+  for (const [aid, msgs] of Object.entries(all)) {
+    chats[aid] = [];
+    for (const m of msgs) chats[aid].push(await encryptWith(next.aes, m));
+  }
+  await voice.reencryptAll(`${v.id}:`, ui.e2eeKeyObj, next.aes).catch(() => {});
+  const set = await K.setKeys(v.id, rawBytes).catch(() => next);
+  v.encryptedChats = chats;
+  delete v.e2eeKeyRaw;
+  ui.keys = set;
+  ui.e2eeKeyObj = set.aes;
+  ui.e2eeFingerprint = set.fp;
+  ui.decryptedCache = {};
+  saveAppData({ fromSync: true });
 }
 
 async function rotateE2eeKey() {
   const v = getVault();
   if (!v) return;
-  const allPlain = {};
-  for (const aid of Object.keys(v.encryptedChats)) allPlain[aid] = await getDecryptedMessages(aid);
-  const oldKey = ui.e2eeKeyObj;
-  v.e2eeKeyRaw = null;
-  await ensureE2eeKey();
-  await voice.reencryptAll(`${v.id}:`, oldKey, ui.e2eeKeyObj).catch(() => {});
-  for (const aid of Object.keys(allPlain)) {
-    v.encryptedChats[aid] = [];
-    for (const m of allPlain[aid]) v.encryptedChats[aid].push(await encryptPayload(m));
-  }
-  saveAppData();
+  if (sync.enabled()) return showToast('Your key is shared by your synced devices. Turn sync off first to make a new one.');
+  if (!confirm('Make a new encryption key and re-encrypt your chats on this device?')) return;
+  const raw = K.newRawKey();
+  await switchKey(raw);
+  raw.fill(0);
   openE2eeModal();
-  showToast('Key rotated & history re-encrypted');
+  showToast('New key made and chats re-encrypted');
 }
 
-function burnSession() {
+async function burnSession({ silent = false } = {}) {
   const v = getVault();
   if (!v) return;
+  const synced = sync.enabled();
+  if (!silent && !confirm(`Delete all chats, memories and photos on this device${synced ? ' and the encrypted copies synced to your account' : ''}? This can't be undone.`)) return;
+  if (synced) {
+    try {
+      await sync.disable({ wipeServer: true });
+    } catch {
+      return showToast('Couldn\'t delete the synced copy — check your connection and try again');
+    }
+  }
   voice.clearClips(`${v.id}:`).catch(() => {});
+  await K.deleteKeys(v.id);
   if (v.kind === 'guest') {
     delete appData.vaults[v.id];
     appData.activeVaultId = null;
   } else {
-    Object.assign(v, { encryptedChats: {}, memories: {}, moments: {}, e2eeKeyRaw: null, bonds: {}, eqPosture: {} });
+    Object.assign(v, { encryptedChats: {}, memories: {}, moments: {}, bonds: {}, eqPosture: {}, syncDel: { mem: {}, msg: {} } });
+    delete v.e2eeKeyRaw;
   }
   ui.decryptedCache = {};
-  saveAppData();
+  saveAppData({ fromSync: true });
   closeModal('e2eeModal');
   closeChatRoom();
-  ensureE2eeKey().then(() => {
-    updateHeaderUI();
+  await ensureE2eeKey();
+  updateHeaderUI();
+  renderMatches();
+  if (!silent) showToast('Chats, memories and keys deleted');
+}
+
+// ==================== SYNC & "TEXT ME FIRST" ====================
+const sync = createSync({
+  getVault,
+  sessionToken: () => sessionToken(),
+  getKeys: () => ui.keys,
+  getMessages: (id) => getDecryptedMessages(id),
+  replaceMessages,
+  saveAppData: (o) => saveAppData(o),
+  onMerged: () => {
     renderMatches();
-    showToast('Local chats, memories & keys wiped');
-  });
+    renderDeployedAgents();
+    updateHeaderUI();
+    if (ui.activeChatId) renderChatMessages(false);
+  },
+  showToast,
+});
+
+const nudges = createNudges({
+  getVault,
+  getKeys: () => ui.keys,
+  sessionToken: () => sessionToken(),
+  // Adds a companion's follow-up to their chat (once).
+  deliver: async (agentId, msg) => {
+    const v = getVault();
+    if (!v || !findAgent(agentId)) return false;
+    const list = await getDecryptedMessages(agentId);
+    if (list.some((m) => m.id === msg.id)) return false;
+    if (!v.matches.includes(agentId) && !v.deployedAgents.some((a) => a.id === agentId)) v.matches.unshift(agentId);
+    await appendMessage(agentId, msg);
+    return true;
+  },
+  showToast,
+});
+
+function onNewNudges() {
+  renderMatches();
+  if (ui.activeChatId) renderChatMessages(false);
+}
+
+const hexToBytes = (h) => Uint8Array.from(String(h).replace(/^0x/, '').match(/.{2}/g) || [], (b) => parseInt(b, 16));
+
+/** Signs the "unlock my chats" message with the signed-in EVM wallet. */
+async function walletUnlockSignature(v, accountId) {
+  const eth = window.ethereum;
+  if (!eth || v.kind !== 'evm') throw new Error('No wallet');
+  const [addr] = await eth.request({ method: 'eth_requestAccounts' });
+  if (!addr || addr.toLowerCase() !== String(v.address).toLowerCase()) throw new Error('Switch your wallet to the account you signed in with');
+  const msg = K.walletUnlockMessage(accountId);
+  const hex = '0x' + Array.from(new TextEncoder().encode(msg), (b) => b.toString(16).padStart(2, '0')).join('');
+  return hexToBytes(await eth.request({ method: 'personal_sign', params: [hex, addr] }));
+}
+
+const syncUi = { code: null };
+
+async function renderSyncSection() {
+  const body = $('syncBody');
+  const state = $('syncState');
+  const v = getVault();
+  const btn = (fn, label, cls = 'bg-white/10') => `<button onclick="${fn}" class="w-full py-2 rounded-xl ${cls} text-[11px] font-bold">${label}</button>`;
+  if (!v || !sessionToken() || v.kind === 'guest') {
+    state.textContent = 'Off';
+    body.innerHTML = `<p class="text-slate-400">Sign in with Google or a wallet to keep your chats on all your devices.</p>${btn("closeModal('e2eeModal'); openWalletModal()", 'Sign in')}`;
+    return;
+  }
+  if (syncUi.code) {
+    state.textContent = 'On';
+    body.innerHTML = `<p class="text-amber-200">Save this recovery code somewhere safe, like a password manager. You'll need it to open your chats on a new device. Nobody can show it again or reset it — not even us.</p>
+      <div class="font-mono text-[13px] text-center tracking-wider bg-black/50 rounded-xl p-3 select-all break-all text-white">${escapeHtml(syncUi.code)}</div>
+      <div class="grid grid-cols-2 gap-1.5">${btn('copyRecoveryCode()', 'Copy')}${btn('syncCodeSaved()', 'I saved it', 'bg-emerald-500/80 text-white')}</div>`;
+    return;
+  }
+  if (v.sync?.enabled) {
+    state.textContent = 'On';
+    body.innerHTML = `<p class="text-slate-400">Chats, memories and companions sync, encrypted, to your devices signed in to this account.</p>
+      <div class="grid grid-cols-2 gap-1.5">${btn('syncNowUI()', 'Sync now')}${btn('syncTurnOff()', 'Turn off')}</div>`;
+    return;
+  }
+  state.textContent = 'Off';
+  body.innerHTML = '<p class="text-slate-500">Checking…</p>';
+  let remote;
+  try {
+    remote = await sync.remoteKeys();
+  } catch (err) {
+    body.innerHTML = `<p class="text-slate-400">${escapeHtml(err instanceof ApiError ? err.message : 'Sync is unavailable right now.')}</p>`;
+    return;
+  }
+  if (remote.recovery) {
+    body.innerHTML = `<p class="text-slate-400">Sync is on for this account on another device. Enter your recovery code to open your chats here; chats already on this device are kept and merged.</p>
+      <input id="syncCode" type="text" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" class="w-full font-mono text-[11px] bg-white/5 border border-white/10 rounded-xl px-3 py-2 uppercase" />
+      ${btn('syncUnlock()', 'Unlock', 'bg-emerald-500/80 text-white')}
+      ${remote.wallet && v.kind === 'evm' && window.ethereum ? btn('syncUnlockWallet()', 'Unlock with my wallet') : ''}`;
+  } else {
+    body.innerHTML = `<p class="text-slate-400">Keep chats, memories and companions on all your devices. They're encrypted on this device before upload; you'll get a recovery code to save.</p>${btn('syncTurnOn()', 'Turn on sync', 'bg-emerald-500/80 text-white')}`;
+  }
+}
+
+async function syncTurnOn() {
+  const v = getVault();
+  const accountId = accountIdFromSession(sessionToken());
+  if (!v || !accountId || !ui.keys) return showToast('Sign in again to turn on sync');
+  let walletSignature = null;
+  if (v.kind === 'evm' && window.ethereum && confirm('Also let your wallet unlock your chats on new devices? You\'ll sign two free messages — no transaction, no funds move.')) {
+    try {
+      // Only usable if the wallet signs the same way every time.
+      const [a, b] = [await walletUnlockSignature(v, accountId), await walletUnlockSignature(v, accountId)];
+      if (a.length && a.length === b.length && a.every((x, i) => x === b[i])) walletSignature = a;
+      else showToast('This wallet can\'t be used to unlock — you\'ll use the recovery code instead');
+    } catch {
+      /* the recovery code still works */
+    }
+  }
+  try {
+    syncUi.code = await sync.enableFirstDevice({ accountId, walletSignature });
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : err.message || 'Could not turn on sync');
+  }
+  renderSyncSection();
+}
+
+async function syncUnlock(walletSignature = null) {
+  const accountId = accountIdFromSession(sessionToken());
+  const code = walletSignature ? null : $('syncCode')?.value;
+  if (!accountId) return showToast('Sign in again first');
+  if (!walletSignature && !K.parseRecoveryCode(code)) return showToast('Check the code: 32 letters and numbers');
+  try {
+    const raw = await sync.recoverKey({ accountId, code, walletSignature });
+    await switchKey(raw);
+    raw.fill(0);
+    sync.enableAfterRecovery();
+    nudges.refreshDeviceKey().catch(() => {});
+    showToast('Unlocked — syncing your chats');
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : err.message || 'Could not unlock');
+  }
+  renderSyncSection();
+  openE2eeModal();
+}
+
+async function syncUnlockWallet() {
+  const v = getVault();
+  try {
+    await syncUnlock(await walletUnlockSignature(v, accountIdFromSession(sessionToken())));
+  } catch (err) {
+    showToast(err?.message || 'Signature cancelled');
+  }
+}
+
+async function syncNowUI() {
+  await sync.syncNow();
+  showToast('Synced');
+}
+
+async function syncTurnOff() {
+  const wipe = confirm('Also delete the encrypted copy stored for your account? Your devices keep their own chats either way.\n\nOK = delete it, Cancel = keep it');
+  try {
+    await sync.disable({ wipeServer: wipe });
+    showToast(wipe ? 'Sync off and server copy deleted' : 'Sync off on this device');
+  } catch {
+    showToast('Couldn\'t reach the server — try again');
+  }
+  renderSyncSection();
+}
+
+function copyRecoveryCode() {
+  if (!syncUi.code) return;
+  navigator.clipboard?.writeText(syncUi.code);
+  showToast('Recovery code copied — store it somewhere safe');
+}
+
+function syncCodeSaved() {
+  syncUi.code = null;
+  renderSyncSection();
+}
+
+async function renderPushSection() {
+  const btn = $('pushToggle');
+  const hint = $('pushHint');
+  const v = getVault();
+  const state = await nudges.pushState().catch(() => 'unsupported');
+  const on = state === 'on' && v?.profile?.nudges !== false;
+  btn.textContent = on ? 'On' : 'Turn on';
+  btn.className = `shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold ${on ? 'bg-emerald-500/80 text-white' : 'bg-white/10'}`;
+  const hints = {
+    unsupported: /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'On iPhone, add this app to your Home Screen (Share → Add to Home Screen) to get notifications. Messages still arrive when you open the app.' : 'This browser can\'t show notifications. Messages still arrive when you open the app.',
+    denied: 'Notifications are blocked for this site in your browser settings.',
+  };
+  hint.textContent = hints[state] || '';
+  hint.classList.toggle('hidden', !hints[state]);
+}
+
+async function togglePush() {
+  const v = getVault();
+  if (!v) return showToast('Start a chat first');
+  const state = await nudges.pushState().catch(() => 'unsupported');
+  if (state === 'on' && v.profile?.nudges !== false) {
+    await nudges.disablePush();
+    (v.profile ||= {}).nudges = false;
+    saveAppData();
+    showToast('Companions won\'t text you first');
+  } else {
+    try {
+      await nudges.enablePush();
+      saveAppData();
+      showToast('On — companions can text you first');
+    } catch (err) {
+      showToast(err.message || 'Could not turn on notifications');
+    }
+  }
+  renderPushSection();
+}
+
+/** After a companion plans to text later: offer notifications once, in the chat. */
+async function maybeOfferPush(a) {
+  const v = getVault();
+  if (!v || v.profile?.pushAsked || !pushSupported() || ui.activeChatId !== a.id) return;
+  if ((await nudges.pushState().catch(() => 'unsupported')) !== 'off') return;
+  $('pushPromptText').textContent = `Let ${a.name.split(' ')[0]} text you first? You'll get a notification.`;
+  $('pushPrompt').classList.remove('hidden');
+}
+
+function pushPromptNo() {
+  $('pushPrompt').classList.add('hidden');
+  const v = getVault();
+  if (v) (v.profile ||= {}).pushAsked = true;
+  saveAppData();
+}
+
+async function pushPromptYes() {
+  pushPromptNo();
+  try {
+    await nudges.enablePush();
+    saveAppData();
+    showToast('On — they can text you first');
+  } catch (err) {
+    showToast(err.message || 'Could not turn on notifications');
+  }
+}
+
+/** Runs after any successful sign-in. */
+function afterSignIn() {
+  nudges.refreshDeviceKey().catch(() => {});
+  nudges.processInbox().then((n) => n && onNewNudges());
+  if (sync.enabled()) sync.start();
+}
+
+async function openE2eeModal() {
+  $('e2eeFingerprint').textContent = ui.e2eeFingerprint || 'No key yet';
+  $('rotateBtn').classList.toggle('hidden', sync.enabled());
+  $('e2eeModal').classList.remove('hidden');
+  renderSyncSection();
+  renderPushSection();
 }
 
 // ==================== WALLET, SESSION & IDENTITY ====================
@@ -371,22 +678,9 @@ function updateHeaderUI() {
   const v = getVault();
   const dot = $('walletDot');
   const lbl = $('walletLabel');
-  const badge = $('netBadge');
-  const net = currentNet();
-
-  if (chain.wallet.address) {
-    badge.textContent = net ? net.label.toUpperCase() : 'WRONG NET';
-    badge.className = `hidden min-[430px]:inline px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider border ${
-      !net ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : net.key === 'mainnet' ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-    }`;
-  } else {
-    badge.textContent = v?.kind === 'guest' ? 'GUEST' : v?.kind === 'evm' ? 'EVM' : v?.kind === 'google' ? 'GOOGLE' : 'OFFLINE';
-    badge.className = 'hidden min-[430px]:inline px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 tracking-wider';
-  }
-
   if (!v) {
     dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-    lbl.textContent = 'Connect';
+    lbl.textContent = 'Sign in';
   } else if (isAccountVault(v)) {
     dot.className = `w-2 h-2 rounded-full ${sessionToken() ? 'bg-emerald-400' : 'bg-amber-400'}`;
     const text = accountLabel(v);
@@ -396,50 +690,23 @@ function updateHeaderUI() {
     dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
     lbl.textContent = `Guest · ${Math.floor(rem / 3600000)}h ${Math.floor((rem % 3600000) / 60000)}m`;
   } else {
-    dot.className = `w-2 h-2 rounded-full ${net ? 'bg-emerald-400' : 'bg-rose-400'}`;
-    lbl.textContent = `${shortAddr(v.address)}${ui.walletBalance !== undefined ? ' · ' + chain.formatStrk(ui.walletBalance) + ' STRK' : ''}`;
+    dot.className = `w-2 h-2 rounded-full ${chain.wallet.address && sessionToken() ? 'bg-emerald-400' : chain.wallet.address ? 'bg-amber-400' : 'bg-rose-400'}`;
+    lbl.textContent = shortAddr(v.address);
   }
-  const agents = v ? v.deployedAgents.length : 0;
-  $('studioQuotaLabel').innerHTML = `Agents: ${agents}/5 · Fee: <span data-price="agent_fee">10</span> STRK`;
+  const n = v ? v.deployedAgents.length : 0;
+  $('studioQuotaLabel').innerHTML = `${n}/${MAX_COMPANIONS} created · <span data-deploy-credits>${DEPLOY_CREDITS}</span> credits each`;
   applyPrices();
 }
 
-/** Writes on-chain prices into every [data-price] element. */
+/** Shows the current price of creating a companion wherever it's mentioned. */
 function applyPrices() {
-  if (!ui.config) return;
-  document.querySelectorAll('[data-price]').forEach((el) => {
-    const wei = ui.config[el.dataset.price];
-    if (wei !== undefined) el.textContent = chain.formatStrk(wei);
+  const c = billing.state.rates.deploy || DEPLOY_CREDITS;
+  document.querySelectorAll('[data-deploy-credits]').forEach((el) => {
+    el.textContent = c;
   });
 }
 
 async function refreshChainState() {
-  const net = currentNet();
-  const v = getVault();
-  ui.walletBalance = undefined;
-  if (!net || !chain.wallet.address) {
-    updateHeaderUI();
-    return;
-  }
-  const hasContract = Boolean(chain.contractAddressFor(net));
-  const [bal, cfg, human, count] = await Promise.allSettled([
-    chain.strkBalance(net, chain.wallet.address),
-    hasContract ? chain.getConfig(net) : Promise.reject(),
-    hasContract ? chain.getHuman(net, chain.wallet.address) : Promise.reject(),
-    hasContract ? chain.agentCount(net, chain.wallet.address) : Promise.reject(),
-  ]);
-  if (bal.status === 'fulfilled') ui.walletBalance = bal.value;
-  ui.config = cfg.status === 'fulfilled' ? { ...cfg.value, net: net.key } : null;
-  ui.onchain = {
-    human: human.status === 'fulfilled' ? human.value : null,
-    agentCount: count.status === 'fulfilled' ? count.value : null,
-  };
-  if (v && isWalletVault(v)) {
-    if (ui.onchain.human?.registered) {
-      v.human = { ...(v.human || {}), name: ui.onchain.human.name, vibe: v.human?.vibe || '' };
-    }
-    saveAppData();
-  }
   updateHeaderUI();
 }
 
@@ -450,7 +717,7 @@ async function onWalletChanged() {
     const id = `${netKey}:${normAddr(w.address)}`;
     if (!appData.vaults[id]) {
       appData.vaults[id] = makeVault(id, {
-        label: `${w.network ? w.network.label : 'Unsupported network'} wallet`,
+        label: 'Wallet',
         kind: 'wallet',
         address: w.address,
         networkKey: netKey,
@@ -476,40 +743,52 @@ async function activateVault(id, { quiet = false } = {}) {
   renderCard();
   renderMatches();
   renderDeployedAgents();
-  renderLedger();
+  if (id && sessionToken() && sync.enabled()) sync.start();
+  catchUp();
   if (!quiet && id) showToast(`Using ${appData.vaults[id].label}`);
 }
 
 function openWalletModal() {
   const v = getVault();
-  const evm = isAccountVault(v) && !chain.wallet.address;
-  const connected = Boolean(chain.wallet.address) || evm;
+  const account = isAccountVault(v) && !chain.wallet.address;
+  const connected = Boolean(chain.wallet.address) || account;
   $('walletConnectedBox').classList.toggle('hidden', !connected);
   $('connectButtons').classList.toggle('hidden', connected);
   $('guestBtn').classList.toggle('hidden', connected);
   $('walletHint').classList.toggle('hidden', connected);
+  $('walletTitle').textContent = connected ? 'Account' : 'Sign in';
   if (!connected) renderGoogleButton();
-  ['vqHuman', 'vqAgents', 'identityBtn'].forEach((id) => $(id).classList.toggle('hidden', evm));
-  if (evm) {
-    const s = sessionToken();
+  $('wcBalance').textContent = '';
+  if (account) {
     $('wcAddress').textContent = accountLabel(v);
-    $('wcNetwork').textContent = `${v.kind === 'google' ? 'Google account' : 'EVM wallet'} · subscriptions (tips use Starknet)`;
-    $('wcBalance').textContent = '';
-    $('vqSession').textContent = s ? 'Signed in' : 'Session expired — sign in again';
-    $('signInBtn').classList.toggle('hidden', Boolean(s));
+    $('wcNetwork').textContent = v.kind === 'google' ? 'Google account' : 'Wallet';
   } else if (connected) {
-    const net = currentNet();
     $('wcAddress').textContent = shortAddr(chain.wallet.address);
-    $('wcNetwork').textContent = net ? `Starknet ${net.label}` : 'Unsupported network — switch to Mainnet or Sepolia';
-    $('wcBalance').textContent = ui.walletBalance !== undefined ? `${chain.formatStrk(ui.walletBalance)} STRK` : '';
-    const human = ui.onchain?.human;
-    $('vqHuman').textContent = `Human ID: ${human?.registered ? '1/1 (' + human.name + ')' : human ? '0/1' : '—'}`;
-    $('vqAgents').textContent = `Agents: ${ui.onchain?.agentCount ?? v?.deployedAgents.length ?? 0}/5`;
+    $('wcNetwork').textContent = currentNet() ? 'Wallet connected' : 'Switch your wallet to its main network to sign in';
+  }
+  if (connected) {
     const s = sessionToken();
-    $('vqSession').textContent = !ui.health?.sessions ? 'Sign-in unavailable' : s ? 'Signed in · tiers active' : 'Not signed in';
+    $('vqSession').textContent = !ui.health?.sessions ? 'Sign-in unavailable' : s ? 'Signed in' : account ? 'Session expired' : 'Not signed in';
     $('signInBtn').classList.toggle('hidden', !ui.health?.sessions || Boolean(s));
+    renderPaymentHistory();
   }
   $('walletModal').classList.remove('hidden');
+}
+
+/** Tips and companions bought on this device (subscriptions are shown in the Upgrade sheet). */
+function renderPaymentHistory() {
+  const txs = (getVault()?.txs || []).filter((t) => t.kind);
+  $('paymentHistory').innerHTML = txs.length
+    ? txs
+        .slice(0, 50)
+        .map(
+          (t) => `<div class="bg-black/40 rounded-xl px-2.5 py-2">
+        <div class="flex justify-between gap-2"><span class="truncate font-semibold">${escapeHtml(t.summary)}</span><span class="shrink-0 font-mono text-amber-300">${escapeHtml(t.amount || '')}</span></div>
+        <div class="text-[10px] text-slate-500">${escapeHtml(t.time || '')}</div>
+      </div>`,
+        )
+        .join('')
+    : '<div class="text-slate-500">No payments yet.</div>';
 }
 
 async function connectWalletUI() {
@@ -517,15 +796,8 @@ async function connectWalletUI() {
     const w = await chain.connectWallet();
     if (!w) return;
     closeModal('walletModal');
-    if (!w.network) {
-      showToast('Switch your wallet to Starknet Mainnet or Sepolia');
-      return;
-    }
-    if (!chain.contractAddressFor(w.network)) {
-      showToast(`Connected. The protocol isn't deployed on ${w.network.label} yet — payments are disabled.`);
-    } else {
-      showToast(`Connected ${shortAddr(w.address)} on ${w.network.label}`);
-    }
+    if (!w.network) return showToast('Switch your wallet to its main network, then try again');
+    showToast(`Connected ${shortAddr(w.address)}`);
     if (ui.health?.sessions && !sessionToken()) signInWithWallet({ quiet: true });
   } catch (err) {
     showToast(chain.friendlyRevert(err?.message || err));
@@ -587,6 +859,7 @@ async function onGoogleCredential(resp) {
     closeModal('walletModal');
     await activateVault(id, { quiet: true });
     billing.refreshStatus().catch(() => {});
+    afterSignIn();
     showToast(`Signed in${res.name ? ' — welcome, ' + res.name : ''}`);
   } catch (err) {
     showToast(err instanceof ApiError ? err.message : 'Google sign-in failed');
@@ -620,6 +893,7 @@ async function connectEvmWallet({ reuseVault = false } = {}) {
     if (!reuseVault || appData.activeVaultId !== id) await activateVault(id, { quiet: true });
     updateHeaderUI();
     billing.refreshStatus().catch(() => {});
+    afterSignIn();
     showToast(`Signed in with ${shortAddr(res.address)}`);
   } catch (err) {
     showToast(err instanceof ApiError ? err.message : /reject|denied|cancel/i.test(err?.message || '') ? 'Sign-in cancelled' : 'Could not sign in with that wallet');
@@ -670,8 +944,9 @@ async function signInWithWallet({ quiet = false } = {}) {
     v.session = { token: res.session, exp: res.exp };
     saveAppData();
     if (!$('walletModal').classList.contains('hidden')) openWalletModal();
-    showToast('Signed in — paid tiers are now active in chat');
+    showToast('Signed in');
     billing.refreshStatus().catch(() => {});
+    afterSignIn();
     return res.session;
   } catch (err) {
     if (!quiet) showToast(err instanceof ApiError ? err.message : chain.friendlyRevert(err?.message || err));
@@ -689,127 +964,10 @@ function checkGuestExpiry() {
   }
 }
 
-function openOnboardingModal() {
-  closeModal('walletModal');
-  const human = ui.onchain?.human;
-  const registered = human?.registered;
-  $('humanRegisterForm').classList.toggle('hidden', Boolean(registered));
-  const box = $('humanRegisteredBox');
-  box.classList.toggle('hidden', !registered);
-  if (registered) {
-    const vibe = getVault()?.human?.vibe;
-    box.innerHTML = `<div class="text-xs font-bold text-emerald-300">✓ Human Identity Locked (1/1): ${escapeHtml(human.name)}</div>${vibe ? `<div class="text-[11px] text-slate-400">${escapeHtml(vibe)}</div>` : ''}`;
-  }
-  $('onboardingModal').classList.remove('hidden');
-}
-
-function registerHumanIdentity() {
-  const v = getVault();
-  if (!isWalletVault(v)) {
-    showToast('Connect a wallet to register your identity');
-    return openWalletModal();
-  }
-  if (ui.onchain?.human?.registered) return showToast('Max 1 Human Identity per wallet');
-  const name = $('humanNameInput').value.trim();
-  if (!/^[\x20-\x7e]{1,31}$/.test(name)) return showToast('Name must be 1–31 plain ASCII characters');
-  const vibe = $('humanVibeInput').value.trim().slice(0, 80) || 'curious, grounded';
-  requestSettlement({
-    summary: `Register human identity "${name}"`,
-    entry: 'register_human',
-    amountWei: 0n,
-    calls: (net) => chain.buildCalls(net, 'register_human', { name }),
-    onSuccess: () => {
-      v.human = { name, vibe, registeredAt: Date.now() };
-      saveAppData();
-      closeModal('onboardingModal');
-      refreshChainState();
-      showToast(`Welcome, ${name}. Human ID locked on-chain (1/1).`);
-    },
-  });
-}
-
-// ==================== STARKNET SETTLEMENT DRAWER ====================
-/**
- * Confirms and executes a protocol transaction through the connected wallet.
- * `calls(net)` returns the multicall; `amountWei` is what will leave the user's wallet.
- */
-/** Returns why payments can't happen right now (and tells the user), or null if they can. */
-function explainPaymentsUnavailable() {
-  const v = getVault();
-  const net = currentNet();
-  let reason = null;
-  if (isAccountVault(v) && !chain.wallet.address) reason = 'Tips and companions settle on Starknet — connect a Starknet wallet for those';
-  else if (!v || v.kind === 'guest' || !chain.wallet.address) reason = 'Connect a Starknet wallet for on-chain actions';
-  else if (!net) reason = 'Switch your wallet to Starknet Mainnet or Sepolia';
-  else if (!chain.contractAddressFor(net)) reason = `The protocol contract isn't deployed on ${net.label} yet`;
-  else if (!ui.config || ui.config.net !== net?.key) reason = 'Still loading protocol prices — try again in a moment';
-  if (reason) {
-    showToast(reason);
-    if (!chain.wallet.address || !net) openWalletModal();
-    if (!ui.config && net && chain.contractAddressFor(net)) refreshChainState();
-  }
-  return reason;
-}
-
-async function requestSettlement({ summary, entry, amountWei, calls, onSuccess }) {
-  if (explainPaymentsUnavailable()) return;
-  const v = getVault();
-  const net = currentNet();
-  if (amountWei > 0n && ui.walletBalance !== undefined && amountWei > ui.walletBalance) {
-    return showToast(`Not enough STRK (need ${chain.formatStrk(amountWei)})`);
-  }
-
-  $('txSummary').textContent = summary;
-  $('txEntry').textContent = entry;
-  $('txAmount').textContent = amountWei > 0n ? `${chain.formatStrk(amountWei)} STRK` : '—';
-  $('txTo').textContent = shortAddr(chain.contractAddressFor(net));
-  const status = $('txStatus');
-  const btn = $('txConfirmBtn');
-  status.classList.add('hidden');
-  btn.disabled = false;
-  btn.textContent = 'Confirm in Wallet';
-  $('txModal').classList.remove('hidden');
-
-  btn.onclick = async () => {
-    btn.disabled = true;
-    btn.textContent = 'Waiting for wallet…';
-    status.classList.remove('hidden');
-    status.textContent = 'Approve the transaction in your wallet.';
-    try {
-      // The wallet may have changed network or account since this sheet opened.
-      if (currentNet()?.key !== net.key || ui.config?.net !== net.key) throw new Error('Your wallet changed network — close this and try again');
-      const hash = await chain.execute(calls(net), (h) => {
-        btn.textContent = 'Confirming on Starknet…';
-        const safeH = /^0x[0-9a-fA-F]{1,64}$/.test(String(h)) ? h : '';
-        status.innerHTML = safeH ? `Submitted <a class="text-coral underline" target="_blank" rel="noopener" href="${chain.explorerTx(net, safeH)}">${shortAddr(safeH)}</a> — waiting for L2 acceptance…` : 'Submitted — waiting for L2 acceptance…';
-      });
-      v.txs.unshift({
-        summary,
-        entry,
-        amount: amountWei > 0n ? `-${chain.formatStrk(amountWei)} STRK` : '',
-        hash,
-        network: net.key,
-        time: new Date().toLocaleString(),
-      });
-      v.txs = v.txs.slice(0, 100);
-      saveAppData();
-      closeModal('txModal');
-      renderLedger();
-      showToast(`Confirmed (${shortAddr(hash)})`);
-      refreshChainState();
-      await onSuccess(hash);
-    } catch (err) {
-      btn.disabled = false;
-      btn.textContent = 'Try again';
-      status.textContent = chain.friendlyRevert(err?.message || err);
-    }
-  };
-}
-
 // ==================== TABS ====================
 function switchTab(tab) {
   ui.tab = tab;
-  ['pool', 'chats', 'studio', 'ledger'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  ['pool', 'chats', 'studio'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
   document.querySelectorAll('.nav-btn').forEach((b) => {
     const active = b.dataset.tab === tab;
     b.classList.toggle('text-coral', active);
@@ -817,7 +975,7 @@ function switchTab(tab) {
   });
   if (tab === 'chats') renderMatches();
   if (tab === 'studio') renderDeployedAgents();
-  if (tab === 'ledger') renderLedger();
+  window.scrollTo({ top: 0 });
 }
 
 // ==================== TAB 1: POOL & SWIPE DECK ====================
@@ -843,28 +1001,6 @@ function shuffleDeck() {
   ui.cardSlide = 0;
   renderCard();
   showToast('Pool shuffled');
-}
-
-/** Fills an element with the agent's on-chain balance, if the protocol is deployed. */
-async function fillAgentBalance(handle, elId) {
-  const net = currentNet() || chain.DEFAULT_NETWORK;
-  const el = $(elId);
-  if (!el || !chain.contractAddressFor(net)) return;
-  const cached = ui.agentBalances.get(handle);
-  let wei = cached && Date.now() - cached.at < 60_000 ? cached.wei : null;
-  if (wei === null) {
-    try {
-      const info = await chain.getAgent(net, handle);
-      wei = info.owner ? info.balance : -1n;
-      ui.agentBalances.set(handle, { at: Date.now(), wei });
-    } catch {
-      return;
-    }
-  }
-  const target = $(elId);
-  if (!target) return;
-  target.textContent = wei < 0n ? 'not on-chain' : `${chain.formatStrk(wei)} STRK`;
-  target.classList.remove('hidden');
 }
 
 function renderCard() {
@@ -895,7 +1031,6 @@ function renderCard() {
       </div>
       <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
         <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">@${escapeHtml(cur.handle)}</span>
-        <span id="cardBal" class="hidden px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-amber-300 border border-amber-400/30"></span>
       </div>
       <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
         <div class="flex items-end justify-between">
@@ -914,7 +1049,6 @@ function renderCard() {
         }
       </div>
     </div>`;
-  fillAgentBalance(cur.handle, 'cardBal');
 }
 
 // Drag handling: listeners are attached once; they act on whatever card is current.
@@ -1037,7 +1171,7 @@ function openTipFromCard() {
     saveAppData();
   }
   switchTab('chats');
-  openChatRoom(agent.id);
+  openChatRoom(agent.id).then(() => tipActiveAgent());
 }
 
 // ==================== TAB 3: CHATS, STORIES, MEMORY & VOICE ====================
@@ -1078,7 +1212,7 @@ async function renderMatches() {
     .join('');
 
   if (!companions.length) {
-    listEl.innerHTML = `<div class="glass rounded-3xl p-6 text-center text-xs text-slate-400">Swipe ♥ in the Pool or deploy a Private Companion in Studio to start a conversation.</div>`;
+    listEl.innerHTML = `<div class="glass rounded-3xl p-6 text-center text-xs text-slate-400">Swipe ♥ on someone you like, or create your own companion in the Studio, to start a conversation.</div>`;
     return;
   }
 
@@ -1150,7 +1284,7 @@ async function renderChatMessages(typing = false) {
       <div class="my-auto text-center space-y-2 px-6">
         ${imgTag(a.photo, a.name, 'w-16 h-16 rounded-full object-cover mx-auto border border-white/15 bg-surface')}
         <div class="text-xs font-bold text-white">${escapeHtml(a.name)} is on standby</div>
-        <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(a.name.split(' ')[0])} is an AI companion. Chats are encrypted on this device; replies are generated by an AI model. Companions never message unsolicited—say hi whenever you're ready.</p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(a.name.split(' ')[0])} is an AI companion. Chats are encrypted on this device; replies are generated by an AI model. Say hi whenever you're ready — and if you allow it, they may text you first now and then.</p>
       </div>`;
     return;
   }
@@ -1564,6 +1698,7 @@ async function sendHumanChatMessage(e) {
   const quote = ui.replyQuote;
   clearReplyQuote();
   await appendMessage(ui.activeChatId, { from: 'me', text: text.slice(0, 1000), quote });
+  nudges.cancel(ui.activeChatId);
   addBondXp(ui.activeChatId, 8);
   await triggerCompanionReply(ui.activeChatId);
 }
@@ -1573,8 +1708,9 @@ async function retryLastTurn() {
   const v = getVault();
   const msgs = await getDecryptedMessages(ui.activeChatId);
   if (msgs.length && msgs[msgs.length - 1].from === 'err') {
-    msgs.pop();
+    const gone = msgs.pop();
     v.encryptedChats[ui.activeChatId].pop();
+    tombstone(v, 'msg', ui.activeChatId, gone.id);
     saveAppData();
   }
   await triggerCompanionReply(ui.activeChatId);
@@ -1666,6 +1802,10 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
       }
     }
     v.tiers[agentId] = TIERS[res.tier] || 'pg';
+    if (res.follow_up && typeof res.follow_up.text === 'string') {
+      nudges.schedule(a, { in_hours: Number(res.follow_up.in_hours), text: res.follow_up.text.slice(0, 500) }).catch(() => {});
+      maybeOfferPush(a);
+    }
     if (res.plan === 'free') billing.refreshStatus().catch(() => {});
     saveAppData();
     if (isActive()) updateChatHeaderMeta(a);
@@ -1741,27 +1881,25 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
   }
 }
 
-function tipActiveAgent(tierName) {
+/** Tip the companion in the open chat: choose an amount, then approve the payment in a wallet. */
+function tipActiveAgent() {
   const a = findAgent(ui.activeChatId);
   if (!a) return;
-  const tier = TIERS.indexOf(tierName);
-  const key = `tier_${tierName}`;
-  const amountWei = ui.config?.[key];
-  if (!amountWei) return explainPaymentsUnavailable();
-  requestSettlement({
-    summary: `Tip ${a.name} ${chain.formatStrk(amountWei)} STRK (${tierName.toUpperCase()})`,
-    entry: 'tip_agent',
-    amountWei,
-    calls: (net) => chain.buildCalls(net, 'tip_agent', { handle: a.handle, amount: amountWei, tier }, amountWei),
-    onSuccess: async (hash) => {
+  const first = a.name.split(' ')[0];
+  billing.openTip({
+    handle: a.handle,
+    name: first,
+    onPaid: async ({ usd, tier }) => {
       const v = getVault();
-      v.tiers[a.id] = tierName;
-      addBondXp(a.id, Number(chain.formatStrk(amountWei)) * 2);
-      ui.agentBalances.delete(a.handle);
+      if (!v) return;
+      const unlock = TIP_TIERS.find((x) => x.tier === tier);
+      if (tier > Math.max(0, TIERS.indexOf(v.tiers[a.id]))) v.tiers[a.id] = TIERS[tier];
+      addBondXp(a.id, Math.min(60, Math.round(usd * 4)));
+      v.txs = [{ kind: 'tip', summary: `Tip for ${a.name}`, amount: `$${usd.toFixed(2)}`, time: new Date().toLocaleString() }, ...(v.txs || [])].slice(0, 100);
       saveAppData();
-      if (!sessionToken()) await signInWithWallet();
-      await appendMessage(a.id, { from: 'sys', text: `⚡ Sent ${chain.formatStrk(amountWei)} STRK (${shortAddr(hash)}) · ${tierName.toUpperCase()} unlocked` });
-      await triggerCompanionReply(a.id, `[The user just tipped you ${chain.formatStrk(amountWei)} STRK to unlock the ${tierName} tier. Acknowledge it naturally in character.]`);
+      await appendMessage(a.id, { from: 'sys', text: `💝 You tipped ${first} $${usd.toFixed(2)}${unlock ? ` · ${unlock.label} chats unlocked` : ''}` });
+      if (ui.activeChatId === a.id) await renderChatMessages(false);
+      await triggerCompanionReply(a.id, `[The user just sent you a $${usd.toFixed(2)} tip${unlock ? `, which unlocks a warmer (${unlock.label}) chat between you` : ''}. Thank them warmly and naturally, in character. Don't be transactional or ask for more.]`);
     },
   });
 }
@@ -1855,7 +1993,7 @@ function renderMemoryDrawer() {
       </div>`,
         )
         .join('')
-    : `<div class="text-[11px] text-slate-500">Things you share get remembered here (on this device).</div>`;
+    : `<div class="text-[11px] text-slate-500">Things you share get remembered here (encrypted).</div>`;
 
   const moms = v.moments[a.id] || [];
   $('momentsGrid').innerHTML = moms.length
@@ -1917,7 +2055,8 @@ function addManualMemory(e) {
 function removeMemory(idx) {
   const v = getVault();
   if (!v?.memories[ui.activeChatId]) return;
-  v.memories[ui.activeChatId].splice(idx, 1);
+  const [gone] = v.memories[ui.activeChatId].splice(idx, 1);
+  if (gone) tombstone(v, 'mem', ui.activeChatId, gone.toLowerCase());
   saveAppData();
   renderMemoryDrawer();
 }
@@ -1925,6 +2064,7 @@ function removeMemory(idx) {
 function clearActiveMemories() {
   const v = getVault();
   if (!v || !ui.activeChatId) return;
+  for (const m of v.memories[ui.activeChatId] || []) tombstone(v, 'mem', ui.activeChatId, m.toLowerCase());
   v.memories[ui.activeChatId] = [];
   saveAppData();
   renderMemoryDrawer();
@@ -1998,14 +2138,114 @@ async function generateStudioFace() {
   }
 }
 
+// ---- Personality form ----
+const studio = {
+  traits: Object.fromEntries(TRAITS.map((t) => [t.id, 0])),
+  style: Object.fromEntries(Object.entries(STYLE_CHOICES).map(([k, d]) => [k, d.options[0][0]])),
+  voice: 'warm',
+};
+
+const BIO_PROMPTS = [
+  ['How they talk', ' They talk in a way that '],
+  ['Makes them laugh', ' They laugh hardest at '],
+  ['Cares about', ' What they care about most is '],
+  ['A quirk', ' A quirk of theirs: '],
+  ['Shows they care', ' They show they care by '],
+  ['Pet peeve', ' A pet peeve: '],
+];
+
+const chip = (on, extra = '') => `px-2.5 py-1 rounded-full text-[10px] font-bold border ${on ? 'bg-coral border-coral text-white' : 'bg-white/5 border-white/10 text-slate-300'} ${extra}`;
+
+function renderStudioForm() {
+  $('stBioPrompts').innerHTML = BIO_PROMPTS.map(([label], i) => `<button type="button" onclick="addBioPrompt(${i})" class="${chip(false)}">+ ${label}</button>`).join('');
+  $('stTraits').innerHTML = TRAITS.map(
+    (t) => `<div>
+      <div class="flex justify-between text-[10px] text-slate-400"><span>${t.lo}</span><span class="font-bold text-slate-200">${t.label}</span><span>${t.hi}</span></div>
+      <input type="range" min="-2" max="2" step="1" value="${studio.traits[t.id]}" oninput="setTrait('${t.id}', this.value)" aria-label="${t.label}: ${t.lo} to ${t.hi}" class="trait-dial w-full" />
+    </div>`,
+  ).join('');
+  renderStudioStyles();
+  renderStudioVoices();
+  updateBioCount();
+}
+
+function renderStudioStyles() {
+  $('stStyles').innerHTML = Object.entries(STYLE_CHOICES)
+    .map(
+      ([k, d]) => `<div class="space-y-1">
+      <div class="text-[10px] text-slate-400">${d.label}</div>
+      <div class="flex flex-wrap gap-1">${d.options.map(([id, label]) => `<button type="button" onclick="setStudioChoice('${k}','${id}')" class="${chip(studio.style[k] === id)}">${label}</button>`).join('')}</div>
+    </div>`,
+    )
+    .join('');
+}
+
+function renderStudioVoices() {
+  const list = STUDIO_VOICES[$('stGender').value === 'Male' ? 'Male' : 'Female'];
+  if (!list.some(([id]) => id === studio.voice)) studio.voice = list[0][0];
+  $('stVoices').innerHTML = list.map(([id, label]) => `<button type="button" onclick="pickVoice('${id}')" class="${chip(studio.voice === id, 'rounded-xl py-2')}">${label}</button>`).join('');
+}
+
+function setTrait(id, value) {
+  if (id in studio.traits) studio.traits[id] = Math.max(-2, Math.min(2, Math.round(Number(value)) || 0));
+}
+
+function setStudioChoice(k, id) {
+  if (STYLE_CHOICES[k]?.options.some(([o]) => o === id)) studio.style[k] = id;
+  renderStudioStyles();
+}
+
+function pickVoice(id) {
+  studio.voice = id;
+  renderStudioVoices();
+}
+
+function addBioPrompt(i) {
+  const el = $('stBio');
+  const p = BIO_PROMPTS[i];
+  if (!p) return;
+  el.value = (el.value.trimEnd() + p[1]).slice(0, PERSONA_LIMITS.description);
+  el.focus();
+  el.setSelectionRange(el.value.length, el.value.length);
+  updateBioCount();
+}
+
+function updateBioCount() {
+  $('stBioCount').textContent = `${$('stBio').value.length}/${PERSONA_LIMITS.description}`;
+}
+
+async function improveStudioBio() {
+  const btn = $('improveBtn');
+  const draft = $('stBio').value.trim();
+  if (draft.length < 3) return showToast('Write a few words about their personality first');
+  btn.disabled = true;
+  btn.textContent = 'Improving…';
+  try {
+    const { description } = await api.chat(
+      { mode: 'improve', description: draft, name: $('stName').value.trim(), gender: $('stGender').value, age: Number($('stAge').value) },
+      sessionToken(),
+    );
+    if (description) {
+      ui.bioBefore = draft;
+      $('stBio').value = description.slice(0, PERSONA_LIMITS.description);
+      updateBioCount();
+      showToast('Rewritten — edit anything you like');
+    }
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Could not improve it right now');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ Improve with AI';
+  }
+}
+
 async function deployAgent() {
   const v = getVault();
-  if (!isWalletVault(v)) {
-    showToast('Connect a wallet to deploy a companion');
+  if (!v || !sessionToken() || v.kind === 'guest') {
+    showToast('Sign in to create a companion');
     return openWalletModal();
   }
-  const count = ui.onchain?.agentCount ?? v.deployedAgents.length;
-  if (count >= 5) return showToast('Wallet limit reached: max 5 agents per wallet');
+  if (v.deployedAgents.length >= MAX_COMPANIONS) return showToast(`You can have up to ${MAX_COMPANIONS} companions — remove one to make room`);
 
   const name = $('stName').value.trim().slice(0, 40) || 'Nadia';
   const handle = normalizeHandle($('stHandle').value || name);
@@ -2015,53 +2255,56 @@ async function deployAgent() {
   }
   const age = Number($('stAge').value);
   if (!Number.isFinite(age) || age < 18) return showToast('Companions must be adults (18+)');
-  let fundWei;
+  const gender = $('stGender').value === 'Male' ? 'Male' : 'Female';
+  const persona = cleanPersona(
+    {
+      traits: studio.traits,
+      style: studio.style,
+      interests: $('stInterests').value.split(','),
+      life: $('stLife').value,
+      voice: { id: studio.voice, accent: $('stAccent').value },
+    },
+    gender,
+  );
+  const cost = billing.state.rates.deploy || DEPLOY_CREDITS;
+  if (!confirm(`Create ${name} for ${cost} credits?`)) return;
+
+  const btn = $('deployBtn');
+  btn.disabled = true;
   try {
-    fundWei = chain.parseStrk($('stFund').value || '0');
-  } catch {
-    return showToast('Enter a valid STRK amount');
-  }
-  const net = currentNet();
-  if (net && chain.contractAddressFor(net)) {
-    try {
-      if ((await chain.getAgent(net, handle)).owner) return showToast('That handle is already registered on-chain');
-    } catch {
-      /* let the contract decide */
+    await api.billing({ action: 'deploy' }, sessionToken());
+  } catch (err) {
+    btn.disabled = false;
+    if (err instanceof ApiError && err.status === 402) {
+      return billing.openPlansModal('credits', `Creating a companion costs ${cost} credits. Top up to continue.`);
     }
+    return showToast(err instanceof ApiError ? err.message : 'Could not create the companion — try again');
   }
-  const feeWei = ui.config?.agent_fee;
-  if (feeWei === undefined) return explainPaymentsUnavailable();
+  btn.disabled = false;
 
   const isPrivate = ui.studioType === 'private';
-  const agentDraft = {
+  v.deployedAgents.unshift({
     id: handle,
     handle,
     name,
     age: Math.min(99, Math.round(age)),
-    gender: $('stGender').value,
+    gender,
     photo: $('studioPreviewImg').src,
-    bio: $('stBio').value.trim().slice(0, 400),
+    bio: $('stBio').value.trim().slice(0, PERSONA_LIMITS.description),
+    persona,
     isPrivate,
-    stats: { charisma: Number($('stChar').value), spice: Number($('stSpice').value), wit: Number($('stWit').value) },
     activity: 'Just arrived and settling in',
-  };
-  const total = feeWei + fundWei;
-
-  requestSettlement({
-    summary: `Deploy ${name} (${isPrivate ? 'Private Companion' : 'Pool Agent'}) — ${chain.formatStrk(feeWei)} STRK fee + ${chain.formatStrk(fundWei)} STRK balance`,
-    entry: 'register_agent',
-    amountWei: total,
-    calls: (n) => chain.buildCalls(n, 'register_agent', { handle, isPrivate, fund: fundWei }, total),
-    onSuccess: () => {
-      v.deployedAgents.unshift({ ...agentDraft, deployedAt: Date.now() });
-      if (!isPrivate) ui.deckOrder.unshift(handle);
-      saveAppData();
-      updateHeaderUI();
-      renderDeployedAgents();
-      renderCard();
-      showToast(`${name} deployed on-chain (${v.deployedAgents.length}/5)`);
-    },
+    deployedAt: Date.now(),
   });
+  v.txs = [{ kind: 'deploy', summary: `Created ${name}`, amount: `${cost} credits`, time: new Date().toLocaleString() }, ...(v.txs || [])].slice(0, 100);
+  if (v.syncDel?.agents) v.syncDel.agents = v.syncDel.agents.filter((x) => x !== handle);
+  if (!isPrivate) ui.deckOrder.unshift(handle);
+  saveAppData();
+  billing.refreshStatus().catch(() => {});
+  updateHeaderUI();
+  renderDeployedAgents();
+  renderCard();
+  showToast(`${name} is ready to chat (${v.deployedAgents.length}/${MAX_COMPANIONS})`);
 }
 
 function renderDeployedAgents() {
@@ -2078,108 +2321,37 @@ function renderDeployedAgents() {
       <div class="flex items-center gap-2.5 min-w-0">
         ${imgTag(a.photo, a.name, 'w-11 h-11 rounded-xl object-cover shrink-0 bg-surface')}
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">${escapeHtml(a.name)} <span class="text-[9px] text-coral">${a.isPrivate ? 'PRIVATE' : 'POOL'}</span></div>
-          <div class="text-[10px] font-mono text-slate-400">@${escapeHtml(a.handle)} · <span id="bal_${a.handle}">…</span></div>
+          <div class="text-xs font-bold truncate">${escapeHtml(a.name)} <span class="text-[9px] text-coral">${a.isPrivate ? 'PRIVATE' : 'IN DECK'}</span></div>
+          <div class="text-[10px] font-mono text-slate-400">@${escapeHtml(a.handle)}</div>
         </div>
       </div>
       <div class="flex gap-1.5 shrink-0">
-        <button onclick="topUpCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">+25</button>
-        <button onclick="withdrawCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">Withdraw</button>
+        <button onclick="removeCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">Remove</button>
         <button onclick="switchTab('chats'); openChatRoom('${a.id}')" class="px-2.5 py-1 rounded-lg bg-coral text-[10px] font-bold text-white">Chat</button>
       </div>
     </div>`,
     )
     .join('');
-  v.deployedAgents.forEach((a) => fillAgentBalance(a.handle, `bal_${a.handle}`));
 }
 
-function topUpCustomAgent(id) {
-  const a = getVault()?.deployedAgents.find((x) => x.id === id);
-  if (!a) return;
-  const amountWei = chain.parseStrk('25');
-  requestSettlement({
-    summary: `Top up ${a.name} (+25 STRK)`,
-    entry: 'top_up_agent',
-    amountWei,
-    calls: (net) => chain.buildCalls(net, 'top_up_agent', { handle: a.handle, amount: amountWei }, amountWei),
-    onSuccess: () => {
-      ui.agentBalances.delete(a.handle);
-      renderDeployedAgents();
-    },
-  });
-}
-
-async function withdrawCustomAgent(id) {
-  const a = getVault()?.deployedAgents.find((x) => x.id === id);
-  const net = currentNet();
-  if (!a || !net || !chain.contractAddressFor(net)) return explainPaymentsUnavailable();
-  let balance;
-  try {
-    balance = (await chain.getAgent(net, a.handle)).balance;
-  } catch {
-    return showToast('Could not read the agent balance');
-  }
-  if (balance === 0n) return showToast(`${a.name} has no balance to withdraw`);
-  requestSettlement({
-    summary: `Withdraw ${chain.formatStrk(balance)} STRK from ${a.name} to your wallet`,
-    entry: 'withdraw_agent_balance',
-    amountWei: 0n,
-    calls: (n) => chain.buildCalls(n, 'withdraw_agent_balance', { handle: a.handle, amount: balance, to: chain.wallet.address }),
-    onSuccess: () => {
-      ui.agentBalances.delete(a.handle);
-      renderDeployedAgents();
-    },
-  });
-}
-
-// ==================== TAB 5: LEDGER ====================
-function renderLedger() {
-  const net = currentNet() || chain.DEFAULT_NETWORK;
-  const connected = Boolean(chain.wallet.address && chain.wallet.network);
-  const badge = $('ledgerNetBadge');
-  badge.textContent = connected ? `Starknet ${net.label}` : chain.wallet.address ? 'Unsupported network' : `Not connected · ${net.label}`;
-  badge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold ${connected ? (net.key === 'mainnet' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300') : 'bg-white/5 text-slate-400'}`;
-
-  const token = $('strkTokenLink');
-  token.textContent = STRK_TOKEN;
-  token.href = chain.explorerContract(net, STRK_TOKEN);
-  const caddr = chain.contractAddressFor(net);
-  const link = $('contractAddrLink');
-  link.textContent = caddr || `Not deployed on ${net.label} yet`;
-  if (caddr) link.href = chain.explorerContract(net, caddr);
-  else link.removeAttribute('href');
-
-  const h = ui.health;
-  $('serviceStatus').innerHTML = h
-    ? `AI replies: ${h.ai ? '<span class="text-emerald-300">online</span>' : '<span class="text-rose-300">not configured</span>'} · Wallet sign-in: ${h.sessions ? '<span class="text-emerald-300">on</span>' : '<span class="text-rose-300">off</span>'}`
-    : 'API status: unreachable';
-
+function removeCustomAgent(id) {
   const v = getVault();
-  const txs = v?.txs || [];
-  $('ledgerCount').textContent = `${txs.length} txs`;
-  const el = $('ledgerList');
-  if (!txs.length) {
-    el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${v?.kind === 'guest' ? 'Guest sessions have no on-chain activity.' : 'No transactions from this wallet yet.'}</div>`;
-    return;
-  }
-  el.innerHTML = txs
-    .map((t) => {
-      const tn = NETWORKS[t.network] || net;
-      return `
-    <div class="bg-black/40 rounded-xl p-2.5 border border-white/5 space-y-1 text-[11px]">
-      <div class="flex justify-between gap-2 font-semibold"><span>${escapeHtml(t.summary)}</span><span class="font-mono text-amber-300 shrink-0">${escapeHtml(t.amount)}</span></div>
-      <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
-        <span>${escapeHtml(t.entry)} · ${escapeHtml(t.time)}</span>
-        <a href="${/^0x[0-9a-fA-F]{1,64}$/.test(String(t.hash)) ? chain.explorerTx(tn, t.hash) : '#'}" target="_blank" rel="noopener" class="text-coral hover:underline">View ↗</a>
-      </div>
-    </div>`;
-    })
-    .join('');
-}
-
-function copyHash(h) {
-  navigator.clipboard?.writeText(h);
-  showToast('Hash copied: ' + shortAddr(h));
+  const a = v?.deployedAgents.find((x) => x.id === id);
+  if (!a) return;
+  if (!confirm(`Remove ${a.name}? Your chat with them is deleted too. Credits aren't refunded.`)) return;
+  v.deployedAgents = v.deployedAgents.filter((x) => x.id !== id);
+  v.matches = v.matches.filter((m) => m !== id);
+  delete v.encryptedChats[id];
+  delete v.memories[id];
+  delete ui.decryptedCache[id];
+  const del = (v.syncDel ||= { mem: {}, msg: {} });
+  del.agents = [...new Set([...(del.agents || []), id])].slice(-100);
+  ui.deckOrder = ui.deckOrder.filter((h) => h !== a.handle);
+  saveAppData();
+  updateHeaderUI();
+  renderDeployedAgents();
+  renderMatches();
+  renderCard();
 }
 
 // ==================== AGE GATE ====================
@@ -2198,14 +2370,30 @@ Object.assign(window, {
   disconnectWallet: disconnectWalletUI,
   signInWithWallet: () => signInWithWallet(),
   activateGuestMode,
-  openOnboardingModal,
-  registerHumanIdentity,
   switchTab,
   setGenderFilter,
   shuffleDeck,
   rewindCard,
   triggerSwipe,
   openTipFromCard,
+  togglePush,
+  syncTurnOn,
+  syncUnlock,
+  syncUnlockWallet,
+  syncNowUI,
+  syncTurnOff,
+  copyRecoveryCode,
+  syncCodeSaved,
+  pushPromptYes,
+  pushPromptNo,
+  renderStudioVoices,
+  setStudioChoice,
+  setTrait,
+  pickVoice,
+  addBioPrompt,
+  improveStudioBio,
+  updateBioCount,
+  removeCustomAgent,
   openChatRoom,
   closeChatRoom,
   openE2eeModal,
@@ -2246,41 +2434,68 @@ Object.assign(window, {
   generateStudioFace,
   pickPreset,
   deployAgent,
-  topUpCustomAgent,
-  withdrawCustomAgent,
-  copyHash,
   confirmAge,
 });
 
 // ==================== BOOT ====================
+const ID_PARAM_RE = /^[a-z0-9_]{2,31}$/;
+
+/** Pulls synced changes and delivered "text me first" messages. */
+async function catchUp() {
+  if (!getVault() || !ui.keys) return;
+  const n = await nudges.processInbox().catch(() => 0);
+  if (n) onNewNudges();
+  if (sync.enabled()) sync.syncNow().catch(() => {});
+}
+
 (async function boot() {
   if (storage.get(AGE_KEY) !== '1') $('ageGate').classList.remove('hidden');
   loadAppData();
   await ensureE2eeKey();
   initStudioPresets();
+  renderStudioForm();
   initDrag();
   initMessageGestures();
   updateHeaderUI();
   renderCard();
-  renderLedger();
   if (!storage.persistent) showToast('Private browsing: nothing will be saved after you close this tab');
 
-  billing.ensureAccount().then(() => billing.refreshStatus()).catch(() => {});
+  billing.ensureAccount().then(() => billing.refreshStatus()).then(applyPrices).catch(() => {});
   chain.onWalletChange(onWalletChanged);
   api.health().then((h) => {
     ui.health = h;
-    renderLedger();
   });
-  // Load prices for display even before a wallet connects.
-  if (chain.contractAddressFor(chain.DEFAULT_NETWORK)) {
-    chain.getConfig(chain.DEFAULT_NETWORK).then((c) => {
-      if (!ui.config) {
-        ui.config = { ...c, net: chain.DEFAULT_NETWORK.key };
-        applyPrices();
-      }
-    }).catch(() => {});
-  }
   chain.connectWallet({ silent: true }).catch(() => {});
+
+  // Opened from a notification (?chat=<companion>).
+  const want = new URLSearchParams(location.search).get('chat');
+  if (want) history.replaceState(null, '', location.pathname);
+
+  if (sessionToken()) {
+    nudges.refreshDeviceKey().catch(() => {});
+    if (sync.enabled()) sync.start();
+  }
+  await catchUp();
+  if (want && ID_PARAM_RE.test(want) && findAgent(want)) {
+    switchTab('chats');
+    openChatRoom(want);
+  }
+
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'nudge') catchUp();
+    if (d.type === 'open-chat' && ID_PARAM_RE.test(String(d.agent))) {
+      catchUp().then(() => {
+        if (findAgent(d.agent)) {
+          switchTab('chats');
+          openChatRoom(d.agent);
+        }
+      });
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') catchUp();
+  });
 
   setInterval(checkGuestExpiry, 15000);
 })();

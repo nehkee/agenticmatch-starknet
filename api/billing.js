@@ -1,13 +1,28 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
+import { randomUUID } from 'node:crypto';
 import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans, products } from '../server/billing.js';
-import { claimQuote, dbConfigured, getCredits, rateOk, reserveQuote, usageToday } from '../server/db.js';
+import { claimQuote, dbConfigured, getCredits, rateOk, reserveQuote, spendCredits, usageToday } from '../server/db.js';
 import { UNIQUE_WINDOW_S, availableAssets, createQuote, normalizeTx, openQuote, solanaBlockhash, verifyPayment } from '../server/payments.js';
-import { sessionsEnabled } from '../server/session.js';
-import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS } from '../src/lib/plans.js';
+import { readSession, sessionsEnabled } from '../server/session.js';
+import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, DEPLOY_CREDITS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS, TIP_EXCLUDED, TIP_MAX_USD, TIP_MIN_USD } from '../src/lib/plans.js';
+import { HANDLE_RE } from '../src/lib/networks.js';
 import { formatUnits, findAsset } from '../src/lib/payments.js';
 
 const limit = rateLimiter({ limit: 30, windowMs: 60_000 });
 const accountLimit = rateLimiter({ limit: 5, windowMs: 60 * 60_000 });
+
+/** A tip product: "tip:<handle>" for a whole-cent USD amount within the allowed range. */
+export function tipProduct(handle, usd) {
+  handle = String(handle || '');
+  const n = Number(usd);
+  const cents = Math.round(n * 100);
+  if (!HANDLE_RE.test(handle)) throw new HttpError(400, 'Unknown companion');
+  if (!Number.isFinite(n) || Math.abs(n * 100 - cents) > 1e-6 || cents < TIP_MIN_USD * 100 || cents > TIP_MAX_USD * 100) {
+    throw new HttpError(400, `Tips are $${TIP_MIN_USD}–$${TIP_MAX_USD}`);
+  }
+  return { id: `tip:${handle}`, usd: cents / 100 };
+}
+const isTip = (id) => /^tip:[a-z0-9_]{2,31}$/.test(String(id));
 
 async function status(request) {
   const ent = await entitlement(request);
@@ -40,7 +55,7 @@ export const POST = withErrors(async (request) => {
       return json({
         plans: plans(),
         packs: CREDIT_PACKS,
-        rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS },
+        rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS, deploy: DEPLOY_CREDITS },
         assets: availableAssets(),
         days: PLAN_DAYS,
         enabled: dbConfigured(),
@@ -64,12 +79,16 @@ export const POST = withErrors(async (request) => {
       if (!ids.length) throw new HttpError(401, 'No account — reload the page and try again');
       if (!dbConfigured()) throw new HttpError(503, 'Payments are not configured on this deployment');
       const id = String(body.plan || '');
+      const tip = id === 'tip' ? tipProduct(body.handle, body.usd) : null;
       const isPlan = PAID_PLAN_IDS.includes(id);
-      if (!isPlan && !Object.hasOwn(CREDIT_PACKS, id)) throw new HttpError(400, 'Unknown plan');
+      if (!tip && !isPlan && !Object.hasOwn(CREDIT_PACKS, id)) throw new HttpError(400, 'Unknown plan');
+      if (tip && (TIP_EXCLUDED.assets.includes(body.asset) || TIP_EXCLUDED.chains.includes(body.chain))) {
+        throw new HttpError(400, 'That coin can\'t be used for tips');
+      }
       // Quotes reserve a unique amount, so they're rate limited per account and per network.
       const [okAcct, okIp] = await Promise.all([rateOk(`quote:${ids[0]}`, 3600, 20), rateOk(`quote-ip:${clientIp(request)}`, 3600, 60)]);
       if (!okAcct || !okIp) throw new HttpError(429, 'Too many payment quotes — try again in a while');
-      const plan = products()[id];
+      const plan = tip || products()[id];
       const { quote, token } = await createQuote(
         { accountId: ids[0], plan, chain: body.chain, asset: body.asset, payer: body.payer },
         { reserve: (r) => reserveQuote({ ...r, uniqueSeconds: UNIQUE_WINDOW_S }) },
@@ -87,20 +106,35 @@ export const POST = withErrors(async (request) => {
       const t = await verifyPayment(q, txHash);
       const a = findAsset(q.chain, q.asset);
       const pack = Object.hasOwn(CREDIT_PACKS, q.plan) ? CREDIT_PACKS[q.plan] : null;
-      if (!pack && !PAID_PLAN_IDS.includes(q.plan)) throw new HttpError(400, 'Unknown plan');
+      const tip = isTip(q.plan);
+      if (!pack && !tip && !PAID_PLAN_IDS.includes(q.plan)) throw new HttpError(400, 'Unknown plan');
       const r = await claimQuote({
         quoteId: q.id,
         accountIds: ids,
         txHash,
         paid: t.amount,
-        kind: pack ? 'pack' : 'plan',
+        kind: tip ? 'tip' : pack ? 'pack' : 'plan',
         days: PLAN_DAYS,
-        credits: pack ? pack.credits : PLAN_BONUS_CREDITS[q.plan] || 0,
+        credits: tip ? 0 : pack ? pack.credits : PLAN_BONUS_CREDITS[q.plan] || 0,
         creditDays: CREDIT_DAYS,
         amountDisplay: formatUnits(t.amount, a.decimals),
       });
+      if (tip) return json({ ok: true, tip: { handle: q.plan.slice(4), usd: q.usd }, status: await status(request) });
       if (pack) return json({ ok: true, credits: pack.credits, status: await status(request) });
       return json({ ok: true, plan: r?.tier, expiresAt: r?.expires_at, bonusCredits: PLAN_BONUS_CREDITS[q.plan] || 0, status: await status(request) });
+    }
+
+    case 'deploy': {
+      // Creating a companion costs a fixed number of credits. Signed-in accounts only, so the
+      // companion (kept on the user's devices) isn't lost with a 24-hour guest session.
+      if (!readSession(request)) throw new HttpError(401, 'Sign in to create a companion');
+      if (!dbConfigured()) throw new HttpError(503, 'Payments are not configured on this deployment');
+      const ids = accountIds(request);
+      if (!(await rateOk(`deploy:${ids[0]}`, 86400, 10))) throw new HttpError(429, 'You\'ve created a lot of companions today — try again tomorrow');
+      const ref = `deploy:${randomUUID()}`;
+      const left = await spendCredits(ids, DEPLOY_CREDITS, 'deploy', ref);
+      if (left === null) throw new HttpError(402, `Creating a companion costs ${DEPLOY_CREDITS} credits.`);
+      return json({ ok: true, ref, spent: DEPLOY_CREDITS, credits: left });
     }
 
     default:

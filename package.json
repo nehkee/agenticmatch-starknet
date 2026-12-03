@@ -21,7 +21,8 @@
     "@starknet-io/get-starknet": "^4.0.8",
     "buffer": "^6.0.3",
     "qrcode-generator": "^2.0.4",
-    "starknet": "^10.8.0"
+    "starknet": "^10.8.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@dicebear/collection": "^9.4.2",

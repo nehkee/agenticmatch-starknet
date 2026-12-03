@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto';
 import { networkByChainId } from '../src/lib/networks.js';
 import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, PHOTO_CREDITS, PLANS } from '../src/lib/plans.js';
-import { consume, dbConfigured, getSubscription, restoreCredits, spendCredits } from './db.js';
+import { consume, dbConfigured, getSubscription, restoreCredits, spendCredits, unlockedTierDb } from './db.js';
+import { unlockedTier } from './chain.js';
 import { clientIp, HttpError } from './http.js';
 import { open, readSession, sign } from './session.js';
 
@@ -113,4 +114,17 @@ export async function chargeImage(ent) {
       ? `You've used today's ${limit} photos. Extra photos are ${PHOTO_CREDITS} credits each.`
       : `Photos come with Buddy (2/day) and Companion (10/day), or ${PHOTO_CREDITS} credits each.`,
   );
+}
+
+/**
+ * Chat tier (0..3) unlocked with a companion: the best of tips paid through checkout (any
+ * account on the request) and tips made earlier through the on-chain contract (signed-in wallet).
+ */
+export async function chatTier(request, handle) {
+  const session = readSession(request);
+  const [chain, db] = await Promise.all([
+    session ? unlockedTier(session, handle).catch(() => 0) : 0,
+    dbConfigured() ? unlockedTierDb(accountIds(request), handle).catch(() => 0) : 0,
+  ]);
+  return Math.max(0, Math.min(3, Math.max(chain, db)));
 }

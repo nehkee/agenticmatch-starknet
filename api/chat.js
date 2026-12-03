@@ -7,10 +7,10 @@ import {
   sanitizeContext,
   sanitizeHistory,
 } from '../server/prompts.js';
-import { readSession } from '../server/session.js';
-import { unlockedTier } from '../server/chain.js';
-import { chargeMessage, entitlement } from '../server/billing.js';
+import { chargeMessage, chatTier, entitlement } from '../server/billing.js';
 import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
+import { PERSONA_LIMITS } from '../src/lib/persona.js';
+import { dbConfigured, rateOk } from '../server/db.js';
 
 const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 
@@ -79,10 +79,22 @@ function parseCompanionReply(raw) {
     bubbles: bubbles.length ? bubbles : ['...'],
     media,
     new_activity: parsed.new_activity ? clip(parsed.new_activity, 160) : null,
+    follow_up: parseFollowUp(parsed.follow_up),
     new_memories: Array.isArray(parsed.new_memories)
       ? parsed.new_memories.map((m) => clip(m, 160)).filter(Boolean).slice(0, 5)
       : [],
   };
+}
+
+/** A later message the companion wants to send on their own: { inHours, text } or null. */
+export function parseFollowUp(f) {
+  if (!f || typeof f !== 'object') return null;
+  const hours = Number(f.in_hours ?? f.inHours);
+  const text = clip(f.text, 300);
+  if (!text || !(hours >= 0.5 && hours <= 72)) return null;
+  // Never needy or guilt-tripping, whatever the model wrote.
+  if (/why (haven'?t|didn'?t) you|where (are|r) (you|u)|ignor(e|ing) me|miss(ed)? you so much|forgot about me/i.test(text)) return null;
+  return { inHours: hours, text };
 }
 
 const AUDIO_TYPES = ['audio/wav', 'audio/mp3', 'audio/mpeg', 'audio/ogg', 'audio/webm', 'audio/aac', 'audio/flac'];
@@ -96,6 +108,32 @@ function sanitizeAudio(a) {
   return { mimeType, data };
 }
 
+/**
+ * Studio helper: turns a rough personality description into a vivid, usable one. Never adds
+ * anything sexual or about minors; the companion's safety rules apply regardless.
+ */
+async function improveDescription(body, ip) {
+  if (dbConfigured() && !(await rateOk(`improve:${ip}`, 3600, 20))) throw new HttpError(429, 'Try again in a little while');
+  const draft = clip(body.description, PERSONA_LIMITS.description);
+  const name = clip(body.name, 40) || 'this character';
+  const gender = body.gender === 'Male' ? 'man' : 'woman';
+  const age = Math.max(18, Math.min(99, Math.round(Number(body.age)) || 25));
+  if (draft.length < 3) throw new HttpError(400, 'Write a few words about their personality first');
+  const system = `You help people write the personality of a fictional adult AI companion for a chat app.
+Rewrite the user's draft for ${name}, a ${age}-year-old ${gender}, into a vivid 80–140 word description in the second person ("You are..."): temperament, how they talk and text, what they care about, quirks, and how they show affection. Keep every idea the user wrote and stay faithful to their intent; add concrete, specific details only where the draft is thin.
+Rules: plain text only, no lists or headings. Nothing sexual or explicit, no real people, no minors, nothing hateful or dangerous. If the draft asks for any of that, leave it out.
+Return STRICT JSON: {"description":"..."}`;
+  const raw = await generateText(system, [{ role: 'user', parts: [{ text: draft }] }], { json: true });
+  let out = '';
+  try {
+    out = clip(JSON.parse(raw)?.description, PERSONA_LIMITS.description);
+  } catch {
+    /* fall through */
+  }
+  if (!out) throw new HttpError(502, 'Could not improve that — try again');
+  return { description: out };
+}
+
 export const POST = withErrors(async (request) => {
   checkOrigin(request);
   // Voice notes are sent as 16 kHz mono WAV (≤ 60 s ≈ 2.6 MB base64).
@@ -104,8 +142,9 @@ export const POST = withErrors(async (request) => {
   if (!chatLimit(ip)) throw new HttpError(429, 'Slow down a little and try again in a minute');
   if (!aiConfigured()) throw new HttpError(503, 'AI is not configured on this deployment');
 
+  if (body.mode === 'improve') return json(await improveDescription(body, ip));
+
   const agent = resolveAgent(body.agent);
-  const session = readSession(request);
 
   // Free users have a daily message allowance; subscribers are unlimited.
   const ent = await entitlement(request);
@@ -113,7 +152,7 @@ export const POST = withErrors(async (request) => {
   await chargeMessage(request, ent, String(lastText));
 
   // The tier comes from the chain, never from the client.
-  const tier = session ? await unlockedTier(session, agent.handle) : 0;
+  const tier = await chatTier(request, agent.handle);
   const history = sanitizeHistory(body.history);
   const audio = sanitizeAudio(body.audio);
   if (audio) {
@@ -151,5 +190,7 @@ export const POST = withErrors(async (request) => {
     }
   }
   if (!voice) reply.bubbles = humanizeBubbles(reply.bubbles, style);
+  if (reply.follow_up) reply.follow_up.text = humanizeBubbles([reply.follow_up.text], style)[0] || null;
+  if (!reply.follow_up?.text) reply.follow_up = null;
   return json({ ...reply, style, voice, tier, imageNote, plan: ent.plan.id });
 });

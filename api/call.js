@@ -1,10 +1,8 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
-import { accountIds, entitlement } from '../server/billing.js';
+import { accountIds, chatTier, entitlement } from '../server/billing.js';
 import { callEnd, callStart, dbConfigured, getCredits, rateOk } from '../server/db.js';
 import { mintLiveToken } from '../server/gemini.js';
 import { buildCallPrompt, chooseStyle, resolveAgent, sanitizeContext } from '../server/prompts.js';
-import { readSession } from '../server/session.js';
-import { unlockedTier } from '../server/chain.js';
 import { CALL_BLOCK_MINUTES, CALL_CREDITS_PER_MIN, CREDIT_DAYS } from '../src/lib/plans.js';
 
 const limit = rateLimiter({ limit: 20, windowMs: 60_000 });
@@ -43,8 +41,7 @@ export const POST = withErrors(async (request) => {
     const ctx = sanitizeContext(body.context);
     ctx.localTime = String(body.context?.localTime || '').slice(0, 60);
     const style = chooseStyle(ctx, []);
-    const session = readSession(request);
-    const tier = session ? await unlockedTier(session, agent.handle) : 0;
+    const tier = await chatTier(request, agent.handle);
     const systemInstruction = buildCallPrompt(agent, ctx, tier, { style, recap: clip(body.recap, 2500) });
     // Mint first so a failure never charges the user; then reserve the minutes.
     const { token, model } = await mintLiveToken({ agent, systemInstruction, seconds: minutes * 60 + 5 });

@@ -107,3 +107,13 @@ body {
 .heart-burst { animation: heartBurst .35s ease; }
 @keyframes heartBurst { 50% { transform: scale(1.06); } }
 #reactMenu { animation: popIn .2s ease; }
+
+/* The top bar is solid (not see-through) so content scrolling underneath, like the Studio
+   heading and its tabs, never shows through or looks like it overlaps the bar. */
+.app-header {
+  background: #06060a;
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.9);
+}
+/* Bipolar trait dials in the Studio. */
+.trait-dial { accent-color: #ff4d6d; }
