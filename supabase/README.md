@@ -18,13 +18,17 @@ replace or extend every function those defined that is still in use.
 Everything stored by the sync and push tables is ciphertext produced on the user's devices; the
 database never receives the keys.
 
-**Scheduled jobs** (pg_cron + pg_net), set up once in the SQL editor with your own values:
+**Scheduled jobs** (pg_cron + pg_net). These are already set up on the live project: `am-dispatch-nudges`
+every 5 minutes and `am-housekeeping` daily at 04:17 UTC. The cron secret is kept in Supabase Vault as
+`am_cron_secret` (not in the job text) and must equal Vercel's `CRON_SECRET`. To recreate them elsewhere:
 
 ```sql
+select vault.create_secret('<CRON_SECRET>', 'am_cron_secret');
 select cron.schedule('am-dispatch-nudges', '*/5 * * * *', $$
   select net.http_post(
     url := 'https://<your-app>/api/push',
-    headers := jsonb_build_object('content-type', 'application/json', 'x-cron-secret', '<CRON_SECRET>'),
+    headers := jsonb_build_object('content-type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'am_cron_secret')),
     body := '{"action":"dispatch"}'::jsonb)
 $$);
 select cron.schedule('am-housekeeping', '17 4 * * *', $$ select public.am_housekeeping() $$);

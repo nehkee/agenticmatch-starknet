@@ -289,3 +289,4 @@ A full security pass over payments, credits, calls and sign-in.
 - "Improve with AI" now needs an account and is limited per account (15/day), per IP (20/hour) and globally (5,000/day); odd output is rejected.
 - Confirmed one transaction can never pay two quotes (`payments` primary key is `(chain, tx_hash)`).
 - Tests: 40.
+- **Notifications switched on in production:** web push keys and `CRON_SECRET` set in Vercel; Supabase now runs `am-dispatch-nudges` every 5 minutes (secret stored in Supabase Vault) and `am-housekeeping` daily. Verified end to end: the scheduler's call is accepted by `/api/push`.
