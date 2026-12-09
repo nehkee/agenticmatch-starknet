@@ -148,3 +148,9 @@ export async function unlockedTierDb(accountIds, handle) {
   if (!accountIds.length) return 0;
   return Number(await rpc('am_unlocked', { p_accounts: accountIds, p_handle: handle })) || 0;
 }
+
+// ---------------------------------------------------------------- introductions waitlist
+
+/** Joins, leaves or checks the "meet someone real" list. Returns whether the account is on it. */
+export const introWaitlist = async (account, action, show = null, pace = null) =>
+  Boolean(await rpc('am_intro', { p_account: account, p_action: action, p_show: show, p_pace: pace }));

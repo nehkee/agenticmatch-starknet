@@ -290,3 +290,32 @@ A full security pass over payments, credits, calls and sign-in.
 - Confirmed one transaction can never pay two quotes (`payments` primary key is `(chain, tx_hash)`).
 - Tests: 40.
 - **Notifications switched on in production:** web push keys and `CRON_SECRET` set in Vercel; Supabase now runs `am-dispatch-nudges` every 5 minutes (secret stored in Supabase Vault) and `am-housekeeping` daily. Verified end to end: the scheduler's call is accepted by `/api/push`.
+
+## 15. Companion: matches that actually text back (9 Dec 2026)
+
+Reworked around user feedback: people come for the feeling (someone who's glad to hear from them), not for "AI agents", and dating apps leave many people frustrated.
+
+**New name and logo**
+- The app is now **Companion**, with the tagline "Matches that actually text back."
+- New logo: a white chat bubble holding a gradient heart. Updated favicon, app icons and an Apple touch icon.
+- Sign-in messages say "Sign in to Companion". Storage keys and encryption labels keep the old name so nobody loses data.
+
+**Your profile and the pace you want**
+- First-run setup: name, who to show (women, men, everyone), a line about you, interests, and what would feel good right now: someone who's into me, slow and respectful, or just someone to talk to.
+- Companions get the profile and pace in every chat and adjust how forward they are.
+
+**Matching that feels like being wanted**
+- **Liked you:** companions like the user first (up to 4 a day for "someone who's into me", 1 a day otherwise). Bolder characters are likelier to make the first move. A "💘 Likes you" badge shows on their card.
+- Most likes match instantly; some take a few minutes (shy characters take longer), then arrive as "💘 X matched with you".
+- **Companions send the first message** after a match, picking up on the user's profile. These openers are free (25 a day) and only for an empty chat.
+
+**62 genuinely different companions**
+- Every house companion has a hand-written personality: 9 temperament dials, texting habits, message length, emoji, relationship style, love language, interests and daily life. The server turns it into how they talk.
+- 12 new companions widen the range: ages 29–47, a single-mum bus driver, a librarian birder, a night-shift nurse, an apple farmer, a shy developer, a carpenter, a single-dad maths teacher, a tram driver, a sheep farmer, a D&D game master and a piano tuner.
+- Texting habits are chosen per character (3 new styles: polished, shy and sweet, nerdy tangents), and tidy texters keep their capitals and punctuation.
+- Profile cards show interests, what they're looking for, love language and daily life instead of charisma/spice/wit numbers.
+
+**Meet someone real (opt-in)**
+- Account → 💞 Meet someone real lets signed-in users join a list for future introductions to compatible real people. Only the account, the date and broad preferences are stored (`intro_waitlist`), never chats. The roadmap is in the README.
+
+**Tests:** 48 Node tests.

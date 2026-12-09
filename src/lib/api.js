@@ -38,6 +38,7 @@ export const api = {
   chat: (body, token) => post('/api/chat', body, token),
   image: (body, token) => post('/api/image', body, token),
   billing: (body, token) => post('/api/billing', body, token),
+  intro: (body, token) => post('/api/intro', body, token),
   call: (body, token) => post('/api/call', body, token),
   push: (body, token) => post('/api/push', body, token),
   sync: (body, token) => post('/api/sync', body, token),

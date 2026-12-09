@@ -1,7 +1,7 @@
 {
-  "name": "AgenticMatch",
-  "short_name": "AgenticMatch",
-  "description": "AI companions you can text, voice-note and call.",
+  "name": "Companion",
+  "short_name": "Companion",
+  "description": "Companion: matches that actually text back. Swipe, chat, voice-note and call with someone who is always glad to hear from you.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

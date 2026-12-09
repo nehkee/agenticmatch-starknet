@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#06060A" />
-  <title>AgenticMatch</title>
-  <meta name="description" content="AI companions you can text, voice-note and call." />
+  <title>Companion · Matches that actually text back</title>
+  <meta name="description" content="Companion: matches that actually text back. Swipe, chat, voice-note and call with someone who is always glad to hear from you." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="AgenticMatch" />
+  <meta name="apple-mobile-web-app-title" content="Companion" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@
   <header class="app-header w-full max-w-md sticky top-0 z-40 px-4 py-3 flex items-center justify-between border-b border-white/10">
     <div class="flex items-center gap-2.5">
       <img src="/favicon.svg" alt="" class="w-8 h-8 rounded-xl shadow-lg shadow-coral/25" />
-      <span class="hidden min-[400px]:inline text-base font-extrabold tracking-tight">AgenticMatch</span>
+      <span class="hidden min-[400px]:inline text-base font-extrabold tracking-tight">Companion</span>
     </div>
 
     <div class="flex items-center gap-1.5">
@@ -44,14 +44,23 @@
     <section id="tab-pool" class="space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
-          <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white">All</button>
-          <button onclick="setGenderFilter('Female')" data-g="Female" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Female</button>
-          <button onclick="setGenderFilter('Male')" data-g="Male" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Male</button>
+          <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white">Everyone</button>
+          <button onclick="setGenderFilter('Female')" data-g="Female" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Women</button>
+          <button onclick="setGenderFilter('Male')" data-g="Male" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Men</button>
         </div>
         <div class="flex items-center gap-1.5">
           <span id="poolCountBadge" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-slate-300">50</span>
           <button onclick="shuffleDeck()" title="Shuffle Deck" class="w-7 h-7 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-xs">🔀</button>
         </div>
+      </div>
+
+      <!-- Companions who liked the user first -->
+      <div id="likedYouStrip" class="hidden glass rounded-2xl px-3 py-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold text-pink-300">💘 Liked you <span id="likedYouCount" class="font-mono"></span></span>
+          <span class="text-[10px] text-slate-500">Tap to see them · swipe right to match</span>
+        </div>
+        <div id="likedYouList" class="flex gap-2.5 overflow-x-auto no-scrollbar"></div>
       </div>
 
       <!-- Stacked Card Deck -->
@@ -314,6 +323,8 @@
           <button id="signInBtn" onclick="signInWithWallet()" class="px-2.5 py-1 rounded-xl bg-coral/20 border border-coral/40 text-[10px] font-bold text-rose-200">Sign in</button>
         </div>
         <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="closeModal('walletModal'); openProfileSetup()" class="py-2 rounded-xl glass-light text-[11px] font-bold">✏️ Your profile</button>
+          <button onclick="closeModal('walletModal'); openIntroModal()" class="py-2 rounded-xl glass-light text-[11px] font-bold">💞 Meet someone real</button>
           <button onclick="closeModal('walletModal'); openE2eeModal()" class="py-2 rounded-xl glass-light text-[11px] font-bold">🔒 Privacy &amp; sync</button>
           <button onclick="closeModal('walletModal'); openPlansModal()" class="py-2 rounded-xl glass-light text-[11px] font-bold">Plan &amp; credits</button>
         </div>
@@ -350,11 +361,11 @@
   <!-- It's a Match Modal -->
   <div id="matchModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
     <div class="w-full max-w-sm glass rounded-[30px] p-6 text-center space-y-4 border border-coral/40">
-      <div class="text-xs font-extrabold uppercase tracking-widest text-coral">It's a Match</div>
+      <div id="matchModalTitle" class="text-xs font-extrabold uppercase tracking-widest text-coral">It's a Match</div>
       <img id="matchModalImg" alt="" class="w-28 h-28 rounded-full object-cover mx-auto border-2 border-coral shadow-xl shadow-coral/30" />
       <div>
         <h3 id="matchModalName" class="text-xl font-extrabold"></h3>
-        <p class="text-xs text-slate-400 mt-1">Say hello when you're ready.</p>
+        <p id="matchModalSub" class="text-xs text-slate-400 mt-1">Say hello when you're ready.</p>
       </div>
       <div class="flex gap-2">
         <button onclick="closeModal('matchModal')" class="flex-1 py-2.5 rounded-2xl glass-light text-xs font-bold">Keep Swiping</button>
@@ -524,11 +535,58 @@
   </div>
 
   <!-- 18+ Gate -->
+
+  <!-- Profile setup (first run, and Account → Your profile) -->
+  <div id="profileModal" class="hidden fixed inset-0 z-[55] bg-black/85 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-4 max-h-[92vh] overflow-y-auto no-scrollbar border border-white/10">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-base font-extrabold">Let's set you up</h3>
+          <p class="text-[11px] text-slate-400">So your matches know a little about you. You can change this any time.</p>
+        </div>
+        <button id="profileCloseBtn" onclick="closeModal('profileModal')" class="w-8 h-8 rounded-full glass-light text-sm shrink-0" aria-label="Close">✕</button>
+      </div>
+      <input id="pfName" type="text" maxlength="40" placeholder="Your first name" autocomplete="given-name" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
+      <div class="space-y-1.5">
+        <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Show me</div>
+        <div id="pfShow" class="grid grid-cols-3 gap-1.5"></div>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">What would feel good right now?</div>
+        <div id="pfPace" class="space-y-1.5"></div>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">About you <span class="normal-case tracking-normal font-normal">(optional)</span></div>
+        <textarea id="pfAbout" rows="3" maxlength="200" placeholder="A line or two: what you do, what you love, what you're about" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs leading-relaxed"></textarea>
+        <input id="pfInterests" type="text" maxlength="200" placeholder="Interests, comma separated (e.g. hiking, anime, cooking)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
+      </div>
+      <button onclick="saveProfileSetup()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white">Start matching</button>
+      <p class="text-[10px] text-slate-500 text-center">Stays on this device. Everyone here is an AI companion.</p>
+    </div>
+  </div>
+
+  <!-- Introductions to real people (opt-in, measuring interest) -->
+  <div id="introModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-5 space-y-3 border border-white/10">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="text-base font-extrabold">💞 Meet someone real</h3>
+        <button onclick="closeModal('introModal')" class="w-8 h-8 rounded-full glass-light text-sm shrink-0" aria-label="Close">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">We're building introductions to real people who'd genuinely click with you. Your companions get to know what you're like, so we can suggest someone far better matched than a stranger in a swipe deck. Both of you have to say yes before anything happens.</p>
+      <ul class="text-[11px] text-slate-400 space-y-1 list-disc pl-4">
+        <li>Your chats are never shared or read, not even by us.</li>
+        <li>Before anything is used, you'll see and approve a short profile your phone writes about you.</li>
+        <li>Joining the list just tells us you're interested; nothing else is shared yet.</li>
+      </ul>
+      <div id="introBody" class="pt-1"></div>
+    </div>
+  </div>
+
   <div id="ageGate" class="hidden fixed inset-0 z-[60] bg-obsidian/95 backdrop-blur flex items-center justify-center p-4">
     <div class="w-full max-w-sm glass rounded-[28px] p-6 space-y-4 text-center border border-white/10">
       <img src="/favicon.svg" alt="" class="w-12 h-12 mx-auto rounded-2xl" />
       <h2 class="text-lg font-extrabold">Adults only</h2>
-      <p class="text-xs text-slate-400 leading-relaxed">AgenticMatch has AI companions that can engage in romantic and adult conversation. Every character is a fictional adult AI. You must be 18 or older (or the age of majority where you live) to continue.</p>
+      <p class="text-xs text-slate-400 leading-relaxed">Companion has AI companions that can engage in romantic and adult conversation. Every character is a fictional adult AI. You must be 18 or older (or the age of majority where you live) to continue.</p>
       <div class="flex gap-2">
         <a href="https://www.google.com" class="flex-1 py-2.5 rounded-2xl glass-light text-xs font-bold">Leave</a>
         <button onclick="confirmAge()" class="flex-1 py-2.5 rounded-2xl bg-coral text-xs font-bold text-white">I'm 18 or older</button>

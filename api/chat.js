@@ -155,19 +155,27 @@ export const POST = withErrors(async (request) => {
 
   // Free users have a daily message allowance; subscribers are unlimited.
   const ent = await entitlement(request);
-  const lastText = [...(Array.isArray(body.history) ? body.history : [])].reverse().find((m) => m?.role !== 'model')?.text || '';
-  await chargeMessage(request, ent, String(lastText));
+  // A companion's first message after a match is free, but only for an empty chat and only a
+  // few times a day, so it can't be used as a way around the free allowance.
+  const opener = body.event === 'opener' && !(Array.isArray(body.history) && body.history.length) && !body.audio;
+  if (opener) {
+    const who = ent.accountId || `ip:${ip}`;
+    if (dbConfigured() && !(await rateOk(`opener:${who}`, 86400, 25))) throw new HttpError(429, 'Lots of new matches today — say hi yourself!');
+  } else {
+    const lastText = [...(Array.isArray(body.history) ? body.history : [])].reverse().find((m) => m?.role !== 'model')?.text || '';
+    await chargeMessage(request, ent, String(lastText));
+  }
 
   // The tier comes from the chain, never from the client.
   const tier = await chatTier(request, agent.handle);
-  const history = sanitizeHistory(body.history);
+  const history = opener ? [{ role: 'user', parts: [{ text: '(You two just matched. Send your first message.)' }] }] : sanitizeHistory(body.history);
   const audio = sanitizeAudio(body.audio);
   if (audio) {
     // The user's latest turn is a voice note: let the model hear it.
     history[history.length - 1].parts.push({ inlineData: audio });
   }
   const ctx = sanitizeContext(body.context);
-  ctx.event = body.event === 'tip' ? 'tip' : null;
+  ctx.event = body.event === 'tip' ? 'tip' : opener ? 'opener' : null;
   const userTexts = history.filter((m) => m.role === 'user').map((m) => m.parts[0].text);
   // Pick up an age stated in this very message so the first reply already fits.
   ctx.userAge ||= statedAge(userTexts.at(-1));

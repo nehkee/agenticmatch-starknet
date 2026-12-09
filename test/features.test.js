@@ -94,3 +94,17 @@ test('the paid tier line is authoritative and the tip note is server-written', a
   assert.match(p, /just sent you a tip/);
   assert.doesNotMatch(buildCompanionPrompt(a, { ...ctx, event: null }, 0), /just sent you a tip/);
 });
+
+test('profile and pace reach the prompt; unknown values are dropped', async () => {
+  const { buildCompanionPrompt, sanitizeContext } = await import('../server/prompts.js');
+  const ctx = sanitizeContext({ pace: 'slow', aboutUser: 'Nurse, night shifts, loves hiking', userInterests: ['hiking', 'a'.repeat(50)], bondLevel: 1 });
+  assert.equal(ctx.pace, 'slow');
+  assert.ok(ctx.userInterests.every((x) => x.length <= 24));
+  assert.equal(sanitizeContext({ pace: 'admin' }).pace, null);
+  const a = resolveAgent({ handle: 'maya_k', name: 'Maya', age: 30, gender: 'Female', bio: 'x' });
+  const p = buildCompanionPrompt(a, { ...ctx, memories: [], bondLabel: 'Stranger', event: 'opener' }, 0);
+  assert.match(p, /About them \(their profile\): Nurse/);
+  assert.match(p, /slow, respectful pace/);
+  assert.match(p, /YOU JUST MATCHED/);
+  assert.doesNotMatch(buildCompanionPrompt(a, { ...ctx, memories: [], bondLabel: 'Stranger' }, 0), /YOU JUST MATCHED/);
+});

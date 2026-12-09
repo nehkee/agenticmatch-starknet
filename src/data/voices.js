@@ -1,6 +1,7 @@
 // Voice casting for the house companions. Shared by voice notes (text-to-speech) and live calls.
-// `base` is a prebuilt Gemini voice (at most two characters share one); `direction` is how that
-// character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
+// `base` is a prebuilt Gemini voice (at most two characters share one, except Kore, Leda and
+// Autonoe, which have three: there are only 30 prebuilt voices for 62 characters); `direction`
+// is how that character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
 // All voices are synthetic; none imitate a real person.
 import { studioVoice } from '../lib/persona.js';
 
@@ -31,6 +32,12 @@ export const VOICE_CASTING = {
   saoirse: { base: 'Laomedeia', direction: 'Dublin Irish accent, lilting and musical, cheeky, quick opinions' },
   yasmin: { base: 'Achernar', direction: 'Jordanian-American accent, poised and observant, smooth, low and elegant' },
   keiko: { base: 'Gacrux', direction: 'Kyoto Japanese accent, soft-spoken and calm, delicate pacing, quietly competitive' },
+  rosa: { base: 'Pulcherrima', direction: 'New Mexican Spanglish, loud warm laugh, quick and practical, big-hearted mom energy' },
+  thandiwe: { base: 'Vindemiatrix', direction: 'South African Zulu-English accent, low and measured, quiet library calm, thoughtful pauses' },
+  agnieszka: { base: 'Sulafat', direction: 'Polish accent, calm and unhurried, warm alto, plain-spoken and steady, mature' },
+  wen: { base: 'Autonoe', direction: 'Canadian with a light Mandarin lilt, soft and a little sleepy, shy then warmly teasing' },
+  fatima: { base: 'Kore', direction: 'Marseille French accent with North African warmth, gentle and precise, teacher-clear, slow smile' },
+  lani: { base: 'Leda', direction: 'Hawaiian American, quiet and slightly hesitant, fast and bright when talking about games' },
 
   // ---- men
   liam: { base: 'Charon', direction: 'warm Canadian, grounded and low, slow easy pace, reassuring' },
@@ -58,6 +65,12 @@ export const VOICE_CASTING = {
   malik: { base: 'Algieba', direction: 'Brooklyn, smooth and velvety, late-night jazz cadence, confident' },
   tomas: { base: 'Algenib', direction: 'Lisbon Portuguese accent, unhurried and philosophical, warm and low' },
   hiro: { base: 'Rasalgethi', direction: 'Tokyo Japanese accent, precise and calm, soft-spoken, relaxed warmth' },
+  graham: { base: 'Schedar', direction: 'Vermont New England, deep and slow, few words, gravelly and kind, mature' },
+  vikram: { base: 'Achird', direction: 'Leicester English with an Indian lilt, friendly and a bit tired, gentle dad humor' },
+  teodor: { base: 'Zubenelgenubi', direction: 'Bulgarian accent, quiet and halting, low, shy warmth, brightens about birds' },
+  rhys: { base: 'Sadaltager', direction: 'North Welsh accent, soft sing-song lilt, shy and slow, earthy' },
+  emeka: { base: 'Sadachbia', direction: 'Mancunian with Nigerian roots, animated and nerdy, fast when excited, warm laugh' },
+  ahmad: { base: 'Alnilam', direction: 'Afghan-Canadian Dari accent, very calm and soft, unhurried, mature, reassuring' },
 };
 
 const FALLBACK = {
@@ -68,7 +81,7 @@ const FALLBACK = {
 /** Voice for any companion: cast for house characters, derived for user-made ones. */
 export function voiceProfile(agent) {
   const cast = VOICE_CASTING[agent.handle];
-  if (cast && !agent.persona) return cast;
+  if (cast) return cast; // a house companion's cast voice wins even though it has a persona
   if (agent.persona) return studioVoice(agent.persona, agent.gender);
   const list = FALLBACK[agent.gender === 'Male' ? 'Male' : 'Female'];
   let h = 0;

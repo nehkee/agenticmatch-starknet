@@ -1031,6 +1031,7 @@ function renderCard() {
       </div>
       <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
         <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">@${escapeHtml(cur.handle)}</span>
+        ${likesUser(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-pink-500/85 text-[10px] font-extrabold text-white shadow-lg">💘 Likes you</span>' : ''}
       </div>
       <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
         <div class="flex items-end justify-between">
@@ -1040,15 +1041,23 @@ function renderCard() {
         ${
           slide === 0
             ? `<p class="text-xs text-slate-200 leading-relaxed line-clamp-2">${escapeHtml(cur.bio)}</p>`
-            : `<div class="grid grid-cols-3 gap-2 pt-1 text-center">
-            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Charisma</div><div class="text-sm font-extrabold text-coral">${Number(cur.stats.charisma)}</div></div>
-            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Spice</div><div class="text-sm font-extrabold text-pink-400">${Number(cur.stats.spice)}</div></div>
-            <div class="bg-black/60 backdrop-blur rounded-xl p-2 border border-white/10"><div class="text-[9px] text-slate-400">Wit</div><div class="text-sm font-extrabold text-violet-400">${Number(cur.stats.wit)}</div></div>
-          </div>
+            : `${cardDetails(cur)}
           <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(cur.activity)}</div>`
         }
       </div>
     </div>`;
+}
+
+/** Second card page: what they're into and what they're like, instead of numbers. */
+function cardDetails(a) {
+  const p = a.persona;
+  if (!p) return `<p class="text-xs text-slate-200 leading-relaxed line-clamp-3">${escapeHtml(a.bio)}</p>`;
+  const opt = (k) => STYLE_CHOICES[k].options.find(([id]) => id === p.style?.[k])?.[1] || '';
+  const strong = TRAITS.filter((t) => Math.abs(p.traits?.[t.id] || 0) === 2).map((t) => (p.traits[t.id] < 0 ? t.lo : t.hi)).slice(0, 3);
+  const chips = [...(p.interests || []), ...strong].slice(0, 7);
+  return `<div class="flex flex-wrap gap-1.5 pt-1">${chips.map((c) => `<span class="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur border border-white/15 text-[10px] text-slate-100">${escapeHtml(c)}</span>`).join('')}</div>
+    <div class="text-[11px] text-slate-300">Looking for: <b>${escapeHtml(opt('vibe'))}</b> · Love language: <b>${escapeHtml(opt('love'))}</b></div>
+    ${p.life ? `<p class="text-[11px] text-slate-300 leading-snug line-clamp-2">${escapeHtml(p.life)}</p>` : ''}`;
 }
 
 // Drag handling: listeners are attached once; they act on whatever card is current.
@@ -1131,22 +1140,8 @@ function triggerSwipe(dir) {
   }
   ui.historyStack.push(ui.cardIdx);
 
-  if (dir === 'right' && ensureVault()) {
-    const v = getVault();
-    if (!v.matches.includes(agent.id)) {
-      v.matches.unshift(agent.id);
-      v.activities[agent.id] ||= agent.activity;
-      saveAppData();
-      $('matchModalImg').src = agent.photo;
-      $('matchModalName').textContent = agent.name;
-      $('matchModalChatBtn').onclick = () => {
-        closeModal('matchModal');
-        switchTab('chats');
-        openChatRoom(agent.id);
-      };
-      setTimeout(() => $('matchModal').classList.remove('hidden'), 220);
-    }
-  }
+  if (dir === 'right' && ensureVault()) onSwipeRight(agent);
+  if (dir === 'left') onSwipeLeft(agent);
   setTimeout(() => {
     ui.cardIdx++;
     ui.cardSlide = 0;
@@ -1172,6 +1167,264 @@ function openTipFromCard() {
   }
   switchTab('chats');
   openChatRoom(agent.id).then(() => tipActiveAgent());
+}
+
+// ==================== MATCHING: YOUR PROFILE, "LIKED YOU", OPENERS ====================
+// The dating-app experience people wish they had: companions who are into you, matches that
+// sometimes take a moment (so they mean something), and the first message coming from them.
+const PACE_OPTIONS = [
+  ['pursued', "💘 Someone who's into me", 'They like you first, make the first move and show it.'],
+  ['slow', '🌙 Slow and respectful', 'No flood, no pressure. Fewer, more thoughtful messages.'],
+  ['talk', '☕ Just someone to talk to', 'Easy, friendly conversation. Flirting only if you start it.'],
+];
+const SHOW_OPTIONS = [
+  ['Female', 'Women'],
+  ['Male', 'Men'],
+  ['all', 'Everyone'],
+];
+const LIKES_PER_DAY = { pursued: 4, slow: 1, talk: 1 };
+
+/** The user's own profile (kept on this device, shared with companions as chat context). */
+const prefs = () => appData.prefs || {};
+const pf = { show: 'all', pace: 'pursued' };
+
+function openProfileSetup(first = false) {
+  const p = prefs();
+  pf.show = SHOW_OPTIONS.some(([x]) => x === p.show) ? p.show : 'all';
+  pf.pace = PACE_OPTIONS.some(([x]) => x === p.pace) ? p.pace : 'pursued';
+  $('pfName').value = p.name || getVault()?.human?.name || '';
+  $('pfAbout').value = p.about || '';
+  $('pfInterests').value = (p.interests || []).join(', ');
+  $('profileCloseBtn').classList.toggle('hidden', first === true);
+  renderProfileChoices();
+  $('profileModal').classList.remove('hidden');
+}
+
+function renderProfileChoices() {
+  $('pfShow').innerHTML = SHOW_OPTIONS.map(
+    ([id, label]) =>
+      `<button type="button" onclick="setProfileShow('${id}')" class="py-2 rounded-xl text-xs font-bold border ${pf.show === id ? 'bg-coral border-coral text-white' : 'bg-white/5 border-white/10 text-slate-300'}">${label}</button>`,
+  ).join('');
+  $('pfPace').innerHTML = PACE_OPTIONS.map(
+    ([id, title, desc]) =>
+      `<button type="button" onclick="setProfilePace('${id}')" class="w-full text-left px-3 py-2.5 rounded-2xl border ${pf.pace === id ? 'bg-coral/15 border-coral' : 'bg-white/5 border-white/10'}"><div class="text-xs font-bold">${title}</div><div class="text-[10px] text-slate-400">${desc}</div></button>`,
+  ).join('');
+}
+
+function setProfileShow(id) {
+  if (SHOW_OPTIONS.some(([x]) => x === id)) pf.show = id;
+  renderProfileChoices();
+}
+
+function setProfilePace(id) {
+  if (PACE_OPTIONS.some(([x]) => x === id)) pf.pace = id;
+  renderProfileChoices();
+}
+
+function saveProfileSetup() {
+  const first = !prefs().done;
+  appData.prefs = {
+    done: true,
+    name: $('pfName').value.trim().slice(0, 40),
+    show: pf.show,
+    pace: pf.pace,
+    about: $('pfAbout').value.trim().slice(0, 200),
+    interests: $('pfInterests').value.split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8),
+  };
+  saveAppData();
+  closeModal('profileModal');
+  setGenderFilter(pf.show);
+  if (first && ensureVault()) seedLikes({ first: true });
+  renderLikedYou();
+  showToast(first ? "You're all set — happy swiping" : 'Profile saved');
+}
+
+const firstName = (a) => a.name.split(' ')[0];
+const pickWeighted = (list, weight) => {
+  const total = list.reduce((s, a) => s + weight(a), 0);
+  let r = Math.random() * total;
+  for (const a of list) if ((r -= weight(a)) <= 0) return a;
+  return list[list.length - 1];
+};
+
+/** Companions who like the user first: a few a day (more for people who want to feel wanted). */
+function seedLikes({ first = false } = {}) {
+  const v = getVault();
+  if (!v) return;
+  const p = prefs();
+  const pace = p.pace || 'pursued';
+  v.likedYou ||= [];
+  const due = Date.now() - (v.likesSeededAt || 0) >= 864e5 / LIKES_PER_DAY[pace];
+  if (!first && !due) return;
+  const taken = new Set([...v.matches, ...v.likedYou.map((l) => l.id), ...(v.pending || []).map((x) => x.id), ...(v.passed || [])]);
+  const pool = HOUSE_AGENTS.filter((a) => !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show));
+  // Bolder, warmer characters are likelier to make the first move.
+  const weight = (a) => 1 + Math.max(0, a.persona?.traits?.confidence || 0) + Math.max(0, a.persona?.traits?.flirt || 0);
+  const count = first ? (pace === 'pursued' ? 3 : 1) : 1;
+  for (let i = 0; i < count && pool.length; i++) {
+    const a = pickWeighted(pool, weight);
+    pool.splice(pool.indexOf(a), 1);
+    v.likedYou.unshift({ id: a.id, at: Date.now() });
+  }
+  v.likedYou = v.likedYou.slice(0, 12);
+  v.likesSeededAt = Date.now();
+  saveAppData();
+  renderLikedYou();
+  if (!first && v.likedYou.length) showToast(`💘 ${firstName(findAgent(v.likedYou[0].id))} liked you`);
+}
+
+function renderLikedYou() {
+  const v = getVault();
+  const list = (v?.likedYou || []).map((l) => findAgent(l.id)).filter(Boolean);
+  $('likedYouStrip').classList.toggle('hidden', !list.length);
+  if (!list.length) return;
+  $('likedYouCount').textContent = `· ${list.length}`;
+  $('likedYouList').innerHTML = list
+    .map(
+      (a) => `<button type="button" onclick="showLikedYou('${a.id}')" class="shrink-0 flex flex-col items-center gap-1 w-14">
+        <span class="p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow">${imgTag(a.photo, a.name, 'w-12 h-12 rounded-full object-cover border-2 border-obsidian')}</span>
+        <span class="text-[10px] text-slate-300 truncate w-full text-center">${escapeHtml(firstName(a))}</span>
+      </button>`,
+    )
+    .join('');
+}
+
+/** Brings a companion who liked the user to the front of the deck. */
+function showLikedYou(id) {
+  let list = getPoolAgents();
+  if (!list.some((a) => a.id === id)) {
+    setGenderFilter('all');
+    list = getPoolAgents();
+  }
+  const idx = list.findIndex((a) => a.id === id);
+  if (idx === -1) return;
+  ui.cardIdx = idx;
+  ui.cardSlide = 0;
+  renderCard();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+const likesUser = (id) => Boolean(getVault()?.likedYou?.some((l) => l.id === id));
+
+/** How long a like takes to come back. Most are instant; some take a little while. */
+function matchDelay(agent) {
+  const pace = prefs().pace || 'pursued';
+  if (pace === 'talk' || !agent.house) return 0;
+  const shy = (agent.persona?.traits?.confidence || 0) < 0;
+  const instant = pace === 'pursued' ? (shy ? 0.6 : 0.8) : shy ? 0.35 : 0.55;
+  if (Math.random() < instant) return 0;
+  const [lo, hi] = pace === 'pursued' ? [1, 8] : [5, 30];
+  return Math.round((lo + Math.random() * (hi - lo)) * 60_000);
+}
+
+function onSwipeRight(agent) {
+  const v = getVault();
+  if (v.matches.includes(agent.id) || (v.pending || []).some((x) => x.id === agent.id)) return;
+  const mutual = likesUser(agent.id);
+  v.likedYou = (v.likedYou || []).filter((l) => l.id !== agent.id);
+  const delay = mutual ? 0 : matchDelay(agent);
+  if (!delay) {
+    makeMatch(agent, { mutual, announce: 'modal' });
+  } else {
+    (v.pending ||= []).push({ id: agent.id, at: Date.now() + delay });
+    saveAppData();
+    showToast(`You liked ${firstName(agent)} 💌`);
+  }
+  renderLikedYou();
+}
+
+function onSwipeLeft(agent) {
+  const v = getVault();
+  if (!v) return;
+  v.likedYou = (v.likedYou || []).filter((l) => l.id !== agent.id);
+  v.passed = [...(v.passed || []).filter((x) => x !== agent.id), agent.id].slice(-150);
+  saveAppData();
+  renderLikedYou();
+}
+
+function makeMatch(agent, { mutual = false, announce = 'modal' } = {}) {
+  const v = getVault();
+  if (!v || v.matches.includes(agent.id)) return;
+  v.matches.unshift(agent.id);
+  v.activities[agent.id] ||= agent.activity;
+  saveAppData();
+  if (announce === 'modal') {
+    $('matchModalTitle').textContent = mutual ? "It's mutual 💘" : "It's a Match";
+    $('matchModalImg').src = agent.photo;
+    $('matchModalName').textContent = agent.name;
+    $('matchModalSub').textContent = `${firstName(agent)} is writing to you…`;
+    $('matchModalChatBtn').onclick = () => {
+      closeModal('matchModal');
+      switchTab('chats');
+      openChatRoom(agent.id);
+    };
+    setTimeout(() => $('matchModal').classList.remove('hidden'), 220);
+  } else {
+    showToast(`💘 ${firstName(agent)} matched with you`);
+  }
+  renderMatches();
+  sendOpener(agent.id);
+}
+
+/** The companion sends the first message after a match. */
+async function sendOpener(id) {
+  if ((await getDecryptedMessages(id)).length) return;
+  await new Promise((r) => setTimeout(r, 1500 + Math.random() * 2500));
+  if ((await getDecryptedMessages(id)).length) return;
+  await triggerCompanionReply(id, '', { event: 'opener' });
+  if (ui.activeChatId !== id) renderMatches();
+}
+
+/** Likes that were waiting for an answer, and new "liked you"s. Runs on a timer and on focus. */
+function checkMatches() {
+  const v = getVault();
+  if (!v) return;
+  const now = Date.now();
+  const due = (v.pending || []).filter((x) => x.at <= now);
+  if (due.length) {
+    v.pending = v.pending.filter((x) => x.at > now);
+    saveAppData();
+    for (const x of due) {
+      const a = findAgent(x.id);
+      if (a) makeMatch(a, { announce: 'toast' });
+    }
+  }
+  if (prefs().done) seedLikes();
+}
+
+// ---- "Meet someone real" (opt-in list; introductions come later) ----
+async function openIntroModal() {
+  $('introModal').classList.remove('hidden');
+  const body = $('introBody');
+  const v = getVault();
+  if (!v || !sessionToken() || v.kind === 'guest') {
+    body.innerHTML = `<button onclick="closeModal('introModal'); openWalletModal()" class="w-full py-2.5 rounded-2xl bg-white/10 text-xs font-bold">Sign in to join the list</button>`;
+    return;
+  }
+  body.innerHTML = '<p class="text-[11px] text-slate-500">Checking…</p>';
+  try {
+    const { joined } = await api.intro({ action: 'status' }, sessionToken());
+    renderIntroBody(joined);
+  } catch (err) {
+    body.innerHTML = `<p class="text-[11px] text-slate-400">${escapeHtml(err instanceof ApiError ? err.message : 'Not available right now.')}</p>`;
+  }
+}
+
+function renderIntroBody(joined) {
+  $('introBody').innerHTML = joined
+    ? `<div class="text-xs text-emerald-300 font-bold pb-2">✓ You're on the list. We'll let you know when introductions open.</div><button onclick="toggleIntro(false)" class="w-full py-2 rounded-2xl glass-light text-[11px] font-bold">Leave the list</button>`
+    : `<button onclick="toggleIntro(true)" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-extrabold text-white">Yes, I'd like that</button>`;
+}
+
+async function toggleIntro(join) {
+  try {
+    const p = prefs();
+    const { joined } = await api.intro({ action: join ? 'join' : 'leave', show: p.show || 'all', pace: p.pace || null }, sessionToken());
+    renderIntroBody(joined);
+    showToast(joined ? "You're on the list 💞" : 'Removed from the list');
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Try again in a moment');
+  }
 }
 
 // ==================== TAB 3: CHATS, STORIES, MEMORY & VOICE ====================
@@ -1727,7 +1980,10 @@ function chatContext(v, a, agentId) {
     localTime: new Date().toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }),
     bondLevel: bond.lv,
     bondLabel: bond.label,
-    humanName: v.human?.name || (v.kind === 'guest' ? v.label : ''),
+    humanName: prefs().name || v.human?.name || '',
+    pace: prefs().pace || null,
+    aboutUser: prefs().about || '',
+    userInterests: prefs().interests || [],
     humanVibe: v.human?.vibe || '',
     userAge: v.profile?.age ?? null,
     userStyle: v.profile?.stylePref || 'auto',
@@ -1864,6 +2120,7 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
       if (isActive()) await renderChatMessages(false);
     }
   } catch (err) {
+    if (event === 'opener') return; // a missed opener just means the user says hi first
     if (err instanceof ApiError && err.status === 402) {
       // Free daily allowance used up. Never interrupt a hard moment with a sales screen:
       // if the conversation is emotional, leave a quiet note instead of opening plans.
@@ -2359,6 +2616,7 @@ function removeCustomAgent(id) {
 function confirmAge() {
   storage.set(AGE_KEY, '1');
   $('ageGate').classList.add('hidden');
+  if (!prefs().done) openProfileSetup(true);
 }
 
 // ==================== GLOBALS FOR INLINE HANDLERS ====================
@@ -2377,6 +2635,13 @@ Object.assign(window, {
   rewindCard,
   triggerSwipe,
   openTipFromCard,
+  openProfileSetup: () => openProfileSetup(false),
+  setProfileShow,
+  setProfilePace,
+  saveProfileSetup,
+  showLikedYou,
+  openIntroModal,
+  toggleIntro,
   togglePush,
   syncTurnOn,
   syncUnlock,
@@ -2443,6 +2708,7 @@ const ID_PARAM_RE = /^[a-z0-9_]{2,31}$/;
 
 /** Pulls synced changes and delivered "text me first" messages. */
 async function catchUp() {
+  checkMatches();
   if (!getVault() || !ui.keys) return;
   const n = await nudges.processInbox().catch(() => 0);
   if (n) onNewNudges();
@@ -2455,6 +2721,7 @@ async function catchUp() {
   await ensureE2eeKey();
   initStudioPresets();
   renderStudioForm();
+  if (prefs().show && prefs().show !== 'all') ui.genderFilter = prefs().show;
   initDrag();
   initMessageGestures();
   updateHeaderUI();
@@ -2498,5 +2765,10 @@ async function catchUp() {
     if (document.visibilityState === 'visible') catchUp();
   });
 
+  document.querySelectorAll('.g-filter').forEach((b) => b.dataset.g === ui.genderFilter && setGenderFilter(ui.genderFilter));
+  if (storage.get(AGE_KEY) === '1' && !prefs().done) openProfileSetup(true);
+  checkMatches();
+  renderLikedYou();
   setInterval(checkGuestExpiry, 15000);
+  setInterval(checkMatches, 20000);
 })();

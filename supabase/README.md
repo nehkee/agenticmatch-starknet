@@ -13,6 +13,7 @@ replace or extend every function those defined that is still in use.
 | `20261203120000_payment_hardening` | Server-side quotes with unique amounts, atomic idempotent claims (`am_claim`), credit lots with locking, rate limits (`am_rate`) |
 | `20261203130000_tiers_refunds_nonces` | Separate plan tiers, refunds to original lots, single-use sign-in nonces |
 | `20261203140000_push_and_sync` | `push_subscriptions`, `nudges` (sealed "text me first" messages), `vault_records` (encrypted sync records), `vault_keys` (wrapped sync keys); `am_push_*`, `am_nudge_*`, `am_inbox*`, `am_sync_*`, `am_keys_*`, `am_housekeeping` |
+| `20261209120000_intro_waitlist` | `intro_waitlist` (opt-in list for future introductions: account, broad preferences, date) and `am_intro` |
 | `20261203150000_tips_and_unlocks` | `unlocks` (tier per account and companion), a `tip` branch in `am_claim` that only raises the tier, `am_unlocked` |
 
 Everything stored by the sync and push tables is ciphertext produced on the user's devices; the

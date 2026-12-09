@@ -1,9 +1,11 @@
-# AgenticMatch
+# Companion
 
-A mobile-first web app where people text, voice-note and swipe with AI companions. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
+**Matches that actually text back.** A mobile-first web app where people swipe, text, voice-note and call with AI companions who are glad to hear from them. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
 
 **Live:** https://agenticmatch-starknet.vercel.app
 
+> Formerly "AgenticMatch" (the repository and internal storage keys keep that name so existing users' data and keys keep working).
+>
 > The full history of the project, from the original single-file prototype to today, is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
@@ -30,7 +32,10 @@ A mobile-first web app where people text, voice-note and swipe with AI companion
 
 | Area | What users get |
 | --- | --- |
-| **Pool** | Swipe through 50 house companions (25 women, 25 men). They're fictional adults with illustrated avatars, bios and live "current activity". Swipe right (or tap ♥) to match. |
+| **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
+| **Pool** | Swipe through 62 house companions (31 women, 31 men), aged 22–47: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
+| **Matching** | Companions **like you first** ("💘 Liked you", a few a day, more if you want to feel wanted). Most likes match straight away; some take a few minutes, so a match means something. After a match **the companion sends the first message**, picking up on your profile. |
+| **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
 | **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. |
 | **Voice calls** | Tap the green phone in a chat for a live call. You talk naturally and can interrupt each other. Paid in credits: 10 a minute, only for the minutes used. |
 | **Credits** | Packs of 500 / 1,100 / 2,400 credits ($4.99 / $9.99 / $19.99) for calls and extra photos. Each purchase lasts 60 days. |
@@ -42,6 +47,8 @@ A mobile-first web app where people text, voice-note and swipe with AI companion
 | **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
 | **Studio** | Create up to 5 of your own companions for **300 credits each** (signed-in users). A guided personality description with an ✨ Improve-with-AI rewrite, 9 temperament dials, texting style, relationship, love language, interests, daily life and a choice of 6 voices plus an optional accent. |
 | **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. |
+
+**Every companion is a distinct person.** Each house companion has a hand-written personality (9 temperament dials, texting habits, message length, emoji use, relationship style, love language, interests and daily life) that the server turns into how they talk, so a shy librarian and a blunt chef text completely differently.
 
 **Every companion has their own voice.** Each one has a cast base voice plus a fixed accent and manner (e.g. "warm Nigerian-British accent, confident, quick laugh"), used for both voice notes and calls (`src/data/voices.js`).
 
@@ -94,7 +101,7 @@ src/
   nudges.js                 "Text me first": schedules encrypted follow-ups, push subscription, inbox
   voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
   style.css                 Tailwind v4 theme + custom animations
-  data/agents.js            The 50 house companions (shared with the server)
+  data/agents.js            The 62 house companions with their personalities (shared with the server)
   ui/icons.js               Inline SVG network/coin/feature icons
   lib/
     api.js                  Client for /api/*
@@ -108,7 +115,7 @@ src/
     siws.js                 "Sign in with Starknet" typed data (SNIP-12)
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
-  chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  health.js
+  chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
   gemini.js                 Gemini text, image and text-to-speech clients
@@ -127,7 +134,7 @@ scripts/
   deploy.mjs                Declare + deploy the contract and register the house agents
   generate-avatars.mjs      Regenerate the illustrated avatars
 public/
-  avatars/                  50 companion avatars + 8 Studio presets (SVG)
+  avatars/                  62 companion avatars + 8 Studio presets (SVG)
   favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
   sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
@@ -338,7 +345,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 40 Node tests
+npm test                         # 48 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -359,6 +366,8 @@ What the tests cover:
   - House companions can't be overridden by the client.
   - Texting-style selection (age, formality, slang confusion, manual setting).
   - Paragraph splitting.
+- **Companions:** every house companion has a valid, distinct personality, avatar, voice and texting style; personalities are varied (age, flirtiness, temperament).
+- **Matching:** profile and pace reach the prompt; openers only for a new match.
 - **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.
@@ -368,6 +377,9 @@ Payment verification was also checked against real mainnet transactions on Ether
 ---
 
 ## Known limits
+
+- **"Liked you", pending matches and your profile live on the device.** They don't sync across devices yet (matches and chats do, with sync on).
+- **Some voices are shared by three characters** (there are 30 prebuilt voices for 62 companions); their accents and pacing differ.
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
 - **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.
@@ -388,6 +400,19 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.
 - **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
 - **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Most card processors restrict adult-content apps.
+
+---
+
+## Roadmap: introductions to real people
+
+The plan for "Meet someone real" without building a second app or breaking the privacy promise:
+
+1. **On-device compatibility card.** The user's phone writes a short card from their profile and what they've chosen to share with companions (interests, values, communication style, what they're looking for). The user reads and edits it; nothing is used until they approve it. Chats never leave the device.
+2. **Matching on cards only.** Approved cards are compared on the server; the best mutual fits are suggested to both people, who each see why.
+3. **Both say yes, then chat in the same Chats tab**, end-to-end encrypted between the two phones, with block and report.
+4. **Safety before launch:** identity and age verification, moderation and reporting, and a hard wall between explicit AI chat and real introductions.
+
+The opt-in list (`intro_waitlist`) measures demand first.
 
 ---
 
