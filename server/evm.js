@@ -17,7 +17,7 @@ export function buildSiweMessage({ domain, address, nonce, issuedAt }) {
     `${domain} wants you to sign in with your Ethereum account:`,
     address,
     '',
-    'Sign in to Companion. This does not send a transaction or cost gas.',
+    'Sign in to Buddy & Me. This does not send a transaction or cost gas.',
     '',
     `URI: https://${domain}`,
     'Version: 1',

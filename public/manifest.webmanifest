@@ -1,7 +1,7 @@
 {
-  "name": "Companion",
-  "short_name": "Companion",
-  "description": "Companion: matches that actually text back. Swipe, chat, voice-note and call with someone who is always glad to hear from you.",
+  "name": "Buddy & Me",
+  "short_name": "Buddy & Me",
+  "description": "Buddy & Me: matches that actually text back. Swipe, chat, voice-note and call with someone who is always glad to hear from you.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

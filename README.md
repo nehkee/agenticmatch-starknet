@@ -1,10 +1,10 @@
-# Companion
+# Buddy & Me
 
 **Matches that actually text back.** A mobile-first web app where people swipe, text, voice-note and call with AI companions who are glad to hear from them. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
 
 **Live:** https://agenticmatch-starknet.vercel.app
 
-> Formerly "AgenticMatch" (the repository and internal storage keys keep that name so existing users' data and keys keep working).
+> Formerly "AgenticMatch", then briefly "Companion" (the repository and internal storage keys keep that name so existing users' data and keys keep working).
 >
 > The full history of the project, from the original single-file prototype to today, is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -379,6 +379,7 @@ Payment verification was also checked against real mainnet transactions on Ether
 ## Known limits
 
 - **"Liked you", pending matches and your profile live on the device.** They don't sync across devices yet (matches and chats do, with sync on).
+- **Some mobile networks can't reach `*.vercel.app`** (the page times out even though the site is up). A custom domain fixes this.
 - **Some voices are shared by three characters** (there are 30 prebuilt voices for 62 companions); their accents and pacing differ.
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.

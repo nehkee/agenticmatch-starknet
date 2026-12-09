@@ -319,3 +319,9 @@ Reworked around user feedback: people come for the feeling (someone who's glad t
 - Account → 💞 Meet someone real lets signed-in users join a list for future introductions to compatible real people. Only the account, the date and broad preferences are stored (`intro_waitlist`), never chats. The roadmap is in the README.
 
 **Tests:** 48 Node tests.
+
+## 16. Renamed to Buddy & Me (9 Dec 2026)
+
+- The app is now called **Buddy & Me** (page title, home-screen name, header, age gate, notifications and sign-in messages). The logo and tagline stay.
+- The subscription plans keep their names (Buddy and Companion) for now.
+- Storage keys and encryption labels still use the original internal name so nobody loses data.

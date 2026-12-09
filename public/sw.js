@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
       } catch {
         /* ignore */
       }
-      let title = 'Companion';
+      let title = 'Buddy & Me';
       let body = 'You have a new message';
       let agent = null;
       if (data?.v === 1 && typeof data.a === 'string' && typeof data.c === 'string') {

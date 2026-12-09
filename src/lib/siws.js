@@ -3,7 +3,7 @@
 
 import { shortString } from 'starknet';
 
-export const SIWS_STATEMENT = 'Sign in to Companion';
+export const SIWS_STATEMENT = 'Sign in to Buddy & Me';
 
 /**
  * `chainId` is the hex chain id (e.g. 0x534e5f5345504f4c4941); SNIP-12 wants it as a short string.
@@ -11,7 +11,7 @@ export const SIWS_STATEMENT = 'Sign in to Companion';
  */
 export function buildSignInTypedData({ chainId, nonce, issuedAt, uri }) {
   return {
-    domain: { name: 'Companion', version: '1', chainId: shortString.decodeShortString(chainId), revision: '1' },
+    domain: { name: 'Buddy & Me', version: '1', chainId: shortString.decodeShortString(chainId), revision: '1' },
     primaryType: 'SignIn',
     types: {
       StarknetDomain: [
