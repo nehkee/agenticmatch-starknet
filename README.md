@@ -117,8 +117,8 @@ src/
     siws.js                 "Sign in with Starknet" typed data (SNIP-12)
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
-cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wrangler.toml)
   chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
+cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wrangler.toml)
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
   gemini.js                 Gemini text, image and text-to-speech clients
