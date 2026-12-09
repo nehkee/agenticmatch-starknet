@@ -24,7 +24,9 @@
 10. [Data and privacy](#data-and-privacy)
 11. [Testing](#testing)
 12. [Known limits](#known-limits)
-13. [Credits and licenses](#credits-and-licenses)
+13. [Deploying on Cloudflare](#deploying-on-cloudflare)
+14. [Roadmap: introductions to real people](#roadmap-introductions-to-real-people)
+15. [Credits and licenses](#credits-and-licenses)
 
 ---
 
@@ -115,6 +117,7 @@ src/
     siws.js                 "Sign in with Starknet" typed data (SNIP-12)
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
+cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wrangler.toml)
   chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
@@ -401,6 +404,24 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.
 - **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
 - **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Most card processors restrict adult-content apps.
+
+---
+
+## Deploying on Cloudflare
+
+The app also runs on Cloudflare Workers, as a second host next to Vercel (useful where a network can't reach `*.vercel.app`). `cloudflare/worker.js` serves the built site from `dist/`, routes `/api/*` to the same handlers in `api/`, and applies the security headers from `vercel.json`, so both hosts behave the same. `wrangler.toml` holds the config (Worker name `buddy-and-me`, `nodejs_compat`).
+
+```bash
+export CLOUDFLARE_API_TOKEN=...   # token with "Edit Cloudflare Workers" permission
+export CLOUDFLARE_ACCOUNT_ID=...
+npx wrangler secret bulk secrets.json   # the same server variables as on Vercel (see Configuration)
+npm run deploy:cf                        # builds and deploys to https://buddy-and-me.<subdomain>.workers.dev
+```
+
+Notes:
+- `npx wrangler dev` runs it locally with Cloudflare's runtime (reads `.env`/`.dev.vars`).
+- Keep the Supabase push scheduler pointed at the Vercel URL; push dispatch is only tested on Vercel.
+- If `ALLOWED_ORIGINS` is set, add the Workers URL or custom domain to it. Add that origin to the Google OAuth client too, for Google sign-in.
 
 ---
 

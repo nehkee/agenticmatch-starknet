@@ -1,0 +1,14 @@
+# Cloudflare Workers deployment (alternative host to Vercel). See README "Deploying on Cloudflare".
+name = "buddy-and-me"
+main = "cloudflare/worker.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[observability]
+enabled = true

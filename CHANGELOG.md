@@ -325,3 +325,9 @@ Reworked around user feedback: people come for the feeling (someone who's glad t
 - The app is now called **Buddy & Me** (page title, home-screen name, header, age gate, notifications and sign-in messages). The logo and tagline stay.
 - The subscription plans keep their names (Buddy and Companion) for now.
 - Storage keys and encryption labels still use the original internal name so nobody loses data.
+
+## 17. Cloudflare as a second host (9 Dec 2026)
+
+- New `cloudflare/worker.js` and `wrangler.toml`: the same site and API run on Cloudflare Workers, with the security headers from `vercel.json`. Tested locally under the Workers runtime (site, health, sign-in checks and a live AI chat reply).
+- `npm run deploy:cf` builds and deploys. Deploying needs a Cloudflare API token and account ID (see README "Deploying on Cloudflare").
+- Why: some mobile networks time out on `*.vercel.app` while the site is up.

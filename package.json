@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "avatars": "node scripts/generate-avatars.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "deploy:cf": "vite build && wrangler deploy"
   },
   "engines": {
     "node": ">=20"
@@ -29,6 +30,7 @@
     "@dicebear/core": "^9.4.3",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "wrangler": "^4.172.1"
   }
 }

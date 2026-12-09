@@ -6,3 +6,5 @@ dist
 .vercel
 contracts/target
 contracts/.snfoundry_cache
+.wrangler
+.dev.vars
