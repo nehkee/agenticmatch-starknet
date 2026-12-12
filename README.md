@@ -36,7 +36,7 @@
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
 | **Pool** | Swipe through 62 house companions (31 women, 31 men), aged 22–47: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
-| **Matching** | Companions **like you first** ("💘 Liked you", a few a day, more if you want to feel wanted). Most likes match straight away; some take a few minutes, so a match means something. After a match **the companion sends the first message**, picking up on your profile. |
+| **Matching** | Swiping right is a **like, not a match**. Each companion decides from your chemistry: shared interests, what you wrote about yourself and their personality (warm characters give people a chance; deep or blunt ones want something to go on). Roughly a third to a half of likes come back; most answers arrive minutes later, and a "no" is never announced. Companions who **liked you first** ("💘 Liked you", a few a day) match straight away, and after a few misses in a row the odds go up so nobody is left with nothing. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
 | **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. |
 | **Voice calls** | Tap the green phone in a chat for a live call. You talk naturally and can interrupt each other. Paid in credits: 10 a minute, only for the minutes used. |
@@ -348,7 +348,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 48 Node tests
+npm test                         # 50 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -371,6 +371,7 @@ What the tests cover:
   - Paragraph splitting.
 - **Companions:** every house companion has a valid, distinct personality, avatar, voice and texting style; personalities are varied (age, flirtiness, temperament).
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
+- **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.

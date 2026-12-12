@@ -8,6 +8,7 @@ import * as voice from './voice.js';
 import { createCalls } from './call.js';
 import { DEPLOY_CREDITS, DISTRESS_RE, MAX_COMPANIONS, TIP_TIERS } from './lib/plans.js';
 import { PERSONA_LIMITS, STUDIO_VOICES, STYLE_CHOICES, TRAITS, cleanPersona } from './lib/persona.js';
+import { DECLINE_COOLDOWN_MS, decideLike } from './lib/matching.js';
 import * as K from './keys.js';
 import { accountIdFromSession, createSync } from './sync.js';
 import { createNudges, pushSupported } from './nudges.js';
@@ -1031,7 +1032,7 @@ function renderCard() {
       </div>
       <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
         <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">@${escapeHtml(cur.handle)}</span>
-        ${likesUser(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-pink-500/85 text-[10px] font-extrabold text-white shadow-lg">💘 Likes you</span>' : ''}
+        ${likesUser(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-pink-500/85 text-[10px] font-extrabold text-white shadow-lg">💘 Likes you</span>' : getVault()?.matches.includes(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/85 text-[10px] font-extrabold text-white shadow-lg">Matched</span>' : getVault() && (waitingOn(getVault(), cur.id) || recentlyDeclined(getVault(), cur.id)) ? '<span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-bold text-white border border-white/15">💌 You liked</span>' : ''}
       </div>
       <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
         <div class="flex items-end justify-between">
@@ -1256,7 +1257,7 @@ function seedLikes({ first = false } = {}) {
   v.likedYou ||= [];
   const due = Date.now() - (v.likesSeededAt || 0) >= 864e5 / LIKES_PER_DAY[pace];
   if (!first && !due) return;
-  const taken = new Set([...v.matches, ...v.likedYou.map((l) => l.id), ...(v.pending || []).map((x) => x.id), ...(v.passed || [])]);
+  const taken = new Set([...v.matches, ...v.likedYou.map((l) => l.id), ...(v.pending || []).map((x) => x.id), ...(v.passed || []), ...(v.declined || []).map((d) => d.id)]);
   const pool = HOUSE_AGENTS.filter((a) => !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show));
   // Bolder, warmer characters are likelier to make the first move.
   const weight = (a) => 1 + Math.max(0, a.persona?.traits?.confidence || 0) + Math.max(0, a.persona?.traits?.flirt || 0);
@@ -1306,29 +1307,37 @@ function showLikedYou(id) {
 
 const likesUser = (id) => Boolean(getVault()?.likedYou?.some((l) => l.id === id));
 
-/** How long a like takes to come back. Most are instant; some take a little while. */
-function matchDelay(agent) {
-  const pace = prefs().pace || 'pursued';
-  if (pace === 'talk' || !agent.house) return 0;
-  const shy = (agent.persona?.traits?.confidence || 0) < 0;
-  const instant = pace === 'pursued' ? (shy ? 0.6 : 0.8) : shy ? 0.35 : 0.55;
-  if (Math.random() < instant) return 0;
-  const [lo, hi] = pace === 'pursued' ? [1, 8] : [5, 30];
-  return Math.round((lo + Math.random() * (hi - lo)) * 60_000);
-}
+const recentlyDeclined = (v, id) => (v.declined || []).some((d) => d.id === id && Date.now() - d.at < DECLINE_COOLDOWN_MS);
+const waitingOn = (v, id) => (v.pending || []).some((x) => x.id === id);
 
+/** A right swipe. Companions who liked you first match straight away; everyone else decides. */
 function onSwipeRight(agent) {
   const v = getVault();
-  if (v.matches.includes(agent.id) || (v.pending || []).some((x) => x.id === agent.id)) return;
+  const name = firstName(agent);
+  if (v.matches.includes(agent.id)) return;
+  if (waitingOn(v, agent.id) || recentlyDeclined(v, agent.id)) return showToast(`You already liked ${name} 💌`);
   const mutual = likesUser(agent.id);
   v.likedYou = (v.likedYou || []).filter((l) => l.id !== agent.id);
-  const delay = mutual ? 0 : matchDelay(agent);
-  if (!delay) {
+  // Liked you first, or a companion the user made in Studio: always a match.
+  if (mutual || !agent.house) {
     makeMatch(agent, { mutual, announce: 'modal' });
+    renderLikedYou();
+    return;
+  }
+  const p = prefs();
+  const { yes, delayMs } = decideLike(agent, {
+    pace: p.pace || 'pursued',
+    interests: p.interests || [],
+    about: p.about || '',
+    missStreak: v.missStreak || 0,
+  });
+  v.missStreak = yes ? 0 : (v.missStreak || 0) + 1;
+  if (yes && !delayMs) {
+    makeMatch(agent, { announce: 'modal' });
   } else {
-    (v.pending ||= []).push({ id: agent.id, at: Date.now() + delay });
+    (v.pending ||= []).push({ id: agent.id, at: Date.now() + delayMs, yes });
     saveAppData();
-    showToast(`You liked ${firstName(agent)} 💌`);
+    showToast(`You liked ${name} 💌 We'll tell you if it's mutual`);
   }
   renderLikedYou();
 }
@@ -1383,11 +1392,16 @@ function checkMatches() {
   const due = (v.pending || []).filter((x) => x.at <= now);
   if (due.length) {
     v.pending = v.pending.filter((x) => x.at > now);
-    saveAppData();
     for (const x of due) {
+      // A "no" is never announced, just like on a dating app.
+      if (x.yes === false) {
+        v.declined = [...(v.declined || []).filter((d) => d.id !== x.id), { id: x.id, at: now }].slice(-150);
+        continue;
+      }
       const a = findAgent(x.id);
       if (a) makeMatch(a, { announce: 'toast' });
     }
+    saveAppData();
   }
   if (prefs().done) seedLikes();
 }

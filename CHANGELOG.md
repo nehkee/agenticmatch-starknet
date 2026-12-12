@@ -331,3 +331,15 @@ Reworked around user feedback: people come for the feeling (someone who's glad t
 - New `cloudflare/worker.js` and `wrangler.toml`: the same site and API run on Cloudflare Workers, with the security headers from `vercel.json`. Tested locally under the Workers runtime (site, health, sign-in checks and a live AI chat reply).
 - `npm run deploy:cf` builds and deploys. Deploying needs a Cloudflare API token and account ID (see README "Deploying on Cloudflare").
 - Why: some mobile networks time out on `*.vercel.app` while the site is up.
+
+## 18. Likes have to be earned (12 Dec 2026)
+
+Fixed a fatal flaw: every right swipe ended in a match (sometimes a few minutes late, but always yes).
+
+- A right swipe is now a **like**. Each companion decides whether to like the user back (`src/lib/matching.js`): a base chance by pace (35–50%), up to +30% for shared interests (matched against the companion's interests, bio and daily life), a little more from warm characters and less from deep or blunt ones when there's nothing in common, and less if the user's profile is empty.
+- About 1 in 4 matches lands instantly; the rest arrive 2–45 minutes later (10–90 on "slow and respectful"). A "no" is never shown: the like quietly expires after 20–120 minutes, and that companion can't be liked again for 3 days.
+- After 4 misses in a row the next like gets a big boost, so nobody is left with nothing.
+- Companions who liked the user first still match instantly, as do companions the user made in Studio.
+- Cards show "Matched" or "💌 You liked"; swiping right again says "You already liked …". The ♥ button is labelled "Like".
+
+**Tests:** 50 Node tests.
