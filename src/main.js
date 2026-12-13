@@ -1023,27 +1023,27 @@ function renderCard() {
     </div>
     <div id="activeCard" class="swipe-card absolute inset-0 rounded-[28px] overflow-hidden bg-surface">
       ${imgTag(cur.photo, cur.name, 'w-full h-full object-cover pointer-events-none', 'draggable="false"')}
-      <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent pointer-events-none"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/10 to-transparent pointer-events-none"></div>
       <div id="stampLike" class="opacity-0 absolute top-10 left-5 px-3.5 py-1 rounded-xl border-2 border-emerald-400 text-emerald-400 font-extrabold text-xl -rotate-12 pointer-events-none">LIKE</div>
       <div id="stampNope" class="opacity-0 absolute top-10 right-5 px-3.5 py-1 rounded-xl border-2 border-rose-500 text-rose-500 font-extrabold text-xl rotate-12 pointer-events-none">NOPE</div>
       <div class="absolute top-3 left-3.5 right-3.5 flex gap-1.5 z-10">
         <div class="h-1 flex-1 rounded-full ${slide === 0 ? 'bg-white' : 'bg-white/30'}"></div>
         <div class="h-1 flex-1 rounded-full ${slide === 1 ? 'bg-white' : 'bg-white/30'}"></div>
       </div>
-      <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-10 pointer-events-none">
-        <span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-mono text-white border border-white/15">@${escapeHtml(cur.handle)}</span>
+      <div class="absolute top-6 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
+        <span></span>
         ${likesUser(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-pink-500/85 text-[10px] font-extrabold text-white shadow-lg">💘 Likes you</span>' : getVault()?.matches.includes(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/85 text-[10px] font-extrabold text-white shadow-lg">Matched</span>' : getVault() && (waitingOn(getVault(), cur.id) || recentlyDeclined(getVault(), cur.id)) ? '<span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-bold text-white border border-white/15">💌 You liked</span>' : ''}
       </div>
-      <div class="absolute bottom-0 inset-x-0 p-4 space-y-2 z-20 pointer-events-none">
-        <div class="flex items-end justify-between">
-          <h2 class="text-2xl font-extrabold tracking-tight leading-none">${escapeHtml(cur.name)} <span class="font-normal text-slate-300">${Number(cur.age)}</span></h2>
-          <span class="px-2 py-0.5 rounded-full bg-white/15 backdrop-blur text-[10px] font-semibold">${escapeHtml(cur.gender)} · AI</span>
+      <div class="absolute bottom-0 inset-x-0 px-5 pt-4 pb-14 space-y-1.5 z-20 pointer-events-none">
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-[26px] font-extrabold tracking-tight leading-none">${escapeHtml(cur.name.split(' ')[0])} <span class="font-medium text-white/75">${Number(cur.age)}</span></h2>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-white/55">${escapeHtml(cur.gender)} · AI</span>
         </div>
         ${
           slide === 0
-            ? `<p class="text-xs text-slate-200 leading-relaxed line-clamp-2">${escapeHtml(cur.bio)}</p>`
+            ? `<p class="text-[13px] text-white/85 leading-snug line-clamp-2">${escapeHtml(cur.bio)}</p>`
             : `${cardDetails(cur)}
-          <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(cur.activity)}</div>`
+          <div class="text-[10px] text-slate-400 truncate">@${escapeHtml(cur.handle)} · ${escapeHtml(cur.activity)}</div>`
         }
       </div>
     </div>`;
@@ -1056,7 +1056,7 @@ function cardDetails(a) {
   const opt = (k) => STYLE_CHOICES[k].options.find(([id]) => id === p.style?.[k])?.[1] || '';
   const strong = TRAITS.filter((t) => Math.abs(p.traits?.[t.id] || 0) === 2).map((t) => (p.traits[t.id] < 0 ? t.lo : t.hi)).slice(0, 3);
   const chips = [...(p.interests || []), ...strong].slice(0, 7);
-  return `<div class="flex flex-wrap gap-1.5 pt-1">${chips.map((c) => `<span class="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur border border-white/15 text-[10px] text-slate-100">${escapeHtml(c)}</span>`).join('')}</div>
+  return `<div class="flex flex-wrap gap-1.5 pt-1">${chips.map((c) => `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-medium text-white">${escapeHtml(c)}</span>`).join('')}</div>
     <div class="text-[11px] text-slate-300">Looking for: <b>${escapeHtml(opt('vibe'))}</b> · Love language: <b>${escapeHtml(opt('love'))}</b></div>
     ${p.life ? `<p class="text-[11px] text-slate-300 leading-snug line-clamp-2">${escapeHtml(p.life)}</p>` : ''}`;
 }
@@ -1282,9 +1282,8 @@ function renderLikedYou() {
   $('likedYouCount').textContent = `· ${list.length}`;
   $('likedYouList').innerHTML = list
     .map(
-      (a) => `<button type="button" onclick="showLikedYou('${a.id}')" class="shrink-0 flex flex-col items-center gap-1 w-14">
-        <span class="p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow">${imgTag(a.photo, a.name, 'w-12 h-12 rounded-full object-cover border-2 border-obsidian')}</span>
-        <span class="text-[10px] text-slate-300 truncate w-full text-center">${escapeHtml(firstName(a))}</span>
+      (a) => `<button type="button" onclick="showLikedYou('${a.id}')" title="${escapeHtml(firstName(a))}" aria-label="${escapeHtml(firstName(a))} liked you" class="shrink-0">
+        <span class="block p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow">${imgTag(a.photo, a.name, 'w-9 h-9 rounded-full object-cover border-2 border-obsidian')}</span>
       </button>`,
     )
     .join('');

@@ -343,3 +343,14 @@ Fixed a fatal flaw: every right swipe ended in a match (sometimes a few minutes 
 - Cards show "Matched" or "💌 You liked"; swiping right again says "You already liked …". The ♥ button is labelled "Like".
 
 **Tests:** 50 Node tests.
+
+## 19. Cleaner look (13 Dec 2026)
+
+Same colours and features, less clutter.
+
+- **Discover fits one screen.** The card now sizes itself to the phone, so the name, bio and Like/Pass buttons all show above the menu; before, the menu covered the card's name and the buttons were below the fold. The buttons sit on the card's bottom edge.
+- **Simpler card:** first name and age in larger type, no handle badge on the photo (the handle moved to the second page), quieter "Female · AI" label, softer shading.
+- **Compact "Liked you" row** (title and small avatars on one line) and a segmented Everyone/Women/Men switch; "62 to meet" instead of a number badge; a proper shuffle icon.
+- **Bottom menu has labels** (Discover, Chats, Studio) and respects the phone's home bar.
+- **Calmer sign-in sheet:** one neutral style for the wallet options and a dashed "Try as a guest" option, instead of three different gradients.
+- Plain text instead of the code-style font for labels like the account pill and "End-to-end encrypted".

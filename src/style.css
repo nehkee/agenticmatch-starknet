@@ -117,3 +117,12 @@ body {
 }
 /* Bipolar trait dials in the Studio. */
 .trait-dial { accent-color: #ff4d6d; }
+
+/* The Discover screen fits one phone screen: header, filters, card and buttons, above the menu. */
+.app-nav { bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.pool-layout {
+  height: calc(100dvh - 3.6rem - env(safe-area-inset-top) - 0.75rem - 6rem);
+  min-height: 470px;
+}
+.nav-btn { transition: color .15s ease, background-color .15s ease; }
+.nav-btn.text-coral { background: rgba(255, 77, 109, 0.10); }

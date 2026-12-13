@@ -20,19 +20,19 @@
 <body class="min-h-screen flex flex-col items-center">
 
   <!-- TOP HEADER -->
-  <header class="app-header w-full max-w-md sticky top-0 z-40 px-4 py-3 flex items-center justify-between border-b border-white/10">
+  <header class="app-header w-full max-w-md sticky top-0 z-40 px-4 py-3 flex items-center justify-between">
     <div class="flex items-center gap-2.5">
       <img src="/favicon.svg" alt="" class="w-8 h-8 rounded-xl shadow-lg shadow-coral/25" />
       <span class="hidden min-[400px]:inline text-base font-extrabold tracking-tight">Buddy &amp; Me</span>
     </div>
 
     <div class="flex items-center gap-1.5">
-    <button id="planBtn" onclick="openPlansModal()" class="px-3 py-1.5 rounded-full text-[11px] font-extrabold text-white bg-gradient-to-r from-coral to-violetGlow shadow-lg shadow-coral/25">
+    <button id="planBtn" onclick="openPlansModal()" class="h-8 px-3.5 rounded-full text-[11px] font-bold text-white bg-gradient-to-r from-coral to-violetGlow">
       <span id="planLabel">Upgrade</span>
     </button>
-    <button id="walletBtn" onclick="openWalletModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold glass-light hover:bg-white/10 flex items-center gap-1.5">
+    <button id="walletBtn" onclick="openWalletModal()" class="h-8 px-3 rounded-full text-xs font-semibold bg-white/[0.06] hover:bg-white/10 flex items-center gap-1.5">
       <span id="walletDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-      <span id="walletLabel" class="font-mono text-[11px] whitespace-nowrap">Connect</span>
+      <span id="walletLabel" class="text-[11px] font-semibold text-slate-200 whitespace-nowrap">Connect</span>
     </button>
     </div>
   </header>
@@ -41,46 +41,52 @@
   <main class="w-full max-w-md flex-1 px-3 pt-3 pb-24 w-full">
 
     <!-- ==================== TAB 1: POOL ==================== -->
-    <section id="tab-pool" class="space-y-3">
+    <section id="tab-pool">
+     <div class="pool-layout flex flex-col gap-2.5">
       <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5">
-          <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-coral text-white">Everyone</button>
-          <button onclick="setGenderFilter('Female')" data-g="Female" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Women</button>
-          <button onclick="setGenderFilter('Male')" data-g="Male" class="g-filter px-3 py-1 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Men</button>
+        <div class="flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.06]">
+          <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3.5 py-1.5 rounded-full text-xs font-semibold bg-coral text-white">Everyone</button>
+          <button onclick="setGenderFilter('Female')" data-g="Female" class="g-filter px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Women</button>
+          <button onclick="setGenderFilter('Male')" data-g="Male" class="g-filter px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-300">Men</button>
         </div>
-        <div class="flex items-center gap-1.5">
-          <span id="poolCountBadge" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-slate-300">50</span>
-          <button onclick="shuffleDeck()" title="Shuffle Deck" class="w-7 h-7 rounded-full glass-light hover:bg-white/10 flex items-center justify-center text-xs">🔀</button>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-500"><span id="poolCountBadge" class="font-semibold text-slate-300">50</span> to meet</span>
+          <button onclick="shuffleDeck()" title="Shuffle" aria-label="Shuffle" class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/10 flex items-center justify-center text-slate-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
         </div>
       </div>
 
       <!-- Companions who liked the user first -->
-      <div id="likedYouStrip" class="hidden glass rounded-2xl px-3 py-2.5 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-extrabold text-pink-300">💘 Liked you <span id="likedYouCount" class="font-mono"></span></span>
-          <span class="text-[10px] text-slate-500">Tap to see them · swipe right to match</span>
+      <div id="likedYouStrip" class="hidden">
+       <div class="flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
+        <div class="shrink-0 leading-tight">
+          <div class="text-[11px] font-bold text-pink-300">💘 Liked you <span id="likedYouCount" class="text-slate-400 font-semibold"></span></div>
+          <div class="text-[10px] text-slate-500">Like back to match</div>
         </div>
-        <div id="likedYouList" class="flex gap-2.5 overflow-x-auto no-scrollbar"></div>
+        <div id="likedYouList" class="flex gap-2 overflow-x-auto no-scrollbar"></div>
+       </div>
       </div>
 
       <!-- Stacked Card Deck -->
-      <div id="cardStage" class="relative w-full h-[515px] rounded-[28px] overflow-hidden bg-surface border border-white/10 shadow-2xl"></div>
+      <div id="cardStage" class="relative w-full flex-1 min-h-[300px] rounded-[28px] overflow-hidden bg-surface shadow-2xl shadow-black/60"></div>
 
       <!-- Floating Action Dock -->
-      <div class="flex items-center justify-center gap-4 pt-1">
-        <button onclick="rewindCard()" title="Rewind" class="w-11 h-11 rounded-full glass flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
+      <div class="relative z-10 -mt-[2.6rem] flex items-center justify-center gap-3.5">
+        <button onclick="rewindCard()" title="Rewind" aria-label="Rewind" class="w-11 h-11 rounded-full glass flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
         </button>
-        <button onclick="triggerSwipe('left')" title="Pass" class="w-14 h-14 rounded-full glass flex items-center justify-center text-rose-400 hover:scale-105 active:scale-95 transition">
+        <button onclick="triggerSwipe('left')" title="Pass" aria-label="Pass" class="w-14 h-14 rounded-full glass flex items-center justify-center text-rose-400 hover:scale-105 active:scale-95 transition">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
-        <button onclick="openTipFromCard()" title="Direct Tip & Chat" class="w-12 h-12 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
+        <button onclick="openTipFromCard()" title="Tip &amp; chat" aria-label="Tip and chat" class="w-11 h-11 rounded-full glass flex items-center justify-center text-amber-300 hover:scale-105 active:scale-95 transition">
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
         </button>
-        <button onclick="triggerSwipe('right')" title="Like" class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-pink-600 flex items-center justify-center text-white shadow-lg shadow-coral/35 hover:scale-105 active:scale-95 transition">
+        <button onclick="triggerSwipe('right')" title="Like" aria-label="Like" class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-pink-600 flex items-center justify-center text-white shadow-lg shadow-coral/40 hover:scale-105 active:scale-95 transition">
           <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         </button>
       </div>
+     </div>
     </section>
 
     <!-- ==================== TAB 3: CHATS ==================== -->
@@ -100,7 +106,7 @@
         <div class="space-y-2">
           <div class="flex items-center justify-between px-1">
             <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Messages</span>
-            <button onclick="openE2eeModal()" class="text-[10px] font-mono text-emerald-400 hover:underline">🔒 End-to-end encrypted</button>
+            <button onclick="openE2eeModal()" class="text-[10px] font-semibold text-emerald-400/90 hover:underline">🔒 End-to-end encrypted</button>
           </div>
           <div id="matchesList" class="space-y-2"></div>
         </div>
@@ -122,7 +128,7 @@
               </div>
               <div class="flex items-center gap-1.5 mt-0.5">
                 <span id="chatEqBadge" class="text-[10px] text-slate-400 truncate">Standby</span>
-                <button onclick="openE2eeModal()" class="text-[9px] font-mono text-emerald-400 hover:underline shrink-0">🔒 Encrypted</button>
+                <button onclick="openE2eeModal()" class="text-[9px] font-semibold text-emerald-400/90 hover:underline shrink-0">🔒 Encrypted</button>
               </div>
             </div>
           </div>
@@ -286,16 +292,19 @@
   </main>
 
   <!-- FLOATING 5-ICON BOTTOM DOCK -->
-  <nav class="w-full max-w-md fixed bottom-3 left-1/2 -translate-x-1/2 px-3 z-40">
-    <div class="glass rounded-full px-3 py-2 flex items-center justify-around shadow-2xl border border-white/10">
-      <button onclick="switchTab('pool')" data-tab="pool" class="nav-btn p-2.5 rounded-full text-coral">
+  <nav class="app-nav w-full max-w-md fixed left-1/2 -translate-x-1/2 px-3 z-40">
+    <div class="glass rounded-[22px] px-2 py-1.5 flex items-center justify-around shadow-2xl shadow-black/60">
+      <button onclick="switchTab('pool')" data-tab="pool" class="nav-btn flex flex-col items-center gap-0.5 px-5 py-1.5 rounded-2xl text-coral">
         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67z"/></svg>
+        <span class="text-[10px] font-semibold">Discover</span>
       </button>
-      <button onclick="switchTab('chats')" data-tab="chats" class="nav-btn p-2.5 rounded-full text-slate-400">
+      <button onclick="switchTab('chats')" data-tab="chats" class="nav-btn flex flex-col items-center gap-0.5 px-5 py-1.5 rounded-2xl text-slate-400">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+        <span class="text-[10px] font-semibold">Chats</span>
       </button>
-      <button onclick="switchTab('studio')" data-tab="studio" class="nav-btn p-2.5 rounded-full text-slate-400">
+      <button onclick="switchTab('studio')" data-tab="studio" class="nav-btn flex flex-col items-center gap-0.5 px-5 py-1.5 rounded-2xl text-slate-400">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+        <span class="text-[10px] font-semibold">Studio</span>
       </button>
     </div>
   </nav>
@@ -340,19 +349,19 @@
           <div id="googleBtn" class="min-h-[44px] flex justify-center"></div>
           <span class="text-[10px] text-slate-500">Chat and subscribe — no crypto wallet needed to sign in</span>
         </div>
-        <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-bold text-white text-left">
+        <button id="connectWalletBtn" onclick="connectWallet()" class="w-full py-3 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-bold text-white text-left">
           <span class="block">Connect Ready or Braavos</span>
-          <span class="block text-[10px] font-mono font-normal opacity-80">Sign in with your wallet</span>
+          <span class="block text-[11px] font-normal text-slate-400">Sign in with your wallet</span>
         </button>
-        <button id="connectEvmBtn" onclick="connectEvmWallet()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-600/80 to-indigo-600/80 border border-sky-400/40 text-xs font-bold text-white text-left">
+        <button id="connectEvmBtn" onclick="connectEvmWallet()" class="w-full py-3 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-bold text-white text-left">
           <span class="block">Connect EVM wallet</span>
-          <span class="block text-[10px] font-mono font-normal opacity-80">MetaMask, Rabby, Coinbase · sign in with your wallet</span>
+          <span class="block text-[11px] font-normal text-slate-400">MetaMask, Rabby, Coinbase</span>
         </button>
       </div>
 
-      <button id="guestBtn" onclick="activateGuestMode()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-400/40 flex items-center justify-between text-xs font-bold text-emerald-200">
-        <span class="text-left">🕵️ Guest mode (no wallet)</span>
-        <span class="font-mono">Free · 24h</span>
+      <button id="guestBtn" onclick="activateGuestMode()" class="w-full py-3 px-4 rounded-2xl border border-dashed border-white/15 hover:bg-white/5 flex items-center justify-between text-xs font-bold text-slate-200">
+        <span class="text-left">Try as a guest</span>
+        <span class="text-[11px] font-semibold text-emerald-300">Free · 24h</span>
       </button>
       <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Sign in to sync chats across your devices and to create companions.</p>
     </div>
