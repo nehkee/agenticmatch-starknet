@@ -185,7 +185,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
 
   function viewCredits() {
     const r = state.rates;
-    const packs = Object.values(state.packs);
+    const packs = Object.values(state.packs).filter((p) => !p.superLikes);
     const card = (p, i) => {
       const best = i === packs.length - 1;
       const perMin = (p.usd / p.credits) * r.callPerMinute;
@@ -265,7 +265,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     const manualLink = !isTipSel() && (opt.ok || opt.openIn?.length) ? `<button onclick="payManually()" class="w-full text-[11px] text-slate-400 hover:text-white py-1">Pay another way (send from any wallet)</button>` : '';
     const backTo = isTipSel() ? 'tip' : isPack(state.sel.plan) ? 'credits' : 'plans';
     const backLabel = isTipSel() ? 'Amount' : isPack(state.sel.plan) ? 'Credits' : 'Plans';
-    const title = isTipSel() ? `${escapeHtml(p.name)} · ${money(p.usd)}` : `${isPack(state.sel.plan) ? `${p.credits.toLocaleString()} credits` : p.name} · ${money(p.usd)}`;
+    const title = isTipSel() ? `${escapeHtml(p.name)} · ${money(p.usd)}` : `${isPack(state.sel.plan) ? (p.superLikes ? `${p.superLikes} super likes` : `${p.credits.toLocaleString()} credits`) : p.name} · ${money(p.usd)}`;
     return `
       <div class="flex items-center justify-between rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
         <button onclick="planBack('${backTo}')" class="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">${FEATURE_ICONS.back}${backLabel}</button>
@@ -357,8 +357,8 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       const p = product(state.sel.plan);
       return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
         <div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-white [&>svg]:w-7 [&>svg]:h-7">${FEATURE_ICONS.check}</div>
-        <div class="text-lg font-extrabold">${p.credits.toLocaleString()} credits added</div>
-        <p class="text-[12px] text-slate-400">You now have ${s?.credits ?? p.credits} credits. Tap the green phone in any chat to call.</p>
+        <div class="text-lg font-extrabold">${p.superLikes ? `${p.superLikes} super likes added` : `${p.credits.toLocaleString()} credits added`}</div>
+        <p class="text-[12px] text-slate-400">${p.superLikes ? 'Tap the ⭐ on a profile to super like them. They match with you and text first.' : `You now have ${s?.credits ?? p.credits} credits. Tap the green phone in any chat to call.`}</p>
         <button onclick="closeModal('plansModal')" class="mt-2 w-full py-3 rounded-2xl bg-white text-black text-sm font-extrabold">Back to chats</button>
       </div></div>`;
     }
@@ -611,12 +611,20 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     showToast(which === 'amount' ? 'Amount copied' : 'Address copied');
   }
 
+  /** Buy the 3-for-$1 super-like pack: straight to coin selection. */
+  async function buySuperLikes(note) {
+    await openPlansModal('credits', note);
+    if (!state.enabled) return;
+    choosePlan('superlikes_3');
+  }
+
   return {
     state,
     ensureAccount,
     refreshStatus,
     openPlansModal,
     openTip,
+    buySuperLikes,
     globals: {
       setTipAmount,
       continueTip,

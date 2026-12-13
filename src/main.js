@@ -8,7 +8,7 @@ import * as voice from './voice.js';
 import { createCalls } from './call.js';
 import { DEPLOY_CREDITS, DISTRESS_RE, MAX_COMPANIONS, TIP_TIERS } from './lib/plans.js';
 import { PERSONA_LIMITS, STUDIO_VOICES, STYLE_CHOICES, TRAITS, cleanPersona } from './lib/persona.js';
-import { DECLINE_COOLDOWN_MS, decideLike } from './lib/matching.js';
+import { DECLINE_COOLDOWN_MS, commonGround, decideLike } from './lib/matching.js';
 import * as K from './keys.js';
 import { accountIdFromSession, createSync } from './sync.js';
 import { createNudges, pushSupported } from './nudges.js';
@@ -1041,12 +1041,21 @@ function renderCard() {
         </div>
         ${
           slide === 0
-            ? `<p class="text-[13px] text-white/85 leading-snug line-clamp-2">${escapeHtml(cur.bio)}</p>`
+            ? `${sharedLine(cur)}<p class="text-[13px] text-white/85 leading-snug line-clamp-2">${escapeHtml(cur.bio)}</p>`
             : `${cardDetails(cur)}
           <div class="text-[10px] text-slate-400 truncate">@${escapeHtml(cur.handle)} · ${escapeHtml(cur.activity)}</div>`
         }
       </div>
     </div>`;
+}
+
+/** "You both like …" on the card, so it's clear matches come from shared interests. */
+function sharedLine(a) {
+  if (!a.house) return '';
+  const p = prefs();
+  const common = commonGround(a, { interests: p.interests || [], about: p.about || '' });
+  if (!common.length) return '';
+  return `<div class="text-[11px] font-semibold text-sky-200 truncate">✨ You both like ${escapeHtml(common.slice(0, 3).join(', '))}</div>`;
 }
 
 /** Second card page: what they're into and what they're like, instead of numbers. */
@@ -1183,7 +1192,7 @@ const SHOW_OPTIONS = [
   ['Male', 'Men'],
   ['all', 'Everyone'],
 ];
-const LIKES_PER_DAY = { pursued: 4, slow: 1, talk: 1 };
+const LIKES_PER_DAY = { pursued: 2, slow: 1, talk: 1 };
 
 /** The user's own profile (kept on this device, shared with companions as chat context). */
 const prefs = () => appData.prefs || {};
@@ -1258,10 +1267,17 @@ function seedLikes({ first = false } = {}) {
   const due = Date.now() - (v.likesSeededAt || 0) >= 864e5 / LIKES_PER_DAY[pace];
   if (!first && !due) return;
   const taken = new Set([...v.matches, ...v.likedYou.map((l) => l.id), ...(v.pending || []).map((x) => x.id), ...(v.passed || []), ...(v.declined || []).map((d) => d.id)]);
-  const pool = HOUSE_AGENTS.filter((a) => !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show));
-  // Bolder, warmer characters are likelier to make the first move.
-  const weight = (a) => 1 + Math.max(0, a.persona?.traits?.confidence || 0) + Math.max(0, a.persona?.traits?.flirt || 0);
-  const count = first ? (pace === 'pursued' ? 3 : 1) : 1;
+  // Only companions who share something with the user like them first.
+  const common = (a) => commonGround(a, { interests: p.interests || [], about: p.about || '' }).length;
+  const pool = HOUSE_AGENTS.filter((a) => !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show) && common(a) > 0);
+  // More in common and bolder characters are likelier to make the first move.
+  const weight = (a) => common(a) * 2 + Math.max(0, a.persona?.traits?.confidence || 0) + Math.max(0, a.persona?.traits?.flirt || 0);
+  const count = first ? (pace === 'pursued' ? 2 : 1) : 1;
+  if (!pool.length) {
+    v.likesSeededAt = Date.now();
+    saveAppData();
+    return;
+  }
   for (let i = 0; i < count && pool.length; i++) {
     const a = pickWeighted(pool, weight);
     pool.splice(pool.indexOf(a), 1);
@@ -1324,6 +1340,10 @@ function onSwipeRight(agent) {
     return;
   }
   const p = prefs();
+  if (!(p.interests || []).length && !p.about) {
+    showToast('Add your interests so companions can match with you');
+    setTimeout(() => openProfileSetup(), 900);
+  }
   const { yes, delayMs } = decideLike(agent, {
     pace: p.pace || 'pursued',
     interests: p.interests || [],
@@ -1341,6 +1361,48 @@ function onSwipeRight(agent) {
   renderLikedYou();
 }
 
+/**
+ * Super like: an instant match whatever you have in common, and the companion texts first.
+ * Free for subscribers (a few a day); otherwise 3 for $1. The server decides and charges.
+ */
+let superLiking = false;
+async function superLikeCard() {
+  const list = getPoolAgents();
+  if (!list.length || superLiking || !ensureVault()) return;
+  const agent = list[ui.cardIdx % list.length];
+  const v = getVault();
+  if (v.matches.includes(agent.id)) return showToast(`You're already matched with ${firstName(agent)}`);
+  if (!agent.house) return triggerSwipe('right'); // your own Studio companions always match anyway
+  superLiking = true;
+  try {
+    await billing.ensureAccount();
+    const res = await api.billing({ action: 'superlike', handle: agent.handle }, sessionToken());
+    const card = $('activeCard');
+    if (card) {
+      card.style.transition = 'transform 0.32s ease-out, opacity 0.28s ease';
+      card.style.transform = 'translate3d(0, -120%, 0) scale(0.9)';
+      card.style.opacity = '0';
+    }
+    v.likedYou = (v.likedYou || []).filter((l) => l.id !== agent.id);
+    v.pending = (v.pending || []).filter((x) => x.id !== agent.id);
+    v.declined = (v.declined || []).filter((d) => d.id !== agent.id);
+    makeMatch(agent, { superLike: true, announce: 'modal' });
+    renderLikedYou();
+    if (!res.free && Number.isFinite(res.superLikesLeft)) showToast(`${res.superLikesLeft} super like${res.superLikesLeft === 1 ? '' : 's'} left`);
+    billing.refreshStatus().catch(() => {});
+    setTimeout(() => {
+      ui.cardIdx++;
+      ui.cardSlide = 0;
+      renderCard();
+    }, 300);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 402) billing.buySuperLikes(`${err.message} A super like matches you with ${firstName(agent)} instantly and they text you first.`);
+    else showToast(err instanceof ApiError ? err.message : 'Could not send the super like — try again');
+  } finally {
+    superLiking = false;
+  }
+}
+
 function onSwipeLeft(agent) {
   const v = getVault();
   if (!v) return;
@@ -1350,14 +1412,14 @@ function onSwipeLeft(agent) {
   renderLikedYou();
 }
 
-function makeMatch(agent, { mutual = false, announce = 'modal' } = {}) {
+function makeMatch(agent, { mutual = false, superLike = false, announce = 'modal' } = {}) {
   const v = getVault();
   if (!v || v.matches.includes(agent.id)) return;
   v.matches.unshift(agent.id);
   v.activities[agent.id] ||= agent.activity;
   saveAppData();
   if (announce === 'modal') {
-    $('matchModalTitle').textContent = mutual ? "It's mutual 💘" : "It's a Match";
+    $('matchModalTitle').textContent = superLike ? 'Super like ⭐' : mutual ? "It's mutual 💘" : "It's a Match";
     $('matchModalImg').src = agent.photo;
     $('matchModalName').textContent = agent.name;
     $('matchModalSub').textContent = `${firstName(agent)} is writing to you…`;
@@ -2649,6 +2711,7 @@ Object.assign(window, {
   rewindCard,
   triggerSwipe,
   openTipFromCard,
+  superLikeCard,
   openProfileSetup: () => openProfileSetup(false),
   setProfileShow,
   setProfilePace,

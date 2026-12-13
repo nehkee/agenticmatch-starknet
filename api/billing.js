@@ -4,7 +4,9 @@ import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans, p
 import { claimQuote, dbConfigured, getCredits, rateOk, reserveQuote, spendCredits, usageToday } from '../server/db.js';
 import { UNIQUE_WINDOW_S, availableAssets, createQuote, normalizeTx, openQuote, solanaBlockhash, verifyPayment } from '../server/payments.js';
 import { readSession, sessionsEnabled } from '../server/session.js';
-import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, DEPLOY_CREDITS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS, TIP_EXCLUDED, TIP_MAX_USD, TIP_MIN_USD } from '../src/lib/plans.js';
+import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, DEPLOY_CREDITS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS, SUPER_LIKES_FREE_PER_DAY, SUPER_LIKE_CREDITS, TIP_EXCLUDED, TIP_MAX_USD, TIP_MIN_USD } from '../src/lib/plans.js';
+import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
+import { normalizeHandle } from '../src/lib/networks.js';
 import { HANDLE_RE } from '../src/lib/networks.js';
 import { formatUnits, findAsset } from '../src/lib/payments.js';
 
@@ -55,7 +57,7 @@ export const POST = withErrors(async (request) => {
       return json({
         plans: plans(),
         packs: CREDIT_PACKS,
-        rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS, deploy: DEPLOY_CREDITS },
+        rates: { callPerMinute: CALL_CREDITS_PER_MIN, photo: PHOTO_CREDITS, creditDays: CREDIT_DAYS, planBonus: PLAN_BONUS_CREDITS, deploy: DEPLOY_CREDITS, superLike: SUPER_LIKE_CREDITS, superLikesFreePerDay: SUPER_LIKES_FREE_PER_DAY },
         assets: availableAssets(),
         days: PLAN_DAYS,
         enabled: dbConfigured(),
@@ -135,6 +137,25 @@ export const POST = withErrors(async (request) => {
       const left = await spendCredits(ids, DEPLOY_CREDITS, 'deploy', ref);
       if (left === null) throw new HttpError(402, `Creating a companion costs ${DEPLOY_CREDITS} credits.`);
       return json({ ok: true, ref, spent: DEPLOY_CREDITS, credits: left });
+    }
+
+    case 'superlike': {
+      // Free for subscribers (a few a day); otherwise paid from credits (3 for $1).
+      const ids = accountIds(request);
+      if (!ids.length) throw new HttpError(401, 'No account — reload the page and try again');
+      if (!dbConfigured()) throw new HttpError(503, 'Super likes are not configured on this deployment');
+      const handle = normalizeHandle(body.handle);
+      if (!HOUSE_BY_HANDLE[handle]) throw new HttpError(400, 'Unknown companion');
+      if (!(await rateOk(`superlike-any:${ids[0]}`, 3600, 30))) throw new HttpError(429, 'Easy there — try again in a while');
+      const ent = await entitlement(request);
+      if (PAID_PLAN_IDS.includes(ent.plan.id) && (await rateOk(`superlike-free:${ent.accountId || ids[0]}`, 86400, SUPER_LIKES_FREE_PER_DAY))) {
+        return json({ ok: true, free: true });
+      }
+      const left = await spendCredits(ids, SUPER_LIKE_CREDITS, 'superlike', `superlike:${handle}:${randomUUID()}`);
+      if (left === null) {
+        throw new HttpError(402, PAID_PLAN_IDS.includes(ent.plan.id) ? `You've used today's ${SUPER_LIKES_FREE_PER_DAY} free super likes. Get 3 more for $1.` : 'Super likes are free with a subscription, or 3 for $1.');
+      }
+      return json({ ok: true, free: false, credits: left, superLikesLeft: Math.floor(left / SUPER_LIKE_CREDITS) });
     }
 
     default:

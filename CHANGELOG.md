@@ -398,3 +398,19 @@ Same colours and features, less clutter.
 - Live check: two of the most slang-heavy characters used one "fr" across six replies.
 
 **Tests:** 55 Node tests.
+
+## 23. Matching on shared interests, and super likes (13 Dec 2026)
+
+**Fewer, better matches**
+- You now only match with companions who share your interests: something on your interests list, or a topic in what you wrote about yourself. No common ground means the companion never says yes, even after a run of misses. The more you share, the better the odds (from about 1 in 3 up to about 2 in 3).
+- "💘 Liked you" now only comes from companions you have something in common with, and there are fewer: 2 a day if you chose "someone who's into me", otherwise 1.
+- Cards show "✨ You both like …" when you share something.
+- Your profile now asks for interests first ("You match with companions who share your interests"). Swiping right with no interests and no About opens your profile so you can add some.
+
+**Super likes ⭐**
+- A new ⭐ button on the Discover card. A super like matches you right away, and the companion texts you first, even without shared interests.
+- Subscribers (Buddy and Companion plans) get 5 free super likes a day.
+- After that, or on the free plan, it's 3 super likes for $1, sold as a 99-credit pack (33 credits per super like) through the usual checkout. When you run out, the ⭐ button opens that purchase directly.
+- The server checks and charges every super like (`/api/billing`, action `superlike`), with a limit of 30 an hour.
+
+**Tests:** 55 Node tests.

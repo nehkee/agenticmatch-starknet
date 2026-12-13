@@ -28,6 +28,8 @@ export const IMAGE_REQUEST_RE =
 export const CREDIT_DAYS = 60;
 
 export const CREDIT_PACKS = {
+  // Sold from the super-like button, not the credits list: 3 super likes for $1.
+  superlikes_3: { id: 'superlikes_3', name: '3 super likes', usd: 1, credits: 99, superLikes: 3 },
   credits_500: { id: 'credits_500', name: 'Starter', usd: 4.99, credits: 500 },
   credits_1100: { id: 'credits_1100', name: 'Plus', usd: 9.99, credits: 1100 },
   credits_2400: { id: 'credits_2400', name: 'Max', usd: 19.99, credits: 2400 },
@@ -37,6 +39,12 @@ export const CREDIT_PACKS = {
 export const CALL_CREDITS_PER_MIN = 10;
 /** Calls are reserved in blocks of at most this many minutes (keeps AI context, and cost, bounded). */
 export const CALL_BLOCK_MINUTES = 3;
+/**
+ * A super like: an instant match with a companion (shared interests or not) and they text first.
+ * Subscribers get SUPER_LIKES_FREE_PER_DAY free each day; otherwise it costs credits (3 for $1).
+ */
+export const SUPER_LIKE_CREDITS = 33;
+export const SUPER_LIKES_FREE_PER_DAY = 5;
 /** An extra photo beyond the plan's daily allowance. */
 export const PHOTO_CREDITS = 10;
 /** Bonus credits granted with each subscription payment. */

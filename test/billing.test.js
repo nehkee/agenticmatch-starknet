@@ -105,9 +105,12 @@ test('anonymous account tokens identify the account; forged ones are ignored', (
 
 test('credits: packs, call price and distress detection', async () => {
   const P = await import('../src/lib/plans.js');
-  assert.deepEqual(Object.values(P.CREDIT_PACKS).map((p) => [p.usd, p.credits]), [[4.99, 500], [9.99, 1100], [19.99, 2400]]);
+  const creditPacks = Object.values(P.CREDIT_PACKS).filter((p) => !p.superLikes);
+  assert.deepEqual(creditPacks.map((p) => [p.usd, p.credits]), [[4.99, 500], [9.99, 1100], [19.99, 2400]]);
+  // Super likes: 3 for $1, exactly enough credits for three.
+  assert.deepEqual([P.CREDIT_PACKS.superlikes_3.usd, P.CREDIT_PACKS.superlikes_3.credits / P.SUPER_LIKE_CREDITS], [1, 3]);
   // Price per call minute stays between $0.08 and $0.10 across packs.
-  for (const p of Object.values(P.CREDIT_PACKS)) {
+  for (const p of creditPacks) {
     const perMin = (p.usd / p.credits) * P.CALL_CREDITS_PER_MIN;
     assert.ok(perMin >= 0.08 && perMin <= 0.1, `${p.id}: ${perMin}`);
   }

@@ -2,7 +2,7 @@
 // Pure functions (randomness is passed in) so the rules are testable.
 
 const BASE = { pursued: 0.45, slow: 0.35, talk: 0.5 };
-const FLOOR = 0.12;
+const FLOOR = 0.2;
 const CEIL = 0.85;
 /** After this many "no"s in a row, the next like gets a boost so nobody is left with nothing. */
 export const MISS_STREAK_BOOST = 4;
@@ -17,17 +17,27 @@ export function sharedInterests(agent, userInterests = []) {
   return userInterests.filter((i) => words(i).some((w) => theirs.has(w) || [...theirs].some((t) => t.startsWith(w) || w.startsWith(t))));
 }
 
-/** Chance (0–1) that the companion likes the user back. */
+const STOP = new Set(['about', 'really', 'things', 'thing', 'people', 'person', 'love', 'like', 'just', 'with', 'from', 'that', 'this', 'have', 'into', 'your', 'when', 'what', 'they', 'them', 'there', 'their', 'would', 'could', 'should', 'being', 'some', 'much', 'very', 'also', 'good', 'great', 'night', 'work', 'life', 'time', 'here']);
+
+/** Interests the user shares with this companion: their listed interests plus topics in their "about" line. */
+export function commonGround(agent, { interests = [], about = '' } = {}) {
+  const listed = sharedInterests(agent, interests);
+  const aboutTopics = (String(about).toLowerCase().match(/[a-z\u00c0-\u024f]{5,}/g) || []).filter((w) => !STOP.has(w));
+  const fromAbout = sharedInterests(agent, aboutTopics).filter((w) => !listed.some((l) => l.toLowerCase().includes(w)));
+  return [...listed, ...fromAbout.slice(0, 2)];
+}
+
+/**
+ * Chance (0–1) that the companion likes the user back. Matches are built on common interests:
+ * with nothing in common it's 0 (only a super like gets through). Each shared interest adds more.
+ */
 export function matchChance(agent, { pace = 'pursued', interests = [], about = '', missStreak = 0 } = {}) {
+  const shared = commonGround(agent, { interests, about }).length;
+  if (!shared) return 0;
   const t = agent.persona?.traits || {};
-  let chance = BASE[pace] ?? BASE.pursued;
-  const shared = sharedInterests(agent, interests).length;
-  chance += Math.min(0.3, 0.1 * shared);
-  // Deep, blunt characters want something to go on; warm ones give people a chance.
-  if (!shared && (t.depth || 0) > 0) chance -= 0.08;
-  if (!interests.length && !about) chance -= 0.08;
+  let chance = (BASE[pace] ?? BASE.pursued) - 0.1 + 0.15 * Math.min(3, shared);
   chance += 0.04 * (t.warmth || 0) - 0.03 * Math.max(0, t.directness || 0);
-  if (missStreak >= MISS_STREAK_BOOST) chance += 0.3;
+  if (missStreak >= MISS_STREAK_BOOST) chance += 0.2;
   return Math.max(FLOOR, Math.min(CEIL, chance));
 }
 
