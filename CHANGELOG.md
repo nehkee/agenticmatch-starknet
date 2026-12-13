@@ -389,3 +389,12 @@ Same colours and features, less clutter.
 - The Supabase push scheduler (`am-dispatch-nudges`) and the push contact (`VAPID_SUBJECT`) now point at the new address.
 - Browsers keep data per address, so a guest's chats on the old address don't carry over; signed-in users with sync on get theirs back after signing in.
 - Google sign-in needs the new address added as an authorised JavaScript origin in the Google Cloud console.
+
+## 22. Easy on the slang (13 Dec 2026)
+
+- Companions overused "ngl" and "fr". The casual texting instructions no longer push abbreviations like "ngl", "tbh" and "fr"; Gen-Z slang ("ngl", "fr", "deadass", "lowkey", "no cap", "bffr", "it's giving"…) is now described as seasoning: at most one per reply, not in most replies, never repeated.
+- A server-side check (`limitSlang` in `api/chat.js`) enforces it: only the first slang word in a reply is kept, and any slang used in the companion's last few replies is removed. It runs before voice notes are spoken too.
+- The "lol / ngl / deadass" texting style is now "lol / lmao, stretched words, the occasional ngl or fr but rarely".
+- Live check: two of the most slang-heavy characters used one "fr" across six replies.
+
+**Tests:** 55 Node tests.

@@ -8,7 +8,7 @@
 // Trait order: energy, warmth, humour, flirt, confidence, depth, directness, curiosity, expressive.
 //
 // `texting` is an index into TEXTING_STYLES in server/prompts.js (their casual texting habits):
-//   0 lol/ngl/deadass   1 haha/omg/😭   2 dry & sarcastic   3 bubbly & sweet   4 chill & low-effort
+//   0 lol/lmao, rare slang   1 haha/omg/😭   2 dry & sarcastic   3 bubbly & sweet   4 chill & low-effort
 //   5 playful & teasing   6 polished & grammatical   7 shy, short & sweet   8 enthusiastic nerd
 
 const T = (energy, warmth, humour, flirt, confidence, depth, directness, curiosity, expressive) =>

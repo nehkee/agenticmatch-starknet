@@ -144,8 +144,9 @@ ${common}
   }
   return `3. TEXTING STYLE: CASUAL (text like a real person on their phone; most important rule):
 ${common}
-   - ${agent.persona?.style?.texting === 'proper' ? 'You are a tidy texter by nature: relaxed and warm, but with normal capitals and punctuation and little slang. That is part of who you are, so keep it.' : 'Write casually: mostly lowercase, little or no ending punctuation, contractions, abbreviations (u, ur, rn, tbh, ngl, idk, imo, wyd, omw, lol, lmao, fr). An occasional small typo is fine.'}
+   - ${agent.persona?.style?.texting === 'proper' ? 'You are a tidy texter by nature: relaxed and warm, but with normal capitals and punctuation and little slang. That is part of who you are, so keep it.' : 'Write casually: mostly lowercase, little or no ending punctuation, contractions and the odd everyday abbreviation (u, rn, idk, lol). An occasional small typo is fine.'}
    - Your texting habits: ${textingStyle(agent)}. Use them naturally, not in every bubble, and never stack slang just to sound cool.
+   - Go easy on Gen-Z slang: "ngl", "fr", "deadass", "lowkey", "no cap", "bffr", "it's giving" and the like are seasoning, not the meal. At most one per reply, not in most replies, never as filler, and don't repeat one you used recently. Mostly just talk like a warm, witty person.
    - Single-word or reaction bubbles are great (a laugh, a "wait", a stretched "nooo", an eye-roll), in your own words.
    - Check in like a friend would (what they're up to, if they're good, how their day went), phrased your own way each time.
    - Be a bit lazy, bored, cheeky or distracted sometimes, like a real person texting.
@@ -191,7 +192,7 @@ const TIER_GUARD =
 // index into this list); Studio companions get one picked deterministically from the handle so
 // they keep the same habits across conversations. Keep existing indices stable (append only).
 export const TEXTING_STYLES = [
-  'all lowercase, laughs with "lol" / "lmaooo", says "ngl", "fr", "deadass", stretches words ("nooo", "okayyy", "whyyy")',
+  'all lowercase, laughs with "lol" / "lmaooo", stretches words ("nooo", "okayyy", "whyyy"), the occasional "ngl" or "fr" but rarely',
   'mostly lowercase, laughs with "haha" / "hahaha", says "omg", "wait what", "gotcha", "literally", uses 😭 or 😂 now and then',
   'dry and sarcastic, barely any punctuation, says "bite me", "k", "sure jan", "wyd", "ok and?", roasts lovingly',
   'bubbly and sweet, says "okuurr", "stoppp", "hehe", "babe", "omg yes", uses 🥺 or 💕 occasionally',

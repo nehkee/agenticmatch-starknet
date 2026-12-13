@@ -2283,7 +2283,7 @@ function renderMemoryDrawer() {
 
 const STYLE_OPTIONS = [
   ['auto', 'Auto', 'Adapts to how you text and your age if you share it.'],
-  ['casual', 'Casual', 'lol, ngl, wyd: relaxed slang and short texts.'],
+  ['casual', 'Casual', 'lol, haha, wyd: relaxed and short texts.'],
   ['balanced', 'Balanced', 'Relaxed but easy to read, light slang only.'],
   ['classic', 'Classic', 'Full sentences, no slang or abbreviations.'],
 ];

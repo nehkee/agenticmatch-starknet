@@ -65,3 +65,12 @@ test('audio: trims the noise burst at the end and fades out smoothly', () => {
   // The last sample is silent (faded out), no click.
   assert.ok(Math.abs(wav.readInt16LE(wav.length - 2)) < 50);
 });
+
+test('slang: at most one Gen-Z word per reply, none repeated from recent replies', async () => {
+  const { limitSlang } = await import('../api/chat.js');
+  assert.deepEqual(limitSlang(['ngl that was fun', 'fr i loved it', 'lowkey want to go again']), ['ngl that was fun', 'i loved it', 'want to go again']);
+  // "ngl" was used recently, so it goes; the first fresh one stays.
+  assert.deepEqual(limitSlang(['ngl ur funny fr'], 'haha ngl same'), ['ur funny fr']);
+  assert.deepEqual(limitSlang(['that’s so cool, fr.']), ['that’s so cool, fr.']);
+  assert.deepEqual(limitSlang(['wait for real?', 'frank is my cousin']), ['wait for real?', 'frank is my cousin']);
+});

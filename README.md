@@ -349,7 +349,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 54 Node tests
+npm test                         # 55 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -374,6 +374,7 @@ What the tests cover:
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.
+- **Slang:** at most one Gen-Z word ("ngl", "fr", "lowkey"…) per reply, none repeated from recent replies.
 - **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.

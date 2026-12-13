@@ -44,6 +44,40 @@ export function humanizeBubbles(bubbles, style = 'casual') {
   return out.map((b) => (style === 'casual' ? b.replace(/(?<![.!?])\.$/, '') : b)).filter(Boolean).slice(0, 5);
 }
 
+// Gen-Z slang is seasoning. Keep at most one per reply, and none that was used in the last few replies.
+const SLANG = ['ngl', 'fr', 'frfr', 'deadass', 'lowkey', 'highkey', 'no cap', 'bffr', "it's giving", 'istg', 'on god'];
+const slangRe = (w) => new RegExp(`(^|[\\s,(])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?)])`, 'gi');
+
+export function limitSlang(bubbles, recentModelText = '') {
+  const recent = String(recentModelText || '').toLowerCase();
+  let used = false;
+  const strip = (b, w) =>
+    b
+      .replace(slangRe(w), '$1')
+      .replace(/^[\s,]+/, '')
+      .replace(/\s+,/g, ',')
+      .replace(/,\s*([.!?]|$)/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  return bubbles
+    .map((b) => {
+      for (const w of SLANG) {
+        if (!slangRe(w).test(b)) continue;
+        const seenRecently = slangRe(w).test(recent);
+        if (used || seenRecently) b = strip(b, w);
+        else {
+          used = true;
+          // Keep only the first occurrence in this bubble.
+          let first = true;
+          b = b.replace(slangRe(w), (m) => (first ? ((first = false), m) : m.match(/^[\s,(]?/)[0]));
+          b = b.replace(/\s{2,}/g, ' ').trim();
+        }
+      }
+      return b;
+    })
+    .filter(Boolean);
+}
+
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 /** Age stated outright in the user's message ("I'm 62 years old", "62 yo"), as a fallback. */
@@ -208,6 +242,10 @@ export const POST = withErrors(async (request) => {
     reply.media = null;
     imageNote = 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.';
   }
+  // Recent companion messages (last 3 replies' worth) so slang isn't repeated.
+  const recentModel = rawHistory.filter((m) => m?.role === 'model').slice(-6).map((m) => m.text).join(' ');
+  reply.bubbles = limitSlang(reply.bubbles, recentModel);
+  if (!reply.bubbles.length) reply.bubbles = ['haha'];
   // Voice replies (see server/medium.js for when). Text is the fallback if speech fails.
   let voice = null;
   if (reply.replyAs === 'voice') {
