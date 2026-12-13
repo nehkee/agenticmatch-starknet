@@ -381,3 +381,11 @@ Same colours and features, less clutter.
 **Found:** the Google AI key is on the free tier, which allows about 10 voice notes a day for the whole app (and no image generation). Billing needs to be turned on before launch.
 
 **Tests:** 54 Node tests.
+
+## 21. New address: buddyandme.vercel.app (13 Dec 2026)
+
+- The app now lives at **https://buddyandme.vercel.app**. The Vercel project is renamed `buddyandme`; all past deployments and settings are kept.
+- The old address, agenticmatch-starknet.vercel.app, permanently forwards to the new one (a host redirect in `vercel.json`), so old links keep working.
+- The Supabase push scheduler (`am-dispatch-nudges`) and the push contact (`VAPID_SUBJECT`) now point at the new address.
+- Browsers keep data per address, so a guest's chats on the old address don't carry over; signed-in users with sync on get theirs back after signing in.
+- Google sign-in needs the new address added as an authorised JavaScript origin in the Google Cloud console.

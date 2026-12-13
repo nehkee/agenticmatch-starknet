@@ -61,7 +61,7 @@ function cronAuthorized(request) {
 /** Sends due follow-ups. Called every few minutes by the database scheduler (pg_cron). */
 async function dispatch() {
   if (!pushConfigured()) return { sent: 0 };
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://agenticmatch-starknet.vercel.app', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://buddyandme.vercel.app', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
   const due = await nudgesDue(100);
   let sent = 0;
   for (const n of due) {

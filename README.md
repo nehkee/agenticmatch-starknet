@@ -2,7 +2,7 @@
 
 **Matches that actually text back.** A mobile-first web app where people swipe, text, voice-note and call with AI companions who are glad to hear from them. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
 
-**Live:** https://agenticmatch-starknet.vercel.app
+**Live:** https://buddyandme.vercel.app (the old agenticmatch-starknet.vercel.app address forwards here)
 
 > Formerly "AgenticMatch", then briefly "Companion" (the repository and internal storage keys keep that name so existing users' data and keys keep working).
 >
