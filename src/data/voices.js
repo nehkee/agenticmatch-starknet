@@ -1,6 +1,6 @@
 // Voice casting for the house companions. Shared by voice notes (text-to-speech) and live calls.
-// `base` is a prebuilt Gemini voice (at most two characters share one, except Kore, Leda and
-// Autonoe, which have three: there are only 30 prebuilt voices for 62 characters); `direction`
+// `base` is a prebuilt Gemini voice (at most three characters share one: there are only 30
+// prebuilt voices for 72 characters); `direction`
 // is how that character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
 // All voices are synthetic; none imitate a real person.
 import { studioVoice } from '../lib/persona.js';
@@ -38,6 +38,11 @@ export const VOICE_CASTING = {
   wen: { base: 'Autonoe', direction: 'Canadian with a light Mandarin lilt, soft and a little sleepy, shy then warmly teasing' },
   fatima: { base: 'Kore', direction: 'Marseille French accent with North African warmth, gentle and precise, teacher-clear, slow smile' },
   lani: { base: 'Leda', direction: 'Hawaiian American, quiet and slightly hesitant, fast and bright when talking about games' },
+  xiaoyu: { base: 'Zephyr', direction: 'light Sichuan Mandarin accent, loud and quick, punchy delivery, cackles at her own verdicts' },
+  linh: { base: 'Despina', direction: 'soft Hanoi Vietnamese accent, quiet and careful, slow early-morning pace, shy small laugh' },
+  salma: { base: 'Achernar', direction: 'Cairene Egyptian accent, warm and smooth, gently amused, musical rise at the end of sentences' },
+  carmen: { base: 'Vindemiatrix', direction: 'Andalusian Spanish accent, low and husky, clipped and exact, rare warm laugh' },
+  beatriz: { base: 'Aoede', direction: 'Paulista Brazilian Portuguese accent, bright and bouncy, fast, giggles mid-sentence, very tender' },
 
   // ---- men
   liam: { base: 'Charon', direction: 'warm Canadian, grounded and low, slow easy pace, reassuring' },
@@ -71,6 +76,11 @@ export const VOICE_CASTING = {
   rhys: { base: 'Sadaltager', direction: 'North Welsh accent, soft sing-song lilt, shy and slow, earthy' },
   emeka: { base: 'Sadachbia', direction: 'Mancunian with Nigerian roots, animated and nerdy, fast when excited, warm laugh' },
   ahmad: { base: 'Alnilam', direction: 'Afghan-Canadian Dari accent, very calm and soft, unhurried, mature, reassuring' },
+  chenhao: { base: 'Algenib', direction: 'light Shanghainese Mandarin accent, cool and low, unhurried, understated late-night flirt' },
+  marco: { base: 'Sadachbia', direction: 'Florentine Italian accent, chatty and animated, sing-song, laughs before the punchline' },
+  emre: { base: 'Charon', direction: 'Istanbul Turkish accent, deep and slow, few words, calm as open water, dry humour' },
+  paolo: { base: 'Zubenelgenubi', direction: 'soft Filipino accent, gentle and a little hesitant, warm mid register, brightens about music' },
+  dawit: { base: 'Iapetus', direction: 'Amharic Ethiopian accent, rich and upbeat, confident, big easy laugh, eager when explaining coffee' },
 };
 
 const FALLBACK = {

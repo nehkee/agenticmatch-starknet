@@ -33,12 +33,39 @@ const byGender = {
   },
 };
 
-function avatar(seed, gender) {
-  return createAvatar(personas, { seed, ...common, ...byGender[gender] }).toString();
+// Fixed skin and hair colours for companions added later, so the look fits the character.
+// Companions without an entry keep their seed-picked colours (their files must not change).
+const LOOKS = {
+  xiaoyu: { skinColor: ['e7a391'], hairColor: ['362c47'] },
+  linh: { skinColor: ['e5a07e'], hairColor: ['362c47'] },
+  salma: { skinColor: ['d78774'], hairColor: ['362c47'] },
+  carmen: { skinColor: ['e5a07e'], hairColor: ['6c4545'] },
+  beatriz: { skinColor: ['b16a5b'], hairColor: ['362c47'] },
+  chenhao: { skinColor: ['e7a391'], hairColor: ['362c47'] },
+  marco: { skinColor: ['e5a07e'], hairColor: ['6c4545'] },
+  emre: { skinColor: ['d78774'], hairColor: ['362c47'] },
+  paolo: { skinColor: ['b16a5b'], hairColor: ['362c47'] },
+  dawit: { skinColor: ['623d36'], hairColor: ['362c47'] },
+  // Earlier companions whose name-seeded skin tone didn't fit their background (skin only).
+  zara: { skinColor: ['92594b'] },
+  amara: { skinColor: ['623d36'] },
+  kwame: { skinColor: ['623d36'] },
+  malik: { skinColor: ['92594b'] },
+  thandiwe: { skinColor: ['623d36'] },
+  emeka: { skinColor: ['92594b'] },
+  vikram: { skinColor: ['b16a5b'] },
+  priya: { skinColor: ['b16a5b'] },
+  mira: { skinColor: ['b16a5b'] },
+  ahmad: { skinColor: ['d78774'] },
+  keiko: { skinColor: ['e7a391'] },
+};
+
+function avatar(seed, gender, looks = {}) {
+  return createAvatar(personas, { seed, ...common, ...byGender[gender], ...looks }).toString();
 }
 
 for (const a of HOUSE_AGENTS) {
-  writeFileSync(path.join(outDir, `${a.handle}.svg`), avatar(a.name, a.gender));
+  writeFileSync(path.join(outDir, `${a.handle}.svg`), avatar(a.name, a.gender, LOOKS[a.handle]));
 }
 
 // Presets offered in the Studio.

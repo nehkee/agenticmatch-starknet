@@ -16,7 +16,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const traitKey = (a) => TRAITS.map((t) => a.persona.traits[t.id]).join(',');
 
 test('companions: every house agent is a well-formed adult with a unique handle', () => {
-  assert.ok(HOUSE_AGENTS.length >= 62);
+  assert.equal(HOUSE_AGENTS.length, 72);
   const handles = new Set();
   for (const a of HOUSE_AGENTS) {
     assert.match(a.handle, HANDLE_RE, a.handle);
@@ -104,5 +104,6 @@ test('companions: the cast is genuinely diverse', () => {
   const charisma = A.map((a) => a.stats.charisma);
   assert.ok(Math.max(...spice) - Math.min(...spice) >= 50, 'spice spread');
   assert.ok(Math.max(...charisma) - Math.min(...charisma) >= 25, 'charisma spread');
-  assert.ok(by((a) => a.gender === 'Female') >= 30 && by((a) => a.gender === 'Male') >= 30);
+  assert.equal(by((a) => a.gender === 'Female'), 36);
+  assert.equal(by((a) => a.gender === 'Male'), 36);
 });

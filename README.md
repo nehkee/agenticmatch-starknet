@@ -35,13 +35,14 @@
 | Area | What users get |
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
-| **Pool** | Swipe through 62 house companions (31 women, 31 men), aged 22–47: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
+| **Pool** | Swipe through 72 house companions (36 women, 36 men), aged 22–47, from Chengdu, Hanoi, Cairo, Seville, São Paulo, Shanghai, Florence, Istanbul, Manila, Addis Ababa, Lagos, Tokyo, Milan, Mumbai and dozens more: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
 | **Matching** | Swiping right is a **like, not a match**. Each companion decides from your chemistry: shared interests, what you wrote about yourself and their personality (warm characters give people a chance; deep or blunt ones want something to go on). Roughly a third to a half of likes come back; most answers arrive minutes later, and a "no" is never announced. Companions who **liked you first** ("💘 Liked you", a few a day) match straight away, and after a few misses in a row the odds go up so nobody is left with nothing. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
 | **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. |
 | **Voice calls** | Tap the green phone in a chat for a live call. You talk naturally and can interrupt each other. Paid in credits: 10 a minute, only for the minutes used. |
 | **Credits** | Packs of 500 / 1,100 / 2,400 credits ($4.99 / $9.99 / $19.99) for calls and extra photos. Each purchase lasts 60 days. |
-| **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. |
+| **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. Companions **switch between text and voice notes the way people do**: mostly text, a voice note when it fits (telling you about their day, comforting you, goodnight), never stuck in one mode (at most two voice notes in a row, three if you keep sending them), and always honouring "send me a voice note" or "just text me". Voice notes run from a quick 5-second reaction to 20–35 seconds of real detail when you ask "tell me about your day". |
+| **Any language** | Write or speak to a companion in Italian, Mandarin, Spanish, Yoruba or anything else and they reply in that language, by text, voice note or on a call, as the same person. New matches open in the language your phone is set to. |
 | **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
 | **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance. |
 | **Tips** | A 🎁 button in every chat. Pick an amount ($3 / $8 / $15 / $25 or custom, $1–$200) and approve the payment in your wallet. $3 unlocks Flirty chats with that companion, $8 Dirty, $15 After hours. Card payments come later. |
@@ -103,7 +104,7 @@ src/
   nudges.js                 "Text me first": schedules encrypted follow-ups, push subscription, inbox
   voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
   style.css                 Tailwind v4 theme + custom animations
-  data/agents.js            The 62 house companions with their personalities (shared with the server)
+  data/agents.js            The 72 house companions with their personalities (shared with the server)
   ui/icons.js               Inline SVG network/coin/feature icons
   lib/
     api.js                  Client for /api/*
@@ -137,7 +138,7 @@ scripts/
   deploy.mjs                Declare + deploy the contract and register the house agents
   generate-avatars.mjs      Regenerate the illustrated avatars
 public/
-  avatars/                  62 companion avatars + 8 Studio presets (SVG)
+  avatars/                  72 companion avatars + 8 Studio presets (SVG)
   favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
   sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
@@ -348,7 +349,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 50 Node tests
+npm test                         # 54 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -372,6 +373,7 @@ What the tests cover:
 - **Companions:** every house companion has a valid, distinct personality, avatar, voice and texting style; personalities are varied (age, flirtiness, temperament).
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
+- **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.
 - **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.
@@ -382,9 +384,10 @@ Payment verification was also checked against real mainnet transactions on Ether
 
 ## Known limits
 
+- **The Google AI key must be on a paid plan for real use.** On the free tier Google allows about 10 voice notes a day for the whole app (and no image generation); after that companions fall back to text. Turn on billing at aistudio.google.com.
 - **"Liked you", pending matches and your profile live on the device.** They don't sync across devices yet (matches and chats do, with sync on).
 - **Some mobile networks can't reach `*.vercel.app`** (the page times out even though the site is up). A custom domain fixes this.
-- **Some voices are shared by three characters** (there are 30 prebuilt voices for 62 companions); their accents and pacing differ.
+- **Some voices are shared by three characters** (there are 30 prebuilt voices for 72 companions); their accents and pacing differ.
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
 - **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.

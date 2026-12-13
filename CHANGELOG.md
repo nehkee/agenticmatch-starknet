@@ -354,3 +354,30 @@ Same colours and features, less clutter.
 - **Bottom menu has labels** (Discover, Chats, Studio) and respects the phone's home bar.
 - **Calmer sign-in sheet:** one neutral style for the wallet options and a dashed "Try as a guest" option, instead of three different gradients.
 - Plain text instead of the code-style font for labels like the account pill and "End-to-end encrypted".
+
+## 20. Natural voice notes, any language, more of the world (13 Dec 2026)
+
+**Text or voice, like a person** (`server/medium.js`)
+- Companions no longer get stuck sending voice notes after the user sends one. Mostly text; a voice note when the moment fits (telling you about their day, a story, comforting you, goodnight, a sweet or funny moment).
+- At most two voice notes in a row (three if the user keeps sending voice notes too), then back to text.
+- Explicit asks always win: "send me a voice note", "let me hear your voice", "mandami un vocale", "发个语音" → voice; "just text me", "I'm in a meeting", "stop sending voice notes" → text, until they ask again.
+- The model now sees how its last few replies were sent.
+
+**Longer, more engaging voice notes**
+- Voice notes match the moment: a quick 5-second reaction, or 20–35 seconds (50–90 words) of real detail when the user asks "tell me about your day". Text replies get the same rule: detailed when asked.
+
+**Smooth, human-sounding audio** (`server/audio.js`)
+- Fixed the "radio" sound: speech used to be downsampled crudely to 12 kHz (cutting everything above 6 kHz). It's now resampled properly to 16 kHz with a low-pass filter.
+- Fixed the noise at the end of voice notes: trailing silence and any short burst of static after the last word are trimmed, with a gentle fade-in and a 160 ms fade-out so nothing clicks. Quiet clips are evened out.
+- The voice direction now asks for real breaths and pauses and no sound effects.
+
+**Any language**
+- Companions reply in the language the user writes or speaks (Italian → Italian, Mandarin → Mandarin…), by text, voice note and on calls, as the same person. Voice-note transcripts keep the original language. New matches open in the phone's language (`locale` in the chat context). Tested live: a Chinese message got a Chinese reply.
+
+**More of the world**
+- 10 new companions (72 in total, 36 women and 36 men): Xiaoyu (Chengdu hotpot blogger), Linh (Hanoi coffee roaster), Salma (Cairo dentist who plays oud), Carmen (Seville flamenco teacher), Beatriz (São Paulo paediatric nurse), Chen Hao (Shanghai architect), Marco (Florence leather artisan), Emre (Istanbul ferry captain), Paolo (Manila electrician who fixes old radios) and Dawit (Addis Ababa coffee exporter). Each has a personality, a voice with a light accent from home, and an avatar.
+- Fixed 11 avatars whose randomly seeded skin tone didn't fit their background (Zara, Amara, Kwame, Malik, Thandiwe, Emeka, Vikram, Priya, Mira, Ahmad, Keiko).
+
+**Found:** the Google AI key is on the free tier, which allows about 10 voice notes a day for the whole app (and no image generation). Billing needs to be turned on before launch.
+
+**Tests:** 54 Node tests.

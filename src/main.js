@@ -1994,6 +1994,7 @@ function chatContext(v, a, agentId) {
     bondLevel: bond.lv,
     bondLabel: bond.label,
     humanName: prefs().name || v.human?.name || '',
+    locale: (navigator.language || '').slice(0, 20),
     pace: prefs().pace || null,
     aboutUser: prefs().about || '',
     userInterests: prefs().interests || [],

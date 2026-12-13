@@ -1,6 +1,7 @@
 // Gemini REST client. The API key never leaves the server.
 import { HttpError } from './http.js';
 import { voiceProfile } from '../src/data/voices.js';
+import { cleanSpeech } from './audio.js';
 
 const BASE_URL = () => process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/models'; // override for local mocks
 const TEXT_MODEL = () => process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
@@ -74,32 +75,16 @@ export function voiceFor(agent) {
   return voiceProfile(agent).base;
 }
 
-/** Wraps raw 16-bit PCM in a WAV header. */
-function pcmToWav(pcm, rate = 24000) {
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0);
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write('WAVEfmt ', 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(1, 22); // mono
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36);
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
-}
-
 /** Text -> spoken WAV in the agent's voice. Returns { mimeType, data (base64), seconds }. */
 export async function generateSpeech(agent, text) {
-  const words = String(text).trim().split(/\s+/).length;
+  // Words spoken; Chinese/Japanese/Korean have no spaces, so count characters for those.
+  const cjk = (String(text).match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length;
+  const words = Math.max(String(text).trim().split(/\s+/).length, Math.ceil(cjk / 2.5));
   // Speech runs ~2.5 words/s; anything much longer means the notes were read aloud.
   const maxSeconds = Math.max(5, Math.ceil(words * 0.5) + 2);
   const directed = `### DIRECTOR'S NOTES
 Speaker: ${agent.name}, ${agent.age}. Voice: ${voiceProfile(agent).direction}.
-Delivery: a casual, natural voice note to a close friend.
+Delivery: a casual, natural voice note to someone they like, in whatever language the transcript is in. Real breaths and pauses, no sound effects; let the last word land softly.
 
 #### TRANSCRIPT
 ${text}`;
@@ -120,25 +105,14 @@ async function synthesize(agent, prompt) {
   if (!part) throw new HttpError(502, 'No audio returned');
   let bytes = Buffer.from(part.inlineData.data, 'base64');
   const mime = (part.inlineData.mimeType || '').toLowerCase();
-  let rate = 24000;
-  if (!mime.includes('wav')) {
-    rate = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000;
-    bytes = pcmToWav(bytes, rate);
-  } else {
+  let rate = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000;
+  if (mime.includes('wav')) {
     rate = bytes.readUInt32LE(24) || rate;
+    bytes = bytes.subarray(44);
   }
-  // Halve 24 kHz speech to 12 kHz (plenty for voice) so clips stay small on phones.
-  if (rate === 24000) {
-    const pcm = bytes.subarray(44);
-    const out = Buffer.alloc(Math.floor(pcm.length / 4) * 2);
-    for (let i = 0, o = 0; o < out.length; i += 4, o += 2) {
-      out.writeInt16LE((pcm.readInt16LE(i) + pcm.readInt16LE(i + 2)) >> 1, o);
-    }
-    rate = 12000;
-    bytes = pcmToWav(out, rate);
-  }
-  const seconds = Math.max(1, Math.round((bytes.length - 44) / (rate * 2)));
-  return { mimeType: 'audio/wav', data: bytes.toString('base64'), seconds };
+  // Trim silence and end-of-clip noise, resample cleanly to 16 kHz, fade in/out.
+  const { wav, seconds } = cleanSpeech(bytes, rate);
+  return { mimeType: 'audio/wav', data: wav.toString('base64'), seconds };
 }
 
 // ---------------------------------------------------------------- live voice calls

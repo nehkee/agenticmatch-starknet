@@ -11,6 +11,7 @@ import { accountIds, chargeMessage, chatTier, entitlement } from '../server/bill
 import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
 import { dbConfigured, rateOk } from '../server/db.js';
+import { chooseMedium, recentReplyMedia, userVoiceStreak, voicePreference } from '../server/medium.js';
 
 const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 
@@ -180,10 +181,21 @@ export const POST = withErrors(async (request) => {
   // Pick up an age stated in this very message so the first reply already fits.
   ctx.userAge ||= statedAge(userTexts.at(-1));
   const style = chooseStyle(ctx, userTexts);
-  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style });
+  // Text or voice: what they asked for, how the last few replies went, and whether they're talking.
+  const rawHistory = opener ? [] : Array.isArray(body.history) ? body.history.slice(-40) : [];
+  const recentMedia = recentReplyMedia(rawHistory);
+  const preference = audio ? null : voicePreference(userTexts.at(-1));
+  const userStreak = userVoiceStreak(rawHistory, Boolean(audio));
+  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style, recentMedia, preference });
   const raw = await generateText(prompt, history, { json: true });
   const reply = parseCompanionReply(raw);
   if (!audio) reply.heard = null;
+  reply.replyAs = chooseMedium({
+    proposed: body.wantVoice ? 'voice' : reply.replyAs,
+    preference: preference || (audio ? voicePreference(reply.heard) : null),
+    recent: recentMedia,
+    userStreak,
+  });
   reply.userAge ||= statedAge(reply.heard || userTexts.at(-1));
   // Confusion about our wording always means: switch to conventional texting for good.
   if (style === 'classic' && !ctx.detectedStyle && ctx.userAge == null && ctx.userStyle === 'auto') reply.styleSignal = 'classic';
@@ -196,9 +208,9 @@ export const POST = withErrors(async (request) => {
     reply.media = null;
     imageNote = 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.';
   }
-  // Voice replies: the model chooses (usually voice when it was spoken to). Text is the fallback.
+  // Voice replies (see server/medium.js for when). Text is the fallback if speech fails.
   let voice = null;
-  if (reply.replyAs === 'voice' || body.wantVoice) {
+  if (reply.replyAs === 'voice') {
     try {
       voice = await generateSpeech(agent, reply.bubbles.join(' '));
     } catch (err) {
