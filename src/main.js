@@ -91,6 +91,13 @@ document.addEventListener(
   (e) => {
     const img = e.target;
     if (img?.tagName === 'IMG' && img.dataset.fallback !== undefined && !img.dataset.failed) {
+      // A portrait that can't load falls back to the companion's illustrated avatar first.
+      const src = img.getAttribute('src') || '';
+      if (/^\/avatars\/[\w-]+\.webp$/.test(src) && !img.dataset.triedSvg) {
+        img.dataset.triedSvg = '1';
+        img.src = src.replace(/\.webp$/, '.svg');
+        return;
+      }
       img.dataset.failed = '1';
       img.src = FALLBACK_SVG(img.dataset.fallback);
     }

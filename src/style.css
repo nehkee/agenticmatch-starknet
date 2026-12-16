@@ -232,3 +232,6 @@ body {
 .deck-rewind { animation: deckRewind .5s cubic-bezier(.22,1,.36,1); }
 @keyframes deckRewind { from { transform: translate3d(-120%, -20px, 0) rotate(-18deg); opacity: 0; } to { transform: none; opacity: 1; } }
 html, body { overflow-x: clip; }
+
+/* Companion portraits are head-and-shoulders photos: keep the face in frame on cards and round avatars. */
+img[src^="/avatars/"][src$=".webp"] { object-position: 50% 18%; }
