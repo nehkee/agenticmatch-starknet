@@ -2335,6 +2335,7 @@ async function sendVoiceNote() {
   const audioId = `${v.id}:${id}`;
   await voice.saveClip(audioId, blob, ui.e2eeKeyObj).catch(() => {});
   await appendMessage(agentId, { id, from: 'me', type: 'voice', audioId, seconds, text: '' });
+  if (ui.activeChatId === agentId) await renderChatMessages(); // show it now, not after their reply delay
   addBondXp(agentId, 10);
   await triggerCompanionReply(agentId, '', { audio: { mimeType: 'audio/wav', data: wav }, voiceMsgId: id });
 }
@@ -2372,6 +2373,7 @@ async function sendHumanChatMessage(e) {
   const quote = ui.replyQuote;
   clearReplyQuote();
   await appendMessage(ui.activeChatId, { from: 'me', text: text.slice(0, 1000), quote });
+  await renderChatMessages(); // your message shows the moment you send it
   nudges.cancel(ui.activeChatId);
   addBondXp(ui.activeChatId, 8);
   await triggerCompanionReply(ui.activeChatId);
@@ -2630,6 +2632,7 @@ async function replyToStory(e) {
   switchTab('chats');
   await openChatRoom(aid);
   await appendMessage(aid, { from: 'me', text: txt.slice(0, 1000), quote: `Story: ${activity}` });
+  if (ui.activeChatId === aid) await renderChatMessages();
   addBondXp(aid, 10);
   await triggerCompanionReply(aid);
 }

@@ -452,3 +452,7 @@ Same colours, same features, same structure. Everything you touch on Discover no
 - The profile now has 30 tap-to-pick interests (Bumble style), each one tested to match several companions. It shows live how many companions share your picks.
 
 **Tests:** 56 Node tests (new: everyday interests reach several companions but never everyone).
+
+## 25. Your messages show the moment you send them (16 Dec 2026)
+
+Found while re-recording the ad. After you sent a text, voice note or story reply, your own bubble only appeared once the companion "saw" it, which could take up to 6 seconds. That made the app feel frozen. Now your message shows straight away, marked **Delivered**. The companion's "Seen", ❤️ reaction, typing dots and reply follow at their usual natural pace.
