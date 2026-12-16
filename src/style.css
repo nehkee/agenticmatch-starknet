@@ -126,3 +126,109 @@ body {
 }
 .nav-btn { transition: color .15s ease, background-color .15s ease; }
 .nav-btn.text-coral { background: rgba(255, 77, 109, 0.10); }
+
+/* ==================== Discover 2.0: the deck, the stamps, the match moment ==================== */
+.font-script { font-family: "Dancing Script", "Plus Jakarta Sans", cursive; }
+
+/* Three-card stack: the cards behind peek out and rise as the top one leaves. */
+.deck-card { position: absolute; inset: 0; border-radius: 28px; overflow: hidden; transform-origin: 50% 100%;
+  transition: transform .38s cubic-bezier(.22,1,.36,1), opacity .38s ease, filter .38s ease; }
+.deck-back-1 { transform: translateY(7px) scale(.955); opacity: .85; filter: brightness(.3) saturate(.6); }
+.deck-back-2 { transform: translateY(14px) scale(.91); opacity: .6; filter: brightness(.2) saturate(.5); }
+.deck-enter { animation: deckEnter .42s cubic-bezier(.22,1,.36,1); }
+@keyframes deckEnter { from { transform: translateY(7px) scale(.955); filter: brightness(.3); } to { transform: none; filter: none; } }
+
+/* The photo breathes a little while you look at it. */
+.card-photo { animation: cardBreath 14s ease-in-out infinite alternate; transform-origin: 50% 35%; }
+@keyframes cardBreath { from { transform: scale(1.02); } to { transform: scale(1.09) translateY(-1.5%); } }
+
+/* Colour washes and stamps that follow your finger. */
+.swipe-wash { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .12s linear; z-index: 15; }
+.wash-like  { background: linear-gradient(115deg, rgba(52,211,153,.55), rgba(52,211,153,0) 55%); }
+.wash-nope  { background: linear-gradient(245deg, rgba(255,77,109,.6), rgba(255,77,109,0) 55%); }
+.wash-super { background: linear-gradient(0deg, rgba(56,189,248,.6), rgba(56,189,248,0) 60%); }
+.stamp { position: absolute; z-index: 30; opacity: 0; pointer-events: none; padding: .2rem .8rem; border-radius: .8rem;
+  border: 4px solid currentColor; font-weight: 900; font-size: 2.1rem; letter-spacing: .06em; line-height: 1.1;
+  text-shadow: 0 2px 14px rgba(0,0,0,.35); box-shadow: inset 0 0 18px rgba(255,255,255,.08); }
+.stamp-like  { top: 2.6rem; left: 1.3rem; color: #34d399; transform: rotate(-16deg) scale(1.25); }
+.stamp-nope  { top: 2.6rem; right: 1.3rem; color: #ff4d6d; transform: rotate(16deg) scale(1.25); }
+.stamp-super { bottom: 9.5rem; left: 50%; color: #38bdf8; transform: translateX(-50%) rotate(-8deg) scale(1.25); font-size: 1.7rem; text-align: center; }
+
+/* Tap zones for flicking through a profile. */
+.page-bars > div { transition: background-color .25s ease; }
+.card-page { animation: pageIn .32s cubic-bezier(.22,1,.36,1); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.prompt-card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.chip-shared { background: linear-gradient(120deg, rgba(255,77,109,.9), rgba(139,92,246,.9)); box-shadow: 0 0 16px -4px rgba(255,77,109,.8); }
+.card-bump { animation: cardBump .45s cubic-bezier(.34,1.56,.64,1); }
+@keyframes cardBump { 30% { transform: translateX(-10px) rotate(-1deg); } 60% { transform: translateX(6px) rotate(.6deg); } }
+
+/* Live dot. */
+.live-dot { position: relative; width: .5rem; height: .5rem; border-radius: 9999px; background: #34d399; }
+.live-dot::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 2px solid #34d399; animation: livePing 1.8s ease-out infinite; }
+@keyframes livePing { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+
+/* Common-ground ring. */
+.vibe-ring { --p: 60; background: conic-gradient(#ff4d6d calc(var(--p) * 1%), #8b5cf6 calc(var(--p) * 1%), rgba(255,255,255,.14) 0); }
+
+/* Action dock: buttons react to the drag, the heart has a slow shine. */
+.dock-btn { transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .2s ease, background-color .2s ease; }
+.dock-btn:active { transform: scale(.88) !important; }
+.dock-ring-nope { box-shadow: inset 0 0 0 1.5px rgba(251,113,133,.45); }
+.dock-ring-super { box-shadow: inset 0 0 0 1.5px rgba(125,211,252,.45); }
+.dock-ring-gold { box-shadow: inset 0 0 0 1.5px rgba(252,211,77,.35); }
+.dock-hot-nope { background: #ff4d6d !important; color: #fff !important; box-shadow: 0 0 30px -4px rgba(255,77,109,.9); }
+.dock-hot-like { box-shadow: 0 0 36px -2px rgba(255,77,109,1) !important; }
+.dock-hot-super { background: #38bdf8 !important; color: #fff !important; box-shadow: 0 0 30px -4px rgba(56,189,248,.9); }
+.shine { position: relative; overflow: hidden; }
+.shine::after { content: ""; position: absolute; top: -50%; left: -60%; width: 40%; height: 200%; transform: rotate(25deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: shine 4.5s ease-in-out infinite; }
+@keyframes shine { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+
+/* "It's a Match" — the moment people screenshot. */
+.match-stage { animation: fadeIn .3s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.match-title { background: linear-gradient(100deg, #ff4d6d, #ec4899 35%, #fbcfe8 50%, #8b5cf6 70%, #ff4d6d); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: titleIn .7s cubic-bezier(.34,1.56,.64,1) both, titleFlow 3.5s linear infinite;
+  filter: drop-shadow(0 6px 24px rgba(255,77,109,.45)); }
+.match-title.is-super { background-image: linear-gradient(100deg, #38bdf8, #a5f3fc 40%, #ffffff 50%, #8b5cf6 70%, #38bdf8); filter: drop-shadow(0 6px 24px rgba(56,189,248,.5)); }
+@keyframes titleIn { from { opacity: 0; transform: scale(.4) rotate(-8deg); } to { opacity: 1; transform: rotate(-4deg); } }
+@keyframes titleFlow { to { background-position: -250% 0; } }
+.match-av { width: 7.2rem; height: 7.2rem; border-radius: 9999px; object-fit: cover; border: 4px solid #fff; box-shadow: 0 18px 50px -10px rgba(0,0,0,.8); }
+.match-av-left { animation: avLeft .75s .1s cubic-bezier(.34,1.56,.64,1) both; }
+.match-av-right { animation: avRight .75s .1s cubic-bezier(.34,1.56,.64,1) both; }
+@keyframes avLeft { from { transform: translateX(-160%) rotate(-30deg); opacity: 0; } to { transform: translateX(14px) rotate(-8deg); opacity: 1; } }
+@keyframes avRight { from { transform: translateX(160%) rotate(30deg); opacity: 0; } to { transform: translateX(-14px) rotate(8deg); opacity: 1; } }
+.match-heart { animation: heartPop .6s .7s cubic-bezier(.34,1.56,.64,1) both, heartBeat 1.3s 1.4s ease-in-out infinite; }
+@keyframes heartPop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes heartBeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
+.match-rise { animation: rise .5s both cubic-bezier(.22,1,.36,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+/* Slide-down banner for matches and likes that arrive later. */
+.banner-in { animation: bannerIn .5s cubic-bezier(.34,1.56,.64,1); }
+@keyframes bannerIn { from { transform: translate(-50%, -140%); } to { transform: translate(-50%, 0); } }
+
+/* Empty deck radar. */
+.radar { position: relative; width: 7rem; height: 7rem; }
+.radar span { position: absolute; inset: 0; border-radius: 9999px; border: 2px solid rgba(255,77,109,.6); animation: radar 2.4s ease-out infinite; }
+.radar span:nth-child(2) { animation-delay: .8s; }
+.radar span:nth-child(3) { animation-delay: 1.6s; }
+@keyframes radar { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
+/* Liked-you avatars glow; chat rows get a "your turn" pill. */
+.glow-ring { animation: glowRing 2.6s ease-in-out infinite; }
+@keyframes glowRing { 50% { box-shadow: 0 0 18px -2px rgba(236,72,153,.85); } }
+.nav-badge { animation: popIn .3s cubic-bezier(.34,1.56,.64,1); }
+.nav-btn.text-coral svg { transform: translateY(-1px) scale(1.08); transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+
+/* Interest picker. */
+.interest-chip { transition: transform .15s ease, background-color .15s ease, border-color .15s ease; }
+.interest-chip:active { transform: scale(.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-photo, .shine::after, .live-dot::after, .match-title, .match-heart, .radar span, .glow-ring { animation: none !important; }
+}
+.deck-rewind { animation: deckRewind .5s cubic-bezier(.22,1,.36,1); }
+@keyframes deckRewind { from { transform: translate3d(-120%, -20px, 0) rotate(-18deg); opacity: 0; } to { transform: none; opacity: 1; } }
+html, body { overflow-x: clip; }

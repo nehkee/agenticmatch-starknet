@@ -414,3 +414,41 @@ Same colours and features, less clutter.
 - The server checks and charges every super like (`/api/billing`, action `superlike`), with a limit of 30 an hour.
 
 **Tests:** 55 Node tests.
+
+## 24. Discover, rebuilt to feel like the best dating apps (16 Dec 2026)
+
+Same colours, same features, same structure. Everything you touch on Discover now feels alive.
+
+**The deck**
+- A three-card stack: the next cards wait underneath and rise as the top one leaves. The photo slowly drifts while you look at it.
+- Real swipe physics. The card tilts depending on where you grab it, and a quick flick counts even when it's short. Big **LIKE**, **NOPE** and **SUPER LIKE** stamps and coloured washes follow your finger.
+- **Swipe up to super like**, like Tinder.
+- The dock buttons light up and grow as you cross the line, with a short vibration on phones. Pressing a button shows the stamp before the card flies off. Rewind brings the card back from the side.
+- Tap the right or left of a card to flip through three pages; at the ends it bumps instead. The pages are:
+  - the intro, with "✨ You both like …";
+  - a Hinge-style **"A day in my life"** prompt, with what they're doing right now;
+  - their interests (the ones you share glow), personality and what they're looking for.
+- An **"in common"** ring by the name, and an "Online now" pulse.
+- Keyboard: ← pass, → like, ↑ super like, space for the next page.
+- When there's no one in a filter, a radar pulse shows instead of plain text.
+
+**The match moment**
+- A full-screen celebration. The headline reads "It's a Match!", "It's mutual!" or "Super Like!" (blue).
+- Your initial and their photo slide together, a heart pops and beats, and confetti and hearts burst. It says "{name} is typing…", with "Message {name}" and "Keep swiping" buttons.
+- Matches and "liked you"s that arrive later slide down from the top as a tappable banner instead of a small toast.
+
+**Chats**
+- Latest conversations first, with a time stamp ("5m", "3h"), an online dot and a gradient ring.
+- Conversations where they wrote last are marked **"Your turn"**, and the Chats tab shows a red count.
+- A friendlier empty state with a "Start swiping" button.
+
+**Interests that actually match**
+- Found and fixed a real problem: matching compared exact words, so everyday interests like "cooking", "music", "hiking" or "fitness" matched almost nobody.
+- Common interests now also match the specific things companions are into:
+  - "cooking" finds ragù, jollof and hotpot;
+  - "music" finds synths, vinyl and jazz;
+  - "fitness" finds marathons and bouldering.
+- It's still selective: no single interest matches everyone.
+- The profile now has 30 tap-to-pick interests (Bumble style), each one tested to match several companions. It shows live how many companions share your picks.
+
+**Tests:** 56 Node tests (new: everyday interests reach several companions but never everyone).

@@ -38,3 +38,16 @@ test('matching: more in common raises the chance; topics in "about" count too', 
   assert.ok(matchChance(sienna, { interests: ['film photography'], missStreak: MISS_STREAK_BOOST }) > one);
   assert.ok(commonGround(sienna, { about: 'I collect vinyl and shoot photos on rooftops' }).length >= 1);
 });
+
+test('everyday interests reach real companions through related words', async () => {
+  const { HOUSE_AGENTS } = await import('../src/data/agents.js');
+  const liam = HOUSE_AGENTS.find((a) => a.handle === 'liam');
+  assert.ok(commonGround(liam, { interests: ['cooking'] }).includes('cooking'), 'cooking matches slow-cooked ragù');
+  for (const word of ['music', 'cooking', 'travel', 'fitness', 'reading', 'gaming', 'hiking', 'coffee']) {
+    const reach = HOUSE_AGENTS.filter((a) => commonGround(a, { interests: [word] }).length).length;
+    assert.ok(reach >= 4, `${word} should match several companions (got ${reach})`);
+  }
+  // Still selective: one interest never matches everyone, and nonsense matches no one.
+  assert.ok(HOUSE_AGENTS.filter((a) => commonGround(a, { interests: ['music'] }).length).length < HOUSE_AGENTS.length * 0.7);
+  assert.equal(HOUSE_AGENTS.filter((a) => commonGround(a, { interests: ['qwzxv'] }).length).length, 0);
+});

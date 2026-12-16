@@ -1004,117 +1004,265 @@ function shuffleDeck() {
   showToast('Pool shuffled');
 }
 
-function renderCard() {
+const CARD_PAGES = 3;
+/** Short vibration on phones that support it; silent everywhere else. */
+const buzz = (pattern) => {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {}
+};
+const userCommon = (a) => (a.house ? commonGround(a, { interests: prefs().interests || [], about: prefs().about || '' }) : []);
+
+function renderCard({ enter = '' } = {}) {
   const list = getPoolAgents();
   $('poolCountBadge').textContent = list.length;
   const stage = $('cardStage');
   if (!list.length) {
-    stage.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No companions in this filter.</div>`;
+    stage.innerHTML = `<div class="h-full flex flex-col items-center justify-center gap-5 text-center px-8">
+      <div class="radar flex items-center justify-center"><span></span><span></span><span></span>
+        <div class="relative w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-2xl shadow-lg shadow-coral/40">💘</div></div>
+      <div><div class="text-sm font-bold">No one in this filter yet</div><div class="text-xs text-slate-400 mt-1">Try Everyone, or make your own companion in the Studio.</div></div></div>`;
     return;
   }
-  const cur = list[ui.cardIdx % list.length];
-  const nxt = list[(ui.cardIdx + 1) % list.length];
-  const slide = ui.cardSlide % 2;
+  const at = (k) => list[(ui.cardIdx + k) % list.length];
+  const cur = at(0);
+  const page = ui.cardSlide % CARD_PAGES;
+  const v = getVault();
+  const backs = list.length > 2 ? [2, 1] : list.length > 1 ? [1] : [];
+  const status = likesUser(cur.id)
+    ? '<span class="px-2.5 py-1 rounded-full bg-gradient-to-r from-pink-500 to-coral text-[10px] font-extrabold text-white shadow-lg shadow-pink-500/40">💘 Likes you</span>'
+    : v?.matches.includes(cur.id)
+      ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/85 text-[10px] font-extrabold text-white shadow-lg">Matched</span>'
+      : v && (waitingOn(v, cur.id) || recentlyDeclined(v, cur.id))
+        ? '<span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-bold text-white border border-white/15">💌 You liked</span>'
+        : '';
+  const shade = page === 0 ? 'from-black via-black/25 to-black/5' : 'from-black/95 via-black/70 to-black/35';
 
-  stage.innerHTML = `
-    <div id="nextCard" class="absolute inset-0 rounded-[28px] overflow-hidden scale-[0.94] opacity-55 transition-transform duration-200 pointer-events-none">
-      ${imgTag(nxt.photo, nxt.name, 'w-full h-full object-cover')}
-      <div class="absolute inset-0 bg-black/45"></div>
-    </div>
-    <div id="activeCard" class="swipe-card absolute inset-0 rounded-[28px] overflow-hidden bg-surface">
-      ${imgTag(cur.photo, cur.name, 'w-full h-full object-cover pointer-events-none', 'draggable="false"')}
-      <div class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/10 to-transparent pointer-events-none"></div>
-      <div id="stampLike" class="opacity-0 absolute top-10 left-5 px-3.5 py-1 rounded-xl border-2 border-emerald-400 text-emerald-400 font-extrabold text-xl -rotate-12 pointer-events-none">LIKE</div>
-      <div id="stampNope" class="opacity-0 absolute top-10 right-5 px-3.5 py-1 rounded-xl border-2 border-rose-500 text-rose-500 font-extrabold text-xl rotate-12 pointer-events-none">NOPE</div>
-      <div class="absolute top-3 left-3.5 right-3.5 flex gap-1.5 z-10">
-        <div class="h-1 flex-1 rounded-full ${slide === 0 ? 'bg-white' : 'bg-white/30'}"></div>
-        <div class="h-1 flex-1 rounded-full ${slide === 1 ? 'bg-white' : 'bg-white/30'}"></div>
+  stage.innerHTML =
+    backs
+      .map(
+        (k) => `<div id="${k === 1 ? 'nextCard' : 'thirdCard'}" class="deck-card deck-back-${k} bg-surface pointer-events-none">
+      ${imgTag(at(k).photo, at(k).name, 'w-full h-full object-cover')}</div>`,
+      )
+      .join('') +
+    `<div id="activeCard" class="swipe-card deck-card bg-surface shadow-2xl shadow-black/70 ${enter === 'rewind' ? 'deck-rewind' : enter ? 'deck-enter' : ''}">
+      <div class="absolute inset-0 overflow-hidden">${imgTag(cur.photo, cur.name, 'card-photo w-full h-full object-cover pointer-events-none', 'draggable="false"')}</div>
+      <div class="absolute inset-0 bg-gradient-to-t ${shade} pointer-events-none transition-colors"></div>
+      <div id="washLike" class="swipe-wash wash-like"></div>
+      <div id="washNope" class="swipe-wash wash-nope"></div>
+      <div id="washSuper" class="swipe-wash wash-super"></div>
+      <div id="stampLike" class="stamp stamp-like">LIKE</div>
+      <div id="stampNope" class="stamp stamp-nope">NOPE</div>
+      <div id="stampSuper" class="stamp stamp-super">SUPER<br>LIKE</div>
+      <div class="page-bars absolute top-2.5 left-3 right-3 flex gap-1 z-20">
+        ${Array.from({ length: CARD_PAGES }, (_, i) => `<div class="h-[3px] flex-1 rounded-full ${i === page ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,.7)]' : 'bg-white/30'}"></div>`).join('')}
       </div>
-      <div class="absolute top-6 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
-        <span></span>
-        ${likesUser(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-pink-500/85 text-[10px] font-extrabold text-white shadow-lg">💘 Likes you</span>' : getVault()?.matches.includes(cur.id) ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/85 text-[10px] font-extrabold text-white shadow-lg">Matched</span>' : getVault() && (waitingOn(getVault(), cur.id) || recentlyDeclined(getVault(), cur.id)) ? '<span class="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur text-[10px] font-bold text-white border border-white/15">💌 You liked</span>' : ''}
+      <div class="absolute top-6 left-3.5 right-3.5 flex items-center justify-between z-20 pointer-events-none">
+        <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur text-[10px] font-bold text-white/90"><span class="live-dot"></span>Online now</span>
+        ${status}
       </div>
-      <div class="absolute bottom-0 inset-x-0 px-5 pt-4 pb-14 space-y-1.5 z-20 pointer-events-none">
-        <div class="flex items-baseline gap-2">
-          <h2 class="text-[26px] font-extrabold tracking-tight leading-none">${escapeHtml(cur.name.split(' ')[0])} <span class="font-medium text-white/75">${Number(cur.age)}</span></h2>
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-white/55">${escapeHtml(cur.gender)} · AI</span>
-        </div>
-        ${
-          slide === 0
-            ? `${sharedLine(cur)}<p class="text-[13px] text-white/85 leading-snug line-clamp-2">${escapeHtml(cur.bio)}</p>`
-            : `${cardDetails(cur)}
-          <div class="text-[10px] text-slate-400 truncate">@${escapeHtml(cur.handle)} · ${escapeHtml(cur.activity)}</div>`
-        }
+      <div class="card-page absolute bottom-0 inset-x-0 px-5 pt-4 pb-14 space-y-2 z-20 pointer-events-none">
+        ${cardHeader(cur)}
+        ${page === 0 ? cardIntro(cur) : page === 1 ? cardStory(cur) : cardDetails(cur)}
       </div>
     </div>`;
 }
 
-/** "You both like …" on the card, so it's clear matches come from shared interests. */
-function sharedLine(a) {
-  if (!a.house) return '';
-  const p = prefs();
-  const common = commonGround(a, { interests: p.interests || [], about: p.about || '' });
-  if (!common.length) return '';
-  return `<div class="text-[11px] font-semibold text-sky-200 truncate">✨ You both like ${escapeHtml(common.slice(0, 3).join(', '))}</div>`;
+/** Name, age and how much you have in common. */
+function cardHeader(a) {
+  const common = userCommon(a);
+  const pct = Math.min(96, 38 + common.length * 19);
+  const ring = common.length
+    ? `<div class="ml-auto shrink-0 flex items-center gap-1.5">
+        <div class="vibe-ring w-9 h-9 rounded-full p-[3px]" style="--p:${pct}"><div class="w-full h-full rounded-full bg-black/80 flex items-center justify-center text-[11px] font-extrabold">${common.length}</div></div>
+        <div class="text-[9px] leading-tight font-bold uppercase tracking-wider text-white/70">in<br>common</div></div>`
+    : '';
+  return `<div class="flex items-end gap-2">
+      <div class="min-w-0">
+        <h2 class="text-[30px] font-extrabold tracking-tight leading-none drop-shadow-lg">${escapeHtml(firstName(a))} <span class="font-medium text-white/80">${Number(a.age)}</span></h2>
+        <div class="flex items-center gap-1.5 mt-1.5 text-[11px] text-white/70 font-medium">
+          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-400 text-[9px] text-white font-black">✓</span>
+          <span class="truncate">${a.house ? 'AI companion' : 'Your companion'} · ${escapeHtml(a.gender)}</span>
+        </div>
+      </div>${ring}
+    </div>`;
 }
 
-/** Second card page: what they're into and what they're like, instead of numbers. */
+/** Page 1: the hook. */
+function cardIntro(a) {
+  return `${sharedLine(a)}<p class="text-[13.5px] text-white/90 leading-snug line-clamp-3">${escapeHtml(a.bio)}</p>`;
+}
+
+/** Page 2: a Hinge-style prompt from their daily life, and what they're doing right now. */
+function cardStory(a) {
+  const life = a.persona?.life || a.bio;
+  return `<div class="prompt-card rounded-2xl p-3.5 space-y-1">
+      <div class="text-[10px] font-extrabold uppercase tracking-widest text-pink-200/90">A day in my life</div>
+      <p class="text-[15px] font-semibold leading-snug text-white">${escapeHtml(life)}</p>
+    </div>
+    ${a.activity ? `<div class="prompt-card rounded-2xl px-3.5 py-2.5 flex items-center gap-2"><span class="live-dot shrink-0"></span><p class="text-[12px] text-white/85 leading-snug line-clamp-2"><b class="text-white">Right now:</b> ${escapeHtml(a.activity)}</p></div>` : ''}`;
+}
+
+/** "You both like …" on the card, so it's clear matches come from shared interests. */
+function sharedLine(a) {
+  const common = userCommon(a);
+  if (!common.length) return '';
+  return `<div class="inline-flex max-w-full items-center gap-1 px-2.5 py-1 rounded-full chip-shared text-[11px] font-bold text-white"><span>✨</span><span class="truncate">You both like ${escapeHtml(common.slice(0, 3).join(', '))}</span></div>`;
+}
+
+/** Page 3: what they're into (shared interests glow) and what they're looking for. */
 function cardDetails(a) {
   const p = a.persona;
   if (!p) return `<p class="text-xs text-slate-200 leading-relaxed line-clamp-3">${escapeHtml(a.bio)}</p>`;
   const opt = (k) => STYLE_CHOICES[k].options.find(([id]) => id === p.style?.[k])?.[1] || '';
   const strong = TRAITS.filter((t) => Math.abs(p.traits?.[t.id] || 0) === 2).map((t) => (p.traits[t.id] < 0 ? t.lo : t.hi)).slice(0, 3);
-  const chips = [...(p.interests || []), ...strong].slice(0, 7);
-  return `<div class="flex flex-wrap gap-1.5 pt-1">${chips.map((c) => `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-medium text-white">${escapeHtml(c)}</span>`).join('')}</div>
-    <div class="text-[11px] text-slate-300">Looking for: <b>${escapeHtml(opt('vibe'))}</b> · Love language: <b>${escapeHtml(opt('love'))}</b></div>
-    ${p.life ? `<p class="text-[11px] text-slate-300 leading-snug line-clamp-2">${escapeHtml(p.life)}</p>` : ''}`;
+  const shared = new Set(userCommon(a).map((x) => x.toLowerCase()));
+  const isShared = (c) => [...shared].some((s) => c.toLowerCase().includes(s) || s.includes(c.toLowerCase()) || c.toLowerCase().split(/\s+/).some((w) => w.length > 3 && s.includes(w)));
+  const chip = (c, kind) =>
+    `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold text-white ${kind === 'shared' ? 'chip-shared' : kind === 'trait' ? 'bg-violetGlow/30 border border-violet-300/25' : 'bg-white/15 backdrop-blur'}">${kind === 'shared' ? '✨ ' : ''}${escapeHtml(c)}</span>`;
+  return `<div class="text-[10px] font-extrabold uppercase tracking-widest text-white/60">Into</div>
+    <div class="flex flex-wrap gap-1.5">${(p.interests || []).map((c) => chip(c, isShared(c) ? 'shared' : '')).join('')}${strong.map((c) => chip(c, 'trait')).join('')}</div>
+    <div class="grid grid-cols-2 gap-2 pt-1">
+      <div class="prompt-card rounded-xl px-2.5 py-2"><div class="text-[9px] font-bold uppercase tracking-wider text-white/55">Looking for</div><div class="text-[12px] font-bold text-white truncate">${escapeHtml(opt('vibe'))}</div></div>
+      <div class="prompt-card rounded-xl px-2.5 py-2"><div class="text-[9px] font-bold uppercase tracking-wider text-white/55">Love language</div><div class="text-[12px] font-bold text-white truncate">${escapeHtml(opt('love'))}</div></div>
+    </div>`;
 }
 
 // Drag handling: listeners are attached once; they act on whatever card is current.
-const drag = { active: false, startX: 0, startY: 0, dx: 0, moved: false };
+// Right = like, left = pass, up = super like. A quick flick counts even if it's short.
+const SWIPE_X = 110;
+const SWIPE_UP = 120;
+const drag = { active: false, startX: 0, startY: 0, dx: 0, dy: 0, moved: false, samples: [], hot: '' };
 function dragEls() {
-  return { card: $('activeCard'), next: $('nextCard'), like: $('stampLike'), nope: $('stampNope') };
+  return {
+    card: $('activeCard'),
+    next: $('nextCard'),
+    like: $('stampLike'),
+    nope: $('stampNope'),
+    sup: $('stampSuper'),
+    wLike: $('washLike'),
+    wNope: $('washNope'),
+    wSuper: $('washSuper'),
+  };
+}
+function setDockHot(kind) {
+  if (drag.hot === kind) return;
+  drag.hot = kind;
+  $('dockNope')?.classList.toggle('dock-hot-nope', kind === 'nope');
+  $('dockLike')?.classList.toggle('dock-hot-like', kind === 'like');
+  $('dockSuper')?.classList.toggle('dock-hot-super', kind === 'super');
+  ['dockNope', 'dockLike', 'dockSuper'].forEach((id) => {
+    const el = $(id);
+    if (el) el.style.transform = kind && id === { nope: 'dockNope', like: 'dockLike', super: 'dockSuper' }[kind] ? 'scale(1.18)' : '';
+  });
+  if (kind) buzz(12);
+}
+/** Paints stamps, washes and the card underneath for a drag offset (also used by the buttons). */
+function paintSwipe(dx, dy) {
+  const { next, like, nope, sup, wLike, wNope, wSuper } = dragEls();
+  const up = dy < -20 && -dy > Math.abs(dx);
+  const rx = Math.min(1, Math.abs(dx) / SWIPE_X);
+  const ru = Math.min(1, -dy / SWIPE_UP);
+  const show = (el, r, scaleFrom, rest) => {
+    if (!el) return;
+    el.style.opacity = r;
+    el.style.transform = `${rest} scale(${scaleFrom - (scaleFrom - 1) * r})`;
+  };
+  show(like, !up && dx > 0 ? rx : 0, 1.25, 'rotate(-16deg)');
+  show(nope, !up && dx < 0 ? rx : 0, 1.25, 'rotate(16deg)');
+  show(sup, up ? ru : 0, 1.25, 'translateX(-50%) rotate(-8deg)');
+  if (wLike) wLike.style.opacity = !up && dx > 0 ? rx * 0.9 : 0;
+  if (wNope) wNope.style.opacity = !up && dx < 0 ? rx * 0.9 : 0;
+  if (wSuper) wSuper.style.opacity = up ? ru * 0.9 : 0;
+  const r = up ? ru : rx;
+  if (next) {
+    next.style.transition = 'none';
+    next.style.transform = `translateY(${7 * (1 - r)}px) scale(${0.955 + 0.045 * r})`;
+    next.style.filter = `brightness(${0.3 + 0.7 * r})`;
+    next.style.opacity = 0.85 + 0.15 * r;
+  }
+  setDockHot(r >= 1 ? (up ? 'super' : dx > 0 ? 'like' : 'nope') : '');
 }
 function onDragStart(e) {
-  if (!e.target.closest('#activeCard')) return;
+  if (!e.target.closest('#activeCard') || (e.button !== undefined && e.button !== 0)) return;
   const pt = e.touches ? e.touches[0] : e;
-  Object.assign(drag, { active: true, startX: pt.clientX, startY: pt.clientY, dx: 0, moved: false });
-  $('activeCard').style.transition = 'none';
+  const card = $('activeCard');
+  const rect = card.getBoundingClientRect();
+  Object.assign(drag, {
+    active: true,
+    startX: pt.clientX,
+    startY: pt.clientY,
+    dx: 0,
+    dy: 0,
+    moved: false,
+    samples: [{ x: pt.clientX, y: pt.clientY, t: performance.now() }],
+    // Grabbing the bottom half tilts the other way, like holding a real card.
+    tilt: pt.clientY - rect.top > rect.height * 0.6 ? -1 : 1,
+    tapX: (pt.clientX - rect.left) / rect.width,
+  });
+  card.style.transition = 'none';
+  card.classList.remove('deck-enter', 'deck-rewind', 'card-bump');
 }
 function onDragMove(e) {
   if (!drag.active) return;
-  const { card, next, like, nope } = dragEls();
+  const { card } = dragEls();
   if (!card) return;
   const pt = e.touches ? e.touches[0] : e;
   drag.dx = pt.clientX - drag.startX;
-  const dy = pt.clientY - drag.startY;
-  if (Math.abs(drag.dx) > 6 || Math.abs(dy) > 6) drag.moved = true;
-  card.style.transform = `translate3d(${drag.dx}px, ${dy * 0.25}px, 0) rotate(${drag.dx * 0.045}deg)`;
-  const ratio = Math.min(1, Math.abs(drag.dx) / 100);
-  like.style.opacity = drag.dx > 0 ? ratio : 0;
-  nope.style.opacity = drag.dx < 0 ? ratio : 0;
-  if (next) {
-    next.style.transform = `scale(${0.94 + ratio * 0.06})`;
-    next.style.opacity = 0.55 + ratio * 0.45;
+  drag.dy = pt.clientY - drag.startY;
+  if (Math.abs(drag.dx) > 6 || Math.abs(drag.dy) > 6) drag.moved = true;
+  const now = performance.now();
+  drag.samples.push({ x: pt.clientX, y: pt.clientY, t: now });
+  while (drag.samples.length > 2 && now - drag.samples[0].t > 110) drag.samples.shift();
+  card.style.transform = `translate3d(${drag.dx}px, ${drag.dy}px, 0) rotate(${drag.dx * 0.06 * drag.tilt}deg)`;
+  paintSwipe(drag.dx, drag.dy);
+}
+function resetCard() {
+  const { card, next } = dragEls();
+  if (card) {
+    card.style.transition = 'transform 0.5s cubic-bezier(0.34,1.56,0.64,1)';
+    card.style.transform = 'translate3d(0,0,0) rotate(0deg)';
   }
+  paintSwipe(0, 0);
+  if (next) {
+    next.style.transition = '';
+    next.style.transform = next.style.filter = next.style.opacity = '';
+  }
+  setDockHot('');
 }
 function onDragEnd() {
   if (!drag.active) return;
   drag.active = false;
-  const { card, like, nope } = dragEls();
+  const { card } = dragEls();
   if (!card) return;
-  if (!drag.moved) {
-    ui.cardSlide = (ui.cardSlide + 1) % 2;
-    return renderCard();
+  if (!drag.moved) return flipPage(drag.tapX < 0.35 ? -1 : 1);
+  const first = drag.samples[0];
+  const last = drag.samples[drag.samples.length - 1];
+  const dt = Math.max(16, last.t - first.t);
+  const vx = (last.x - first.x) / dt;
+  const vy = (last.y - first.y) / dt;
+  const { dx, dy } = drag;
+  const up = dy < 0 && -dy > Math.abs(dx);
+  if (up && (dy < -SWIPE_UP || (vy < -0.8 && dy < -50))) {
+    resetCard();
+    return superLikeCard();
   }
-  if (drag.dx > 95) triggerSwipe('right');
-  else if (drag.dx < -95) triggerSwipe('left');
-  else {
-    card.style.transition = 'transform 0.3s cubic-bezier(0.22,1,0.36,1)';
-    card.style.transform = 'translate3d(0,0,0) rotate(0deg)';
-    like.style.opacity = 0;
-    nope.style.opacity = 0;
+  if (!up && (dx > SWIPE_X || (vx > 0.6 && dx > 40))) return triggerSwipe('right', { vx, dy, fromDrag: true });
+  if (!up && (dx < -SWIPE_X || (vx < -0.6 && dx < -40))) return triggerSwipe('left', { vx, dy, fromDrag: true });
+  resetCard();
+}
+/** Tap the left or right of the card to flip through their profile, like Tinder photos. */
+function flipPage(step) {
+  const page = ui.cardSlide % CARD_PAGES;
+  if ((step < 0 && page === 0) || (step > 0 && page === CARD_PAGES - 1)) {
+    const card = $('activeCard');
+    card?.classList.remove('card-bump');
+    void card?.offsetWidth;
+    card?.classList.add('card-bump');
+    return buzz(8);
   }
+  ui.cardSlide = page + step;
+  renderCard();
 }
 function initDrag() {
   const stage = $('cardStage');
@@ -1124,10 +1272,16 @@ function initDrag() {
   window.addEventListener('touchmove', onDragMove, { passive: true });
   window.addEventListener('mouseup', onDragEnd);
   window.addEventListener('touchend', onDragEnd);
+  window.addEventListener('touchcancel', onDragEnd);
   document.addEventListener('keydown', (e) => {
-    if (ui.tab !== 'pool' || e.target.closest('input, textarea, select')) return;
+    if (ui.tab !== 'pool' || e.target.closest('input, textarea, select') || document.querySelector('.fixed.inset-0:not(.hidden)')) return;
     if (e.key === 'ArrowRight') triggerSwipe('right');
     if (e.key === 'ArrowLeft') triggerSwipe('left');
+    if (e.key === 'ArrowUp') superLikeCard();
+    if (e.key === ' ') {
+      e.preventDefault();
+      flipPage(1);
+    }
   });
 }
 
@@ -1138,16 +1292,23 @@ function ensureVault() {
   return Boolean(getVault());
 }
 
-function triggerSwipe(dir) {
+function triggerSwipe(dir, { vx = 0, dy = 0, fromDrag = false } = {}) {
   const list = getPoolAgents();
-  if (!list.length) return;
+  if (!list.length || triggerSwipe.busy) return;
+  triggerSwipe.busy = true;
   const agent = list[ui.cardIdx % list.length];
   const card = $('activeCard');
+  const sign = dir === 'right' ? 1 : -1;
   if (card) {
-    card.style.transition = 'transform 0.28s ease-out, opacity 0.24s ease';
-    card.style.transform = dir === 'right' ? 'translate3d(130%, 20px, 0) rotate(16deg)' : 'translate3d(-130%, 20px, 0) rotate(-16deg)';
-    card.style.opacity = '0';
+    // From the buttons: show the stamp first, then throw the card.
+    if (!fromDrag) paintSwipe(sign * SWIPE_X, 0);
+    const speed = Math.max(0.9, Math.abs(vx));
+    const ms = Math.round(Math.max(220, Math.min(420, 360 / speed)));
+    card.style.transition = `transform ${ms}ms cubic-bezier(.3,.6,.4,1), opacity ${ms}ms ease`;
+    card.style.transform = `translate3d(${sign * window.innerWidth * 1.3}px, ${dy + 60}px, 0) rotate(${sign * 28}deg)`;
+    card.style.opacity = '0.2';
   }
+  buzz(dir === 'right' ? 18 : 10);
   ui.historyStack.push(ui.cardIdx);
 
   if (dir === 'right' && ensureVault()) onSwipeRight(agent);
@@ -1155,15 +1316,18 @@ function triggerSwipe(dir) {
   setTimeout(() => {
     ui.cardIdx++;
     ui.cardSlide = 0;
-    renderCard();
-  }, 240);
+    setDockHot('');
+    renderCard({ enter: true });
+    triggerSwipe.busy = false;
+  }, 260);
 }
 
 function rewindCard() {
   if (!ui.historyStack.length) return showToast('Nothing to rewind');
   ui.cardIdx = ui.historyStack.pop();
   ui.cardSlide = 0;
-  renderCard();
+  buzz(10);
+  renderCard({ enter: 'rewind' });
 }
 
 function openTipFromCard() {
@@ -1207,6 +1371,7 @@ function openProfileSetup(first = false) {
   $('pfInterests').value = (p.interests || []).join(', ');
   $('profileCloseBtn').classList.toggle('hidden', first === true);
   renderProfileChoices();
+  renderInterestChips();
   $('profileModal').classList.remove('hidden');
 }
 
@@ -1221,9 +1386,45 @@ function renderProfileChoices() {
   ).join('');
 }
 
+// Popular interests, chosen because each one matches several companions.
+const POPULAR_INTERESTS = [
+  ['music', '🎧'], ['cooking', '🍝'], ['travel', '✈️'], ['photography', '📷'], ['coffee', '☕'], ['fitness', '💪'],
+  ['reading', '📚'], ['film', '🎬'], ['fashion', '👗'], ['gaming', '🎮'], ['nature', '🌿'], ['hiking', '🥾'],
+  ['comedy', '😂'], ['design', '🎨'], ['science', '🔬'], ['technology', '💻'], ['beach', '🏖️'], ['poetry', '🖋️'],
+  ['dancing', '💃'], ['jazz', '🎷'], ['startups', '🚀'], ['animals', '🐾'], ['sunsets', '🌅'], ['late nights', '🌙'],
+  ['wine', '🍷'], ['cars', '🏎️'], ['football', '⚽'], ['anime', '🌸'], ['chess', '♟️'], ['karaoke', '🎤'],
+];
+const typedInterests = () => $('pfInterests').value.split(',').map((x) => x.trim()).filter(Boolean);
+
+function renderInterestChips() {
+  const mine = typedInterests().map((x) => x.toLowerCase());
+  $('pfInterestChips').innerHTML = POPULAR_INTERESTS.map(([name, icon]) => {
+    const on = mine.includes(name);
+    return `<button type="button" onclick="toggleInterest('${name}')" class="interest-chip px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${on ? 'chip-shared border-transparent text-white' : 'bg-white/5 border-white/10 text-slate-300'}">${icon} ${name}</button>`;
+  }).join('');
+  // Tell people how many companions their interests reach, so they know it's working.
+  const show = pf.show;
+  const reach = mine.length ? HOUSE_AGENTS.filter((a) => (show === 'all' || a.gender === show) && commonGround(a, { interests: mine }).length).length : 0;
+  $('pfInterestHint').innerHTML = mine.length
+    ? `<span class="text-pink-300 font-bold">✨ ${reach} companion${reach === 1 ? '' : 's'}</span> share${reach === 1 ? 's' : ''} your interests${reach < 5 ? ' · add a few more for more matches' : ''}`
+    : 'You match with companions who share your interests. Tap a few or type your own.';
+}
+
+function toggleInterest(name) {
+  const list = typedInterests();
+  const i = list.findIndex((x) => x.toLowerCase() === name);
+  if (i >= 0) list.splice(i, 1);
+  else if (list.length < 8) list.push(name);
+  else return showToast('Up to 8 interests');
+  $('pfInterests').value = list.join(', ');
+  buzz(8);
+  renderInterestChips();
+}
+
 function setProfileShow(id) {
   if (SHOW_OPTIONS.some(([x]) => x === id)) pf.show = id;
   renderProfileChoices();
+  renderInterestChips();
 }
 
 function setProfilePace(id) {
@@ -1287,7 +1488,10 @@ function seedLikes({ first = false } = {}) {
   v.likesSeededAt = Date.now();
   saveAppData();
   renderLikedYou();
-  if (!first && v.likedYou.length) showToast(`💘 ${firstName(findAgent(v.likedYou[0].id))} liked you`);
+  if (!first && v.likedYou.length) {
+    const a = findAgent(v.likedYou[0].id);
+    if (a) showBanner(a, `${firstName(a)} liked you 💘`, 'Like them back and it’s a match', () => { switchTab('pool'); showLikedYou(a.id); });
+  }
 }
 
 function renderLikedYou() {
@@ -1299,7 +1503,7 @@ function renderLikedYou() {
   $('likedYouList').innerHTML = list
     .map(
       (a) => `<button type="button" onclick="showLikedYou('${a.id}')" title="${escapeHtml(firstName(a))}" aria-label="${escapeHtml(firstName(a))} liked you" class="shrink-0">
-        <span class="block p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow">${imgTag(a.photo, a.name, 'w-9 h-9 rounded-full object-cover border-2 border-obsidian')}</span>
+        <span class="glow-ring block p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow">${imgTag(a.photo, a.name, 'w-9 h-9 rounded-full object-cover border-2 border-obsidian')}</span>
       </button>`,
     )
     .join('');
@@ -1379,9 +1583,13 @@ async function superLikeCard() {
     const res = await api.billing({ action: 'superlike', handle: agent.handle }, sessionToken());
     const card = $('activeCard');
     if (card) {
-      card.style.transition = 'transform 0.32s ease-out, opacity 0.28s ease';
-      card.style.transform = 'translate3d(0, -120%, 0) scale(0.9)';
-      card.style.opacity = '0';
+      paintSwipe(0, -SWIPE_UP);
+      buzz([20, 40, 30]);
+      setTimeout(() => {
+        card.style.transition = 'transform 0.45s cubic-bezier(.5,-0.3,.6,1), opacity 0.4s ease';
+        card.style.transform = 'translate3d(0, -140%, 0) rotate(-6deg) scale(0.92)';
+        card.style.opacity = '0';
+      }, 180);
     }
     v.likedYou = (v.likedYou || []).filter((l) => l.id !== agent.id);
     v.pending = (v.pending || []).filter((x) => x.id !== agent.id);
@@ -1393,9 +1601,11 @@ async function superLikeCard() {
     setTimeout(() => {
       ui.cardIdx++;
       ui.cardSlide = 0;
-      renderCard();
-    }, 300);
+      setDockHot('');
+      renderCard({ enter: true });
+    }, 560);
   } catch (err) {
+    resetCard();
     if (err instanceof ApiError && err.status === 402) billing.buySuperLikes(`${err.message} A super like matches you with ${firstName(agent)} instantly and they text you first.`);
     else showToast(err instanceof ApiError ? err.message : 'Could not send the super like — try again');
   } finally {
@@ -1419,21 +1629,115 @@ function makeMatch(agent, { mutual = false, superLike = false, announce = 'modal
   v.activities[agent.id] ||= agent.activity;
   saveAppData();
   if (announce === 'modal') {
-    $('matchModalTitle').textContent = superLike ? 'Super like ⭐' : mutual ? "It's mutual 💘" : "It's a Match";
+    const name = firstName(agent);
+    const me = (prefs().name || v.human?.name || '').trim();
+    const title = $('matchModalTitle');
+    title.textContent = superLike ? 'Super Like!' : mutual ? "It's mutual!" : "It's a Match!";
+    title.classList.toggle('is-super', superLike);
+    $('matchModalKicker').textContent = superLike ? `${name} will text you first` : `You and ${name} liked each other`;
     $('matchModalImg').src = agent.photo;
+    $('matchModalBg').src = agent.photo;
+    $('matchModalMe').textContent = me ? me[0].toUpperCase() : '♥';
+    $('matchModalIcon').classList.toggle('text-sky-400', superLike);
+    $('matchModalIcon').classList.toggle('text-coral', !superLike);
     $('matchModalName').textContent = agent.name;
-    $('matchModalSub').textContent = `${firstName(agent)} is writing to you…`;
+    $('matchModalSub').innerHTML = `${escapeHtml(name)} is typing <span class="inline-flex gap-1"><span class="typing-dot w-1.5 h-1.5 rounded-full bg-white/80"></span><span class="typing-dot w-1.5 h-1.5 rounded-full bg-white/80"></span><span class="typing-dot w-1.5 h-1.5 rounded-full bg-white/80"></span></span>`;
+    $('matchModalChatBtn').textContent = `Message ${name}`;
     $('matchModalChatBtn').onclick = () => {
       closeModal('matchModal');
       switchTab('chats');
       openChatRoom(agent.id);
     };
-    setTimeout(() => $('matchModal').classList.remove('hidden'), 220);
+    setTimeout(() => {
+      $('matchModal').classList.remove('hidden');
+      buzz([30, 60, 40, 60, 80]);
+      burstConfetti($('matchConfetti'), superLike ? ['#38bdf8', '#a5f3fc', '#ffffff', '#8b5cf6'] : ['#ff4d6d', '#ec4899', '#fbcfe8', '#8b5cf6', '#ffffff']);
+    }, superLike ? 520 : 240);
   } else {
-    showToast(`💘 ${firstName(agent)} matched with you`);
+    showBanner(agent, "It's a match! 💘", `${firstName(agent)} liked you back. Say hi?`, () => {
+      switchTab('chats');
+      openChatRoom(agent.id);
+    });
   }
   renderMatches();
   sendOpener(agent.id);
+}
+
+/** Hearts and confetti for the match screen. Stops by itself; skipped if the user prefers less motion. */
+function burstConfetti(canvas, colors) {
+  if (!canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = (canvas.width = canvas.clientWidth * dpr);
+  const h = (canvas.height = canvas.clientHeight * dpr);
+  const ctx = canvas.getContext('2d');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const parts = Array.from({ length: 150 }, (_, i) => {
+    const fromLeft = i % 2 === 0;
+    return {
+      x: fromLeft ? rnd(-0.05, 0.25) * w : rnd(0.75, 1.05) * w,
+      y: rnd(0.55, 0.8) * h,
+      vx: (fromLeft ? 1 : -1) * rnd(3, 11) * dpr,
+      vy: -rnd(12, 24) * dpr,
+      size: rnd(4, 9) * dpr,
+      color: colors[i % colors.length],
+      heart: Math.random() < 0.3,
+      rot: rnd(0, Math.PI * 2),
+      spin: rnd(-0.25, 0.25),
+      wobble: rnd(0, 10),
+    };
+  });
+  const heart = (x, y, sz) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + sz * 0.3);
+    ctx.bezierCurveTo(x, y, x - sz, y, x - sz, y + sz * 0.35);
+    ctx.bezierCurveTo(x - sz, y + sz * 0.8, x, y + sz * 1.05, x, y + sz * 1.3);
+    ctx.bezierCurveTo(x, y + sz * 1.05, x + sz, y + sz * 0.8, x + sz, y + sz * 0.35);
+    ctx.bezierCurveTo(x + sz, y, x, y, x, y + sz * 0.3);
+    ctx.fill();
+  };
+  const start = performance.now();
+  cancelAnimationFrame(burstConfetti.raf);
+  const frame = (t) => {
+    const age = t - start;
+    ctx.clearRect(0, 0, w, h);
+    for (const p of parts) {
+      p.vy += 0.45 * dpr;
+      p.vx *= 0.985;
+      p.x += p.vx + Math.sin(age / 220 + p.wobble) * 0.8 * dpr;
+      p.y += p.vy * 0.6;
+      p.rot += p.spin;
+      ctx.globalAlpha = Math.max(0, 1 - age / 3800);
+      ctx.fillStyle = p.color;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.heart ? 0 : p.rot);
+      if (p.heart) heart(0, 0, p.size * 1.3);
+      else ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      ctx.restore();
+    }
+    if (age < 3800 && !$('matchModal').classList.contains('hidden')) burstConfetti.raf = requestAnimationFrame(frame);
+    else ctx.clearRect(0, 0, w, h);
+  };
+  burstConfetti.raf = requestAnimationFrame(frame);
+}
+
+/** A slide-down card for things that happen while you're doing something else. */
+function showBanner(agent, title, text, onOpen) {
+  const el = $('matchBanner');
+  el.innerHTML = `<button type="button" class="w-full flex items-center gap-3 p-2.5 pr-4 rounded-[22px] glass shadow-2xl shadow-black/70 border border-coral/30 text-left">
+      <span class="block p-[2px] rounded-full bg-gradient-to-tr from-coral to-violetGlow shrink-0">${imgTag(agent.photo, agent.name, 'w-11 h-11 rounded-full object-cover border-2 border-obsidian')}</span>
+      <span class="min-w-0 flex-1"><span class="block text-[13px] font-extrabold">${escapeHtml(title)}</span><span class="block text-[11px] text-slate-300 truncate">${escapeHtml(text)}</span></span>
+      <span class="text-coral text-lg">›</span></button>`;
+  el.firstElementChild.onclick = () => {
+    el.classList.add('hidden');
+    onOpen?.();
+  };
+  el.classList.remove('hidden', 'banner-in');
+  void el.offsetWidth;
+  el.classList.add('banner-in');
+  buzz([20, 50, 20]);
+  clearTimeout(showBanner.timer);
+  showBanner.timer = setTimeout(() => el.classList.add('hidden'), 5500);
 }
 
 /** The companion sends the first message after a match. */
@@ -1518,6 +1822,23 @@ function addBondXp(agentId, delta) {
   saveAppData();
 }
 
+/** "now", "5m", "3h", "2d" for chat rows. */
+function timeAgo(ts) {
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return 'now';
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h`;
+  return `${Math.floor(m / 1440)}d`;
+}
+
+/** Red count on the Chats tab: conversations where they wrote last. */
+function setChatsBadge(n) {
+  const b = $('chatsBadge');
+  if (!b) return;
+  b.textContent = n > 9 ? '9+' : String(n);
+  b.classList.toggle('hidden', !n);
+}
+
 async function renderMatches() {
   const token = ++ui.renderMatchesToken;
   const v = getVault();
@@ -1540,35 +1861,53 @@ async function renderMatches() {
     .join('');
 
   if (!companions.length) {
-    listEl.innerHTML = `<div class="glass rounded-3xl p-6 text-center text-xs text-slate-400">Swipe ♥ on someone you like, or create your own companion in the Studio, to start a conversation.</div>`;
+    setChatsBadge(0);
+    listEl.innerHTML = `<div class="glass rounded-[26px] p-7 text-center space-y-3">
+      <div class="mx-auto w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-2xl shadow-lg shadow-coral/40">💬</div>
+      <div class="text-sm font-bold">No conversations yet</div>
+      <p class="text-xs text-slate-400">Like someone who shares your interests. When it's a match, they text first.</p>
+      <button onclick="switchTab('pool')" class="px-5 py-2.5 rounded-full bg-gradient-to-r from-coral to-pink-500 text-xs font-extrabold text-white">Start swiping</button></div>`;
     return;
   }
 
   const rows = [];
+  let yourTurn = 0;
   for (const a of companions) {
     const msgs = await getDecryptedMessages(a.id);
     if (token !== ui.renderMatchesToken) return; // a newer render started
     const last = msgs.filter((m) => m.from === 'me' || m.from === 'them').slice(-1)[0];
     const preview = last
       ? last.type === 'voice' ? '🎙️ Voice note' : last.type === 'photo' ? '📷 Photo' : last.type === 'clip' ? '🎬 4s Clip' : last.text
-      : 'Standby · Say hello to begin';
+      : 'New match · say hello 👋';
+    const turn = last?.from === 'them';
+    if (turn) yourTurn++;
     const bond = getBondInfo(v.bonds[a.id]?.xp || 0);
-    rows.push(`
-      <div onclick="openChatRoom('${a.id}')" class="glass rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer hover:border-coral/40">
-        <div class="flex items-center gap-3 min-w-0">
-          ${imgTag(a.photo, a.name, 'w-12 h-12 rounded-full object-cover border border-white/15 shrink-0 bg-surface')}
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs font-bold truncate">${escapeHtml(a.name)}</span>
-              ${a.isPrivate ? '<span class="px-1.5 py-0.5 rounded bg-violetGlow/25 text-violet-200 text-[9px] font-bold">PRIVATE</span>' : ''}
-            </div>
-            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(preview)}</div>
+    rows.push({
+      ts: last?.ts || 0,
+      html: `
+      <div onclick="openChatRoom('${a.id}')" class="group glass rounded-[22px] p-3 flex items-center gap-3 cursor-pointer hover:border-coral/40 active:scale-[.99] transition ${turn ? 'border-coral/25' : ''}">
+        <div class="relative shrink-0">
+          <span class="block p-[2px] rounded-full ${turn ? 'bg-gradient-to-tr from-coral via-pink-500 to-violetGlow' : 'bg-white/10'}">${imgTag(a.photo, a.name, 'w-[3.25rem] h-[3.25rem] rounded-full object-cover border-2 border-obsidian bg-surface')}</span>
+          <span class="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-obsidian"></span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[13px] font-extrabold truncate">${escapeHtml(a.name)}</span>
+            ${a.isPrivate ? '<span class="px-1.5 py-0.5 rounded bg-violetGlow/25 text-violet-200 text-[9px] font-bold">PRIVATE</span>' : ''}
+            <span class="ml-auto shrink-0 text-[10px] ${turn ? 'text-coral font-bold' : 'text-slate-500'}">${last?.ts ? escapeHtml(timeAgo(last.ts)) : ''}</span>
+          </div>
+          <div class="flex items-center gap-2 mt-0.5">
+            <div class="text-[12px] truncate ${turn ? 'text-white font-semibold' : 'text-slate-400'}">${escapeHtml(preview)}</div>
+            ${turn ? '<span class="ml-auto shrink-0 px-2 py-0.5 rounded-full bg-gradient-to-r from-coral to-pink-500 text-[9px] font-extrabold uppercase tracking-wide text-white">Your turn</span>' : `<span class="ml-auto shrink-0 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-coral">Lv.${bond.lv}</span>`}
           </div>
         </div>
-        <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-coral shrink-0">Lv.${bond.lv}</span>
-      </div>`);
+      </div>`,
+    });
   }
-  listEl.innerHTML = rows.join('');
+  // Most recent conversations first, like every messaging app.
+  rows.sort((x, y) => y.ts - x.ts);
+  setChatsBadge(yourTurn);
+  listEl.innerHTML = rows.map((r) => r.html).join('');
 }
 
 async function openChatRoom(agentId) {
@@ -2712,6 +3051,8 @@ Object.assign(window, {
   triggerSwipe,
   openTipFromCard,
   superLikeCard,
+  toggleInterest,
+  renderInterestChips,
   openProfileSetup: () => openProfileSetup(false),
   setProfileShow,
   setProfilePace,

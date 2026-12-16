@@ -11,10 +11,95 @@ export const DECLINE_COOLDOWN_MS = 3 * 864e5;
 
 const words = (s) => String(s || '').toLowerCase().match(/[a-zÀ-ɏ]{4,}/g) || [];
 
+/**
+ * Everyday words people type ("cooking", "music", "fitness") mapped to the specific things
+ * companions are into (ragù, synths, marathon training), so normal interests find real matches.
+ */
+const RELATED = {
+  cook: 'cooking cooked recipes kitchen ragù brisket jollof ramen sourdough brioche dumpling pierogi hotpot tapas wontons ribollita sardines mole bakery dinners tteokbokki waakye queijo sfogliatelle food',
+  food: 'cooking recipes ragù brisket jollof ramen dumpling pierogi hotpot tapas wontons street food soul food tteokbokki waakye bakery diner',
+  chef: 'cooking recipes ragù brisket dinners kitchen',
+  bak: 'bakery brioche sourdough sfogliatelle',
+  music: 'synths techno afrobeats vinyl records guitars jazz karaoke opera playlists reggaeton fado salsa bossa debussy dvořák highlife cumbia synthwave choir fiddle pianos beats crate drum rock mics music',
+  sing: 'karaoke choir opera singing',
+  danc: 'salsa compás palmas flamenco reggaeton cumbia',
+  hik: 'hikes hiking trail mountain foraging camp desert lakeside',
+  nature: 'foraging birding mountain hikes desert tide lakeside beekeeping gardens turtles coral',
+  outdoor: 'hikes trail camp foraging birding sailing fishing skiing',
+  camp: 'camp van foraging trail',
+  fitness: 'marathon running pilates bouldering jiu-jitsu plunges basketball rugby skiing',
+  sport: 'basketball football rugby cricket surfing skiing marathon soccer bouldering jiu-jitsu',
+  workout: 'marathon running pilates bouldering',
+  gym: 'pilates bouldering jiu-jitsu marathon',
+  run: 'running marathon trail',
+  travel: 'flights postcards getting lost van markets cabins street',
+  adventure: 'getting lost van flights freediving bouldering',
+  game: 'games gacha starcraft zelda consoles board dungeons chess poker mahjong backgammon wingspan level',
+  gaming: 'games gacha starcraft zelda consoles dungeons cozy level',
+  read: 'novels bookshops libraries poems poetry rumi pessoa baudelaire octavia book bookbinding',
+  book: 'novels bookshops libraries poems pessoa baudelaire octavia book bookbinding',
+  literature: 'novels poems poetry rumi pessoa baudelaire',
+  writ: 'handwritten letters pens calligraphy handwriting typography poems',
+  draw: 'pixel painting screen calligraphy tattoos',
+  paint: 'painting pixel screen printing',
+  craft: 'stoneware indigo dyeing bookbinding woodworking scrapbooking screen printing leather perfume',
+  anime: 'ghibli gacha capsule pixel',
+  movie: 'film films romcoms horror ghibli camcorders dramas noir',
+  cinema: 'film films romcoms horror ghibli noir',
+  yoga: 'pilates plunges',
+  wellness: 'pilates plunges sleep',
+  meditat: 'temple gardens',
+  science: 'crispr chemistry octopus cores astrophotography research coral engines',
+  tech: 'rust keyboards consoles payment engines side projects',
+  coding: 'rust keyboards side projects level design',
+  animal: 'dog cat turtles octopus birding sheepdog beekeeping',
+  pet: 'dog cat',
+  dogs: 'dog sheepdog',
+  cats: 'cat',
+  ocean: 'surfing swims freediving snorkelling tide coral sailing turtles sea',
+  beach: 'surfing swims freediving snorkelling tide coral sea',
+  swim: 'swims freediving snorkelling plunges',
+  drink: 'wine mezcal aperitivo port beers pub lounges espresso',
+  cocktail: 'mezcal aperitivo lounges',
+  party: 'techno karaoke lounges pub late sets',
+  car: 'racers vespa rover drives engines',
+  motor: 'racers vespa',
+  fashion: 'prada street style lookbook thrifted sneakers perfume tattoos',
+  style: 'prada street lookbook thrifted',
+  comedy: 'stand-up puns jokes memes',
+  funny: 'stand-up puns jokes memes',
+  history: 'oral history tram brutalist radios',
+  business: 'founder pitch decks product strategy payment side projects',
+  startup: 'founder pitch decks product strategy side projects',
+  photo: 'photography film astrophotography darkroom shoots camcorders',
+  coffee: 'espresso pour-over brew roasting cupping coffee',
+  space: 'astrophotography star dark-sky expanse',
+  astronomy: 'astrophotography star dark-sky',
+  design: 'typography brutalist mid-century tiles furniture woodworking architecture',
+  architect: 'brutalist buildings cabins lane houses tiles',
+  tea: 'chai matcha rooibos teahouse',
+  poetry: 'poems poetry rumi pessoa baudelaire fairuz',
+  philosophy: 'moral philosophy debates',
+  chill: 'slow mornings rainy lo-fi cozy',
+  cycl: 'bicycles longboarding skateboarding',
+  theat: 'opera stand-up open mics',
+  festiv: 'techno sets markets afrobeats',
+  sunset: 'golden hour blue desert sunsets',
+};
+const RELATED_KEYS = Object.keys(RELATED);
+
+/** A user's interest plus the related words it should also match. */
+function expand(interest) {
+  const own = words(interest);
+  const extra = own.flatMap((w) => RELATED_KEYS.filter((k) => w.startsWith(k) || (k.length >= 4 && k.startsWith(w))).flatMap((k) => words(RELATED[k])));
+  return [...new Set([...own, ...extra])];
+}
+
 /** The user's interests that overlap with the companion's interests, bio or daily life. */
 export function sharedInterests(agent, userInterests = []) {
-  const theirs = new Set(words([...(agent.persona?.interests || []), agent.bio, agent.persona?.life].join(' ')));
-  return userInterests.filter((i) => words(i).some((w) => theirs.has(w) || [...theirs].some((t) => t.startsWith(w) || w.startsWith(t))));
+  const theirs = [...new Set(words([...(agent.persona?.interests || []), agent.bio, agent.persona?.life].join(' ')))];
+  const hit = (w) => theirs.some((t) => t === w || t.startsWith(w) || (t.length >= 5 && w.startsWith(t)));
+  return userInterests.filter((i) => expand(i).some(hit));
 }
 
 const STOP = new Set(['about', 'really', 'things', 'thing', 'people', 'person', 'love', 'like', 'just', 'with', 'from', 'that', 'this', 'have', 'into', 'your', 'when', 'what', 'they', 'them', 'there', 'their', 'would', 'could', 'should', 'being', 'some', 'much', 'very', 'also', 'good', 'great', 'night', 'work', 'life', 'time', 'here']);
