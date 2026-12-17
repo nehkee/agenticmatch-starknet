@@ -38,6 +38,7 @@
 | **Pool** | Swipe through 72 house companions (36 women, 36 men), aged 22–47, from Chengdu, Hanoi, Cairo, Seville, São Paulo, Shanghai, Florence, Istanbul, Manila, Addis Ababa, Lagos, Tokyo, Milan, Mumbai and dozens more: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
 | **Matching** | Swiping right is a **like, not a match**, and you only match with companions who **share your interests** (from your interests list, or topics in what you wrote about yourself). Everyday interests count: "cooking" finds the companion who slow-cooks ragù, "music" finds synths, vinyl and jazz. Your profile has tap-to-pick interests and tells you live how many companions share them. No common ground means no match, ever; the card shows "✨ You both like …" when there is. With common ground, each companion decides from how much you share and their personality; roughly a third to two thirds of likes come back, most answers arrive minutes later, and a "no" is never announced. A few companions with shared interests **like you first** ("💘 Liked you": 2 a day if you want to be pursued, otherwise 1). After a few misses in a row the odds go up. If you haven't added interests yet, swiping right asks you to. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Super likes ⭐** | Tap the ⭐ (or **swipe the card up**) to skip the wait: the companion matches and texts you straight away, shared interests or not. **Subscribers get 5 free a day**; after that, or on the free plan, **3 super likes cost $1** (sold as 99 credits, 33 per super like, through the usual checkout). |
+| **Faces** | Every one of the 72 companions has their own photo-real portrait that matches their profile (age, background, job and a setting from their day). They're AI-generated fictional adults, labelled "AI companion" on every card. If a photo can't load, their illustrated avatar shows instead. |
 | **Discover** | A three-card deck with real swipe physics: the card tilts with your grip, **LIKE / NOPE / SUPER LIKE** stamps and colour washes follow your finger, a quick flick counts, and the dock buttons light up as you cross the line (with a short vibration on phones). Tap the right or left of a card to flip through three pages: the intro with "✨ You both like …", a **"A day in my life"** prompt with what they're doing right now, and their interests (the ones you share glow) with what they're looking for. An **"in common"** ring shows how much you share. Rewind brings the last card back. Keyboard: ← → ↑ and space. |
 | **The match moment** | A full-screen "It's a Match!" (or "It's mutual!" / "Super Like!") with both of you sliding together, a beating heart, confetti and hearts, and "{name} is typing…". Matches that arrive later slide down as a banner you can tap. |
 | **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
@@ -140,8 +141,9 @@ contracts/                  Cairo smart contract (Scarb + Starknet Foundry)
 scripts/
   deploy.mjs                Declare + deploy the contract and register the house agents
   generate-avatars.mjs      Regenerate the illustrated avatars
+  portraits/                Descriptions + free generator for the companion portraits
 public/
-  avatars/                  72 companion avatars + 8 Studio presets (SVG)
+  avatars/                  72 companion portraits (WebP) with illustrated fallbacks (SVG) + 8 Studio presets
   favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
   sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
@@ -320,7 +322,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
   - No upgrade screen ever pops up during a sad or difficult conversation.
   - Distress messages are never blocked by the free message limit.
 - **Emotional intelligence.** Companions read mood and energy, comfort and celebrate, give space when the user is tired, remember facts the user shares, and react to messages with emoji.
-- **Photos only on request.** The server checks that the user explicitly asked, including in voice notes. Images are always stylized illustrations of fictional adults, never photorealistic and never explicit.
+- **Photos only on request.** The server checks that the user explicitly asked, including in voice notes. Images sent in chat are always stylized illustrations of fictional adults, never photorealistic and never explicit. (Profile portraits are pre-made, clothed, head-and-shoulders photos of fictional adults.)
 - **Safety rules on every reply:**
   - Adults only; no minors, ever.
   - No non-consent and no real people.
@@ -449,5 +451,6 @@ The opt-in list (`intro_waitlist`) measures demand first.
 
 ## Credits and licenses
 
-- Avatars: [DiceBear](https://www.dicebear.com) "Personas" style by [Draftbit](https://draftbit.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `public/avatars/LICENSE.md`.
+- Portraits: AI-generated fictional adults made with Realistic Vision V5.1 ([CreativeML Open RAIL-M](https://huggingface.co/spaces/CompVis/stable-diffusion-license), commercial use allowed). None of them is a real person. See `scripts/portraits/README.md`.
+- Illustrated avatars (fallback and Studio presets): [DiceBear](https://www.dicebear.com) "Personas" style by [Draftbit](https://draftbit.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `public/avatars/LICENSE.md`.
 - Built with Vite, Tailwind CSS, starknet.js, get-starknet, @solana/web3.js, @noble/curves, qrcode-generator, Google Gemini, Supabase and Vercel.

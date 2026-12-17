@@ -456,3 +456,16 @@ Same colours, same features, same structure. Everything you touch on Discover no
 ## 25. Your messages show the moment you send them (16 Dec 2026)
 
 Found while re-recording the ad. After you sent a text, voice note or story reply, your own bubble only appeared once the companion "saw" it, which could take up to 6 seconds. That made the app feel frozen. Now your message shows straight away, marked **Delivered**. The companion's "Seen", ❤️ reaction, typing dots and reply follow at their usual natural pace.
+
+## 26. Real faces for every companion (17 Dec 2026)
+
+Every one of the 72 companions now has a photo-real portrait instead of a cartoon avatar.
+
+- **Matched to the profile.** Each face comes from that companion's own description: age, background, job, look and a setting from their day. Sienna is in her darkroom, Mateo in his kitchen, Rohan on a Mumbai rooftop.
+- **Fictional and labelled.** They're AI-generated adults, not real people, and every card still says "AI companion". Profile photos are clothed head-and-shoulders shots. I reviewed every one and re-made 9 that read too young, were too revealing, were in black and white or had garbled printed T-shirts.
+- **Fast.** 640×880 WebP, about 54 KB each (3.8 MB for all 72). Faces are framed so they stay in view on cards, round avatars and the match screen.
+- **Safe fallback.** If a photo can't load, the companion's illustrated avatar shows instead. Studio presets stay illustrated.
+- **Free to extend.** `scripts/portraits/` has every description, the generator (Realistic Vision V5.1, licence allows commercial use; runs on a CPU or GPU) and a guide. Adding a companion means adding one line and running one command.
+- Photos companions send in chat are unchanged: they're still stylized illustrations, on request only.
+
+**Tests:** the companions test now checks that every companion has both a portrait (`.webp`) and an illustrated fallback (`.svg`).

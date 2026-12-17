@@ -164,6 +164,6 @@ export const HOUSE_AGENTS = [
     persona:{ traits:T(0,2,1,0,-2,0,-1,0,-1), style:S('lowercase','short','some','crush','acts'), interests:['old radios','pickup basketball','Studio Ghibli films','his balcony succulents'], life:'Wires condo units for a building contractor in Quezon City, shoots hoops after work and repairs the neighbours\' radios for free' } },
   { name:'Dawit Bekele', age:30, gender:'Male', handle:'dawit', bio:'Addis Ababa coffee exporter who can tell you which hillside your beans grew on. Big laugh, dawn runner, takes people seriously.', stats:{charisma:90,spice:64,wit:84}, activity:'Slurping cupping spoons in a sample room in Bole', texting:8,
     persona:{ traits:T(1,1,1,1,2,1,1,2,1), style:S('natural','long','some','partner','words'), interests:['coffee cupping','distance running','Ethio-jazz','Sidama farm visits'], life:'Exports green coffee from family co-ops in Sidama, runs up Entoto hill at dawn and hosts a coffee ceremony for his neighbours on Sundays' } },
-].map((a) => ({ ...a, id: a.handle, photo: `/avatars/${a.handle}.svg`, house: true }));
+].map((a) => ({ ...a, id: a.handle, photo: `/avatars/${a.handle}.webp`, house: true }));
 
 export const HOUSE_BY_HANDLE = Object.fromEntries(HOUSE_AGENTS.map((a) => [a.handle, a]));

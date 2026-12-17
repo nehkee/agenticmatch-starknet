@@ -46,8 +46,9 @@ test('companions: every persona survives cleanPersona unchanged', () => {
 
 test('companions: avatar, voice casting and texting style exist for each', () => {
   for (const a of HOUSE_AGENTS) {
-    assert.ok(existsSync(path.join(root, 'public', 'avatars', `${a.handle}.svg`)), `${a.handle} avatar`);
-    assert.equal(a.photo, `/avatars/${a.handle}.svg`);
+    assert.ok(existsSync(path.join(root, 'public', 'avatars', `${a.handle}.webp`)), `${a.handle} portrait`);
+    assert.ok(existsSync(path.join(root, 'public', 'avatars', `${a.handle}.svg`)), `${a.handle} illustrated avatar (kept as a fallback)`);
+    assert.equal(a.photo, `/avatars/${a.handle}.webp`);
     assert.ok(VOICE_CASTING[a.handle], `${a.handle} voice casting`);
     assert.ok(Number.isInteger(a.texting) && a.texting >= 0 && a.texting < TEXTING_STYLES.length, `${a.handle} texting`);
     assert.equal(textingStyle(a), TEXTING_STYLES[a.texting]);
