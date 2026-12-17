@@ -12,6 +12,7 @@ import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
 import { dbConfigured, rateOk } from '../server/db.js';
 import { chooseMedium, recentReplyMedia, userVoiceStreak, voicePreference } from '../server/medium.js';
+import { worldContext } from '../server/knowledge.js';
 
 const chatLimit = rateLimiter({ limit: 30, windowMs: 60_000 });
 
@@ -45,7 +46,7 @@ export function humanizeBubbles(bubbles, style = 'casual') {
 }
 
 // Gen-Z slang is seasoning. Keep at most one per reply, and none that was used in the last few replies.
-const SLANG = ['ngl', 'fr', 'frfr', 'deadass', 'lowkey', 'highkey', 'no cap', 'bffr', "it's giving", 'istg', 'on god'];
+const SLANG = ['ngl', 'fr', 'frfr', 'deadass', 'lowkey', 'highkey', 'no cap', 'bffr', "it's giving", 'istg', 'on god', 'omg'];
 const slangRe = (w) => new RegExp(`(^|[\\s,(])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?)])`, 'gi');
 
 export function limitSlang(bubbles, recentModelText = '') {
@@ -220,7 +221,9 @@ export const POST = withErrors(async (request) => {
   const recentMedia = recentReplyMedia(rawHistory);
   const preference = audio ? null : voicePreference(userTexts.at(-1));
   const userStreak = userVoiceStreak(rawHistory, Boolean(audio));
-  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style, recentMedia, preference });
+  // Headlines and quick facts about whatever they just mentioned (best-effort, ~2.5 s max).
+  const world = await worldContext(opener ? '' : userTexts.at(-1) || '');
+  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style, recentMedia, preference, world });
   const raw = await generateText(prompt, history, { json: true });
   const reply = parseCompanionReply(raw);
   if (!audio) reply.heard = null;

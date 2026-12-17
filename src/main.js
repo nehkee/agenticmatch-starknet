@@ -13,6 +13,7 @@ import * as K from './keys.js';
 import { accountIdFromSession, createSync } from './sync.js';
 import { createNudges, pushSupported } from './nudges.js';
 import { buildSignInTypedData } from './lib/siws.js';
+import { createReplyQueue } from './lib/replyQueue.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -147,6 +148,7 @@ const ui = {
   e2eeFingerprint: '',
   decryptedCache: {},
   replyBusy: {},
+  replyAgain: {},
   health: null,
   renderMatchesToken: 0,
 };
@@ -442,6 +444,9 @@ const sync = createSync({
   },
   showToast,
 });
+
+// Companions wait a few seconds after your last message, so you can send several in a row.
+const replyQueue = createReplyQueue({ onFire: (id) => triggerCompanionReply(id, '', { queued: true }) });
 
 const nudges = createNudges({
   getVault,
@@ -2337,6 +2342,7 @@ async function sendVoiceNote() {
   await appendMessage(agentId, { id, from: 'me', type: 'voice', audioId, seconds, text: '' });
   if (ui.activeChatId === agentId) await renderChatMessages(); // show it now, not after their reply delay
   addBondXp(agentId, 10);
+  replyQueue.cancel(agentId); // the voice-note reply covers anything typed just before it
   await triggerCompanionReply(agentId, '', { audio: { mimeType: 'audio/wav', data: wav }, voiceMsgId: id });
 }
 
@@ -2376,7 +2382,12 @@ async function sendHumanChatMessage(e) {
   await renderChatMessages(); // your message shows the moment you send it
   nudges.cancel(ui.activeChatId);
   addBondXp(ui.activeChatId, 8);
-  await triggerCompanionReply(ui.activeChatId);
+  replyQueue.bump(ui.activeChatId);
+}
+
+/** Typing in the message box holds a pending reply, so it doesn't land mid-sentence. */
+function chatTyping() {
+  if (ui.activeChatId) replyQueue.typing(ui.activeChatId);
 }
 
 async function retryLastTurn() {
@@ -2415,10 +2426,15 @@ function chatContext(v, a, agentId) {
   };
 }
 
-async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null, event = null } = {}) {
+async function triggerCompanionReply(agentId, extraNote = '', { audio = null, voiceMsgId = null, event = null, queued = false } = {}) {
   const a = findAgent(agentId);
   const v = getVault();
-  if (!a || !v || ui.replyBusy[agentId]) return;
+  if (!a || !v) return;
+  if (ui.replyBusy[agentId]) {
+    // They're still answering the last burst: answer the new messages once that's done.
+    if (queued) ui.replyAgain[agentId] = true;
+    return;
+  }
   ui.replyBusy[agentId] = true;
   const isActive = () => ui.activeChatId === agentId;
 
@@ -2442,8 +2458,10 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     // Like a person: they see your message after a moment, then start typing.
     // Occasionally they're a bit slower to pick up their phone.
     const lastMine = [...msgs].reverse().find((m) => m.from === 'me');
-    const slow = Math.random() < 0.15;
-    await new Promise((r) => setTimeout(r, slow ? 3500 + Math.random() * 3000 : 700 + Math.random() * 1100));
+    // A queued reply has already waited for the user to finish, so it only needs a short beat.
+    const slow = !queued && Math.random() < 0.15;
+    const beat = queued ? 500 + Math.random() * 700 : slow ? 3500 + Math.random() * 3000 : 700 + Math.random() * 1100;
+    await new Promise((r) => setTimeout(r, beat));
     if (lastMine && !lastMine.seen) {
       await updateStoredMessage(agentId, lastMine.id, (m) => {
         m.seen = true;
@@ -2560,6 +2578,10 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     if (isActive()) await renderChatMessages(false);
   } finally {
     ui.replyBusy[agentId] = false;
+    if (ui.replyAgain[agentId]) {
+      delete ui.replyAgain[agentId];
+      replyQueue.bump(agentId);
+    }
   }
 }
 
@@ -2634,7 +2656,7 @@ async function replyToStory(e) {
   await appendMessage(aid, { from: 'me', text: txt.slice(0, 1000), quote: `Story: ${activity}` });
   if (ui.activeChatId === aid) await renderChatMessages();
   addBondXp(aid, 10);
-  await triggerCompanionReply(aid);
+  replyQueue.bump(aid);
 }
 
 // ==================== MEMORY & MOMENTS DRAWER ====================
@@ -3107,6 +3129,7 @@ Object.assign(window, {
   cancelVoiceNote,
   sendVoiceNote,
   sendHumanChatMessage,
+  chatTyping,
   setReplyQuote,
   clearReplyQuote,
   setReaction,

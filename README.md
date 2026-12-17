@@ -120,6 +120,7 @@ src/
     networks.js             Starknet networks, RPCs, house handles, tiers
     amounts.js              Exact STRK amount parsing/formatting
     siws.js                 "Sign in with Starknet" typed data (SNIP-12)
+    replyQueue.js           Waits for you to finish a burst of messages before the companion replies
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
   chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
@@ -127,6 +128,7 @@ cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wra
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
   gemini.js                 Gemini text, image and text-to-speech clients
+  knowledge.js              World headlines + quick facts (Wikipedia), optional Google Search grounding
   billing.js                Accounts, plans, daily allowances
   payments.js               Quotes, prices (CoinGecko), on-chain verification for 5 networks
   db.js                     Supabase calls (secret-gated database functions)
@@ -189,6 +191,7 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 | Variable | Side | Purpose |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | server | Google Gemini key for chat, images and voice |
+| `GEMINI_GROUNDING` | server | Set to `1` (billing-enabled key only) to add live Google Search results when users ask about news or people. Off by default; Wikipedia headlines and summaries work without it. |
 | `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL` / `GEMINI_TTS_MODEL` | server | Optional model overrides (defaults: `gemini-3.5-flash-lite`, `gemini-3.1-flash-image`, `gemini-3.8-flash-lite-tts`) |
 | `SESSION_SECRET` | server | 32+ random characters; signs sessions, quotes and account keys |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DB_API_SECRET` | server | Subscription database |
@@ -299,6 +302,9 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 
 ## How the companions behave
 
+- **They let you finish.** After you send a message, they wait about 5–7 seconds before reading it, and every new message restarts the wait. Typing holds it a little longer, so you can send several texts in a row and get one reply to all of them. Nobody waits more than about 20 seconds.
+- **They know what's going on in the world.** Each reply comes with today's date and the day's top world stories (Wikipedia's "In the news"). When you mention a person, place or thing ("do you know Bola Tinubu?"), the server looks up a short Wikipedia summary first. Companions answer like an informed adult, never play dumb, and say so honestly if something is too recent for them to know. Lookups are cached and give up after 2.5 seconds, so they never hold a reply up. With a billing-enabled Gemini key, set `GEMINI_GROUNDING=1` to add live Google Search for news questions.
+- **They answer before they react.** A real answer first, at most one question per reply, specific details, no filler ("omg", "tell me everything", 😭 on repeat), and real knowledge of your country and culture without stereotypes.
 - **They text like people.**
   - 1–4 short messages, usually under 10 words each, matching the user's length.
   - The server splits any paragraph the AI writes into separate texts.
@@ -346,6 +352,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 | Voice-note audio | The user's browser (IndexedDB), encrypted with the same key; not synced |
 | Subscriptions, payments (tx hash, amount, payer address), daily usage, tip unlocks | Supabase (private tables) |
 | Messages sent for a reply | Sent over HTTPS to the server and Google Gemini to generate the reply, and not stored by the app server |
+| Names you mention (for world knowledge) | Only the extracted name or topic (e.g. "Bola Tinubu"), never the whole message, is searched on Wikipedia. Results are cached in server memory for a day, with nothing linking them to you. |
 | Google email | Shown in the app only; not stored in the database |
 
 **What this does and doesn't protect.** Stored chats are end-to-end encrypted: we (the operators) can't read them from the database. But to generate a reply, the current conversation has to be sent to the server and to Gemini in plain text, so it's visible in transit while that reply is made, and the app is served from our domain, so a malicious code update could in principle read chats in the browser. The Privacy & sync panel explains this to users. Losing the recovery code and every signed-in device means the synced chats can't be recovered by anyone.
@@ -453,4 +460,5 @@ The opt-in list (`intro_waitlist`) measures demand first.
 
 - Portraits: AI-generated fictional adults made with Realistic Vision V5.1 ([CreativeML Open RAIL-M](https://huggingface.co/spaces/CompVis/stable-diffusion-license), commercial use allowed). None of them is a real person. See `scripts/portraits/README.md`.
 - Illustrated avatars (fallback and Studio presets): [DiceBear](https://www.dicebear.com) "Personas" style by [Draftbit](https://draftbit.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `public/avatars/LICENSE.md`.
+- World knowledge: headlines and summaries from [Wikipedia](https://www.wikipedia.org) via the Wikimedia APIs ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)).
 - Built with Vite, Tailwind CSS, starknet.js, get-starknet, @solana/web3.js, @noble/curves, qrcode-generator, Google Gemini, Supabase and Vercel.

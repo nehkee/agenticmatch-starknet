@@ -469,3 +469,26 @@ Every one of the 72 companions now has a photo-real portrait instead of a cartoo
 - Photos companions send in chat are unchanged: they're still stylized illustrations, on request only.
 
 **Tests:** the companions test now checks that every companion has both a portrait (`.webp`) and an illustrated fallback (`.svg`).
+
+## 27. Companions know the world, let you finish, and text with more substance (17 Dec 2026)
+
+You asked a companion "You know Bola Tinubu?" and got "omg wait no, tell me everything". Three fixes:
+
+**They know what's going on**
+- Every reply now includes today's date and the day's top world stories from Wikipedia's "In the news" feed (cached for 3 hours).
+- When you mention a person, place or thing ("do u know tinubu", "heard about the Super Eagles?"), the server looks up a short Wikipedia summary first. Only the name is searched, never your message. Lookups are cached for a day and give up after 2.5 s, so they never slow a reply down.
+- New rule: companions are well-informed adults. They answer like someone who knows (who it is, then their take), never play dumb, and say honestly when something is too recent for them.
+- Tested live with the same message. Before: "omg wait no / tell me everything". After: "yeah i know him, current president right / Lagos governor back in the day too".
+- Ready for later: with a billing-enabled Gemini key, `GEMINI_GROUNDING=1` adds live Google Search for news questions. The free key doesn't include it.
+
+**They let you finish typing**
+- After you send a message, the companion waits about 5–7 seconds. Each new message restarts the wait, and typing in the box holds it a little longer. You get one reply to everything you sent. Nobody waits more than about 20 seconds.
+- If you send more while they're already replying, they answer those right after.
+- Voice notes are still answered straight away.
+- Checked in a browser: two messages sent 2 seconds apart got one reply covering both, 6.4 seconds after the second.
+
+**They text with more substance**
+- A real answer comes before any reaction. At most one question per reply. Specific details instead of vague filler. Repeated crutches ("omg", "tell me everything", 😭) are out, and "omg" now counts toward the slang limit.
+- When you mention your country or culture, they show real knowledge of it (places, food, music, sport, news), with no stereotypes. They only use slang or dialect like Pidgin if you use it first.
+
+**Tests:** 64 Node tests (new: lookups, headlines, facts, the prompt rules, and the reply wait with typing and the 20-second cap).

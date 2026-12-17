@@ -55,6 +55,16 @@ export async function generateText(systemInstruction, contents, { json = false }
   return text;
 }
 
+/** A short answer grounded in live Google Search (needs a billing-enabled key). */
+export async function generateGrounded(prompt) {
+  const data = await call(TEXT_MODEL(), {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
+  });
+  return (data?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();
+}
+
 export async function generateImage(prompt) {
   const data = await call(IMAGE_MODEL(), {
     contents: [{ parts: [{ text: prompt }] }],
