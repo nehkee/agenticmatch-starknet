@@ -17,7 +17,7 @@ PROMPTS = json.load(open(os.path.join(HERE, 'prompts.json')))
 STYLE = 'color RAW photo, head and shoulders portrait, looking at camera, natural skin texture, 85mm, film grain'
 NEGATIVE = ('black and white, monochrome, grayscale, deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, '
             'drawing, anime, painting, doll, plastic skin, airbrushed, text, watermark, logo, worst quality, low quality, jpeg artifacts, '
-            'blurry, out of focus face, bad anatomy, extra fingers, cross-eyed, nude, nsfw, shirtless, cleavage, child, teen')
+            'blurry, out of focus face, bad anatomy, extra fingers, cross-eyed, nude, nsfw, shirtless, cleavage, bikini, swimsuit, bra, crop top, lingerie, bare midriff, deep neckline, low cut, unbuttoned shirt, revealing, child, teen')
 
 def main():
     only = sys.argv[1:]
