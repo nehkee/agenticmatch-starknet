@@ -69,6 +69,16 @@ const LOOKS = {
   genghis: { skinColor: ['d78774'], hair: ['buzzcut'], hairColor: ['362c47'], facialHair: ['pyramid'], facialHairProbability: 100 },
   kublai: { skinColor: ['d78774'], hair: ['shortCombover'], hairColor: ['362c47'], facialHair: ['goatee'], facialHairProbability: 100 },
   washington: { skinColor: ['eeb4a4'], hair: ['shortCombover'], hairColor: ['6c4545'], facialHairProbability: 0 },
+  seneca: { skinColor: ['e5a07e'], hair: ['buzzcut'], hairColor: ['6c4545'], facialHairProbability: 0 },
+  epictetus: { skinColor: ['e5a07e'], hair: ['shortComboverChops'], hairColor: ['6c4545'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  socrates: { skinColor: ['e5a07e'], hair: ['buzzcut'], hairColor: ['6c4545'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  plato: { skinColor: ['e5a07e'], hair: ['shortCombover'], hairColor: ['6c4545'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  adam: { skinColor: ['d78774'], hair: ['curly'], hairColor: ['362c47'], facialHair: ['shadow'], facialHairProbability: 100 },
+  eve: { skinColor: ['d78774'], hair: ['long'], hairColor: ['362c47'] },
+  jesus: { skinColor: ['d78774'], hair: ['shortComboverChops'], hairColor: ['362c47'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  peter: { skinColor: ['d78774'], hair: ['curly'], hairColor: ['6c4545'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  paul: { skinColor: ['d78774'], hair: ['buzzcut'], hairColor: ['362c47'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  john_baptist: { skinColor: ['d78774'], hair: ['curly'], hairColor: ['362c47'], facialHair: ['beardMustache'], facialHairProbability: 100 },
 };
 
 function avatar(seed, gender, looks = {}) {

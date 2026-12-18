@@ -19,6 +19,12 @@ NEGATIVE = ('black and white, monochrome, grayscale, deformed iris, deformed pup
             'drawing, anime, painting, doll, plastic skin, airbrushed, text, watermark, logo, worst quality, low quality, jpeg artifacts, '
             'blurry, out of focus face, bad anatomy, extra fingers, cross-eyed, nude, nsfw, shirtless, cleavage, bikini, swimsuit, bra, crop top, lingerie, bare midriff, deep neckline, low cut, unbuttoned shirt, revealing, child, teen')
 
+# Characters in historical dress get extra negatives (robes and armour tend to slip off, and
+# classical subjects drift into statues). Kept separate so older portraits re-render unchanged.
+STRICT = {'cleopatra', 'caesar', 'antony', 'nero', 'alexander', 'adam', 'eve', 'seneca', 'epictetus', 'socrates',
+          'plato', 'jesus', 'peter', 'paul', 'john_baptist'}
+STRICT_NEGATIVE = ', statue, sculpture, marble bust, stone face, bare chest, exposed chest, chest hair, open robe, bare shoulders, halo, glowing'
+
 def main():
     only = sys.argv[1:]
     todo = [h for h in PROMPTS if (h in only) if only] if only else [h for h in PROMPTS if not os.path.exists(f'{OUT}/{h}.webp')]
@@ -32,7 +38,7 @@ def main():
     pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config, use_karras_sigmas=True, algorithm_type='dpmsolver++')
     for h in todo:
         g = torch.Generator('cpu').manual_seed(zlib.crc32(h.encode()) % 100000)
-        img = pipe(f'{PROMPTS[h]}, {STYLE}', negative_prompt=NEGATIVE, width=512, height=704,
+        img = pipe(f'{PROMPTS[h]}, {STYLE}', negative_prompt=NEGATIVE + (STRICT_NEGATIVE if h in STRICT else ''), width=512, height=704,
                    num_inference_steps=24, guidance_scale=5.0, generator=g).images[0]
         save_webp(img, f'{OUT}/{h}.webp')
         print('ok', h, flush=True)

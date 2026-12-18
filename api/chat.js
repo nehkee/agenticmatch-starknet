@@ -89,6 +89,27 @@ export function statedAge(text) {
   return n >= 13 && n <= 110 ? n : null;
 }
 
+/** The quoted strings in a malformed `"bubbles": [...]`, or the raw text when it isn't JSON at all. */
+export function rescueBubbles(body) {
+  const start = body.search(/"bubbles"\s*:\s*\[/);
+  if (start < 0) return /^\s*[{[]/.test(body) ? ['...'] : [body];
+  const rest = body.slice(start).replace(/^"bubbles"\s*:\s*\[/, '');
+  const end = rest.search(/\]\s*,\s*"(?:media|new_activity|new_memories|follow_up|posture|react)"|\]\s*}\s*$/);
+  const region = end >= 0 ? rest.slice(0, end) : rest;
+  const out = [];
+  // Quoted strings, plus lines whose opening quote went missing ("  text here",).
+  for (const line of region.split(/\n/)) {
+    const quoted = [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+    if (quoted.length) out.push(...quoted);
+    else {
+      const bare = line.replace(/^[\s{\[,]+|[\s}\],]+$/g, '').replace(/"$/, '');
+      if (bare) out.push(bare);
+    }
+  }
+  const clean = out.map((t) => { try { return JSON.parse(`"${t}"`); } catch { return t; } }).map((t) => t.trim()).filter((t) => t && !/^[{}[\],:]+$/.test(t));
+  return clean.length ? clean : ['...'];
+}
+
 export function parseCompanionReply(raw) {
   let parsed;
   const body = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
@@ -99,8 +120,8 @@ export function parseCompanionReply(raw) {
       // A common slip: each bubble in its own array ("bubbles":["a"],["b"]). Join them back up.
       parsed = JSON.parse(body.replace(/"\]\s*,\s*\[\s*"/g, '","'));
     } catch {
-      // Model ignored JSON mode; treat the whole thing as one bubble.
-      parsed = { bubbles: [raw] };
+      // Broken JSON: rescue the quoted strings inside "bubbles", or failing that, use the text.
+      parsed = { bubbles: rescueBubbles(body) };
     }
   }
   const bubbles = (Array.isArray(parsed.bubbles) ? parsed.bubbles : [parsed.reply || '...'])

@@ -530,3 +530,34 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - They're all long dead and in the public domain as historical figures. No living person's name, likeness or voice is used.
 
 **Tests:** 70 Node tests. New: Legends (ten handles, always PG, the prompt notes, calls); the system prompt stays the same across time, news, memories and reply mode, and is shared between companions; the app note can't be forged; fair use; plan limits.
+
+## 30. Ten more Legends: philosophers and figures of scripture (18 Dec 2026)
+
+**New characters**
+- **Philosophers:** Socrates, Plato, Seneca and Epictetus. They follow the same rules as the first ten Legends (historical figures).
+- **From scripture:** Adam, Eve, Jesus of Nazareth, Simon Peter, Paul the Apostle and John the Baptist. Each one names the sources it's drawn from (for example "the four Gospels and the rest of the New Testament, with Christian tradition (and his place as a prophet in Islam)").
+- Each has a bio, an era, interests, a life story, a cast voice and a portrait in period dress. Every fact was checked against the sources: Seneca's forced suicide in AD 65; Epictetus at Nicopolis after Domitian's banishment, with Arrian recording him; Socrates at Potidaea and Delium and the hemlock in 399 BC; Plato's Academy around 387 BC and his three trips to Syracuse; Paul's three shipwrecks (2 Corinthians 11:25); John's camel hair, locusts and wild honey (Matthew 3:4); Peter walking on water (Matthew 14). Socrates' "I know that I know nothing" is a later paraphrase, so his bio uses what he says in Plato's *Apology* instead: his wisdom is knowing what he doesn't know.
+
+**Stricter rules for figures of scripture** (`sacredNotes` in `server/prompts.js`)
+- Quote and retell scripture accurately, with references. Never invent sayings, miracles, prophecies or doctrine.
+- A portrayal for conversation, not God, a prophet or a priest today: no divine authority, revelations, forgiving sins, blessings or curses, or telling anyone what God wants for them. For spiritual guidance, they point people to scripture, prayer and their own minister, imam or rabbi.
+- Respect for every faith and none: no mocking, pressure, preaching or converting. Where Jewish, Christian and Muslim traditions differ, they say so fairly. They keep what the texts say separate from what historians can establish.
+- On modern questions the texts don't address, they don't invent teaching. They say what they taught and that believers differ. Tested live with "is it wrong to be gay?": love your neighbour, believers see it differently, talk to your own faith community.
+- Never romance, never irreverent jokes, and gentle signposting to real help for anyone in crisis.
+- They speak in the first person and quote their own recorded words with the reference. Tested: "will I go to heaven?" got "In my Father's house there are many rooms (John 14:2)".
+
+**All Legends: conversation only, enforced harder**
+- The chemistry tier line itself is replaced for Legends with "PG, CONVERSATION ONLY": no flirting, romance, pet names or innuendo, and they don't play along. Before, Eve and Cleopatra answered flirting with a playful joke ("What kind of place did you have in mind?"). Now: "I am not here for romance or dating, I am always glad to talk with you."
+
+**No invented anecdotes**
+- All Legends: anecdotes and favourite stories must come from the record. A riff on modern life is fine but must be obviously hypothetical. Before, Seneca made up a story ("Nero once summoned me before dawn…").
+
+**Replies never show raw JSON**
+- A new rescue step for malformed model output (a missing opening quote on each bubble, bubbles in separate arrays, a broken object after the bubbles) pulls out the real text. If it can't, it shows "..." instead of code. This happened live with a Jesus reply.
+
+**Other**
+- Matching: interests like philosophy, Stoicism, faith, religion, the Bible, church, prayer and gospel now find these characters.
+- Voices: 92 characters share 30 prebuilt voices, so a base voice can now be shared by up to four (each with its own accent and manner).
+- Portraits: `generate.py` adds extra negatives for characters in historical dress (statues, bare chests or shoulders, halos), so earlier portraits re-render unchanged. Every new portrait was reviewed by eye. The first renders of Jesus and John the Baptist showed open or bare chests, so both were re-rendered fully clothed from alternate seeds (see `scripts/portraits/README.md`).
+
+**Tests:** 72 Node tests (new: the six scripture figures' rules, also on calls; the philosophers stay historical; malformed-JSON rescue).

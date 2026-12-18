@@ -9,11 +9,13 @@ const B = await import('../server/billing.js');
 
 const fakeRequest = () => new Request('https://example.test/api/chat', { headers: {} });
 
-test('legends: ten historical figures, all adults, conversation only', () => {
+test('legends: twenty figures, all adults, conversation only', () => {
   assert.deepEqual(
     LEGENDS.map((a) => a.handle).sort(),
-    ['alexander', 'antony', 'caesar', 'cleopatra', 'genghis', 'kublai', 'napoleon', 'nero', 'shakespeare', 'washington'],
+    ['adam', 'alexander', 'antony', 'caesar', 'cleopatra', 'epictetus', 'eve', 'genghis', 'jesus', 'john_baptist', 'kublai', 'napoleon', 'nero', 'paul', 'peter', 'plato', 'seneca', 'shakespeare', 'socrates', 'washington'],
   );
+  assert.deepEqual(LEGENDS.filter((a) => a.sacred).map((a) => a.handle).sort(), ['adam', 'eve', 'jesus', 'john_baptist', 'paul', 'peter']);
+  for (const a of LEGENDS.filter((x) => x.sacred)) assert.ok(a.source && a.source.length > 20, `${a.handle} names its sources`);
   for (const a of LEGENDS) {
     const h = HOUSE_BY_HANDLE[a.handle];
     assert.ok(h.legend && h.house && h.short && h.era, a.handle);
@@ -22,7 +24,7 @@ test('legends: ten historical figures, all adults, conversation only', () => {
     assert.ok(['friend', 'confidant'].includes(h.persona.style.vibe), a.handle);
     assert.equal(h.persona.traits.flirt, 0, a.handle);
   }
-  assert.equal(HOUSE_AGENTS.filter((a) => a.legend).length, 10);
+  assert.equal(HOUSE_AGENTS.filter((a) => a.legend).length, 20);
 });
 
 test('legends: chat tier is always PG, whatever was paid', async () => {
@@ -68,4 +70,31 @@ test('fair use: subscribers are not charged without an account or database', asy
   const plans = B.plans();
   await B.chargeMessage(fakeRequest(), { plan: plans.buddy, accountId: null, ids: [] }, 'hey');
   await B.chargeMessage(fakeRequest(), { plan: plans.companion, accountId: 'anon:x', ids: ['anon:x'] }, 'hey');
+});
+
+test('sacred figures: faithful to the texts, no divine claims, respect for every faith, no romance', () => {
+  for (const handle of ['jesus', 'adam', 'eve', 'peter', 'paul', 'john_baptist']) {
+    const a = resolveAgent({ handle });
+    const p = buildCompanionPrompt(a, sanitizeContext({}), 3);
+    assert.match(p, /SACRED FIGURE/, handle);
+    assert.match(p, /Never invent sayings, miracles, prophecies/, handle);
+    assert.match(p, /Never claim divine authority/, handle);
+    assert.match(p, /don't try to convert them/, handle);
+    assert.match(p, /Absolutely no romance/, handle);
+    assert.ok(p.includes(a.source), handle);
+    assert.doesNotMatch(p, /AI portrayal of the historical/, handle);
+    assert.match(buildCallPrompt(a, sanitizeContext({}), 0), /SACRED FIGURE/, handle);
+  }
+  // Philosophers are historical Legends, not sacred figures.
+  assert.match(buildCompanionPrompt(resolveAgent({ handle: 'socrates' }), sanitizeContext({}), 0), /AI portrayal of the historical Socrates/);
+});
+
+test('replies: malformed JSON from the model is rescued, never shown raw', async () => {
+  const { parseCompanionReply } = await import('../api/chat.js');
+  const missingQuotes = '{"heard":null,"bubbles": [\n  {\n    That is a question many people carry.",\n    Believers today see it differently."\n  ],\n"media":null}';
+  assert.deepEqual(parseCompanionReply(missingQuotes).bubbles, ['That is a question many people carry.', 'Believers today see it differently.']);
+  assert.deepEqual(parseCompanionReply('{"bubbles":["He led."],["A man I pardoned."],"media":null}').bubbles, ['He led.', 'A man I pardoned.']);
+  assert.deepEqual(parseCompanionReply('{"bubbles":["say \\"hi\\"", "two"], "media": {oops').bubbles, ['say "hi"', 'two']);
+  assert.deepEqual(parseCompanionReply('{"oops": broken').bubbles, ['...']);
+  assert.deepEqual(parseCompanionReply('plain text reply').bubbles, ['plain text reply']);
 });

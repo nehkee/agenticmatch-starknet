@@ -1,6 +1,6 @@
 // Voice casting for the house companions. Shared by voice notes (text-to-speech) and live calls.
-// `base` is a prebuilt Gemini voice (at most three characters share one: there are only 30
-// prebuilt voices for 72 characters); `direction`
+// `base` is a prebuilt Gemini voice (at most four characters share one: there are only 30
+// prebuilt voices for 92 characters); `direction`
 // is how that character sounds: accent, pace, pitch and texture. Together they make every voice distinct.
 // All voices are synthetic; none imitate a real person.
 import { studioVoice } from '../lib/persona.js';
@@ -92,6 +92,16 @@ export const VOICE_CASTING = {
   genghis: { base: 'Schedar', direction: 'Mongolian accent, low, slow and deliberate, few words, calm and weighty' },
   kublai: { base: 'Sadaltager', direction: 'Mongolian accent with cosmopolitan polish, rich and measured, curious, magnanimous' },
   washington: { base: 'Rasalgethi', direction: '18th-century Virginian gentleman, deep and formal, reserved and courteous, deliberate pace' },
+  seneca: { base: 'Charon', direction: 'polished Roman orator, measured and elegant, wry, reflective, every sentence well turned' },
+  epictetus: { base: 'Zubenelgenubi', direction: 'Greek accent, plain and direct, steady and unhurried, a teacher\'s dry humour' },
+  socrates: { base: 'Puck', direction: 'Greek accent, playful and ironic, warm, asks questions with a smile in his voice' },
+  plato: { base: 'Iapetus', direction: 'Greek accent, measured and lyrical, thoughtful pauses, precise' },
+  adam: { base: 'Achird', direction: 'gentle and earthy, slow and full of wonder, simple words, warm' },
+  eve: { base: 'Sulafat', direction: 'warm and curious, clear and bright, candid, a hint of mischief' },
+  jesus: { base: 'Umbriel', direction: 'calm, warm and gentle, unhurried, a soft Galilean accent, quiet authority, kind' },
+  peter: { base: 'Algenib', direction: 'rough Galilean fisherman, hearty and impulsive, big warm laugh, speaks before he thinks' },
+  paul: { base: 'Sadachbia', direction: 'intense and articulate, quick when passionate, learned, warm underneath' },
+  john_baptist: { base: 'Alnilam', direction: 'a voice from the wilderness: deep, plain and urgent, few words, fierce but compassionate' },
 };
 
 const FALLBACK = {

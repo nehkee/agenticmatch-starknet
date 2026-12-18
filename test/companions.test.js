@@ -16,8 +16,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const traitKey = (a) => TRAITS.map((t) => a.persona.traits[t.id]).join(',');
 
 test('companions: every house agent is a well-formed adult with a unique handle', () => {
-  assert.equal(HOUSE_AGENTS.length, 82);
-  assert.equal(HOUSE_AGENTS.filter((a) => a.legend).length, 10);
+  assert.equal(HOUSE_AGENTS.length, 92);
+  assert.equal(HOUSE_AGENTS.filter((a) => a.legend).length, 20);
   const handles = new Set();
   for (const a of HOUSE_AGENTS) {
     assert.match(a.handle, HANDLE_RE, a.handle);
@@ -55,10 +55,10 @@ test('companions: avatar, voice casting and texting style exist for each', () =>
     assert.equal(textingStyle(a), TEXTING_STYLES[a.texting]);
   }
   assert.equal(Object.keys(VOICE_CASTING).length, HOUSE_AGENTS.length, 'no casting for unknown handles');
-  // A base voice is shared by at most three characters (only 30 prebuilt voices exist).
+  // A base voice is shared by at most four characters (only 30 prebuilt voices for 92 characters).
   const uses = {};
   for (const v of Object.values(VOICE_CASTING)) uses[v.base] = (uses[v.base] || 0) + 1;
-  for (const [base, n] of Object.entries(uses)) assert.ok(n <= 3, `${base} used ${n} times`);
+  for (const [base, n] of Object.entries(uses)) assert.ok(n <= 4, `${base} used ${n} times`);
 });
 
 test('companions: house agents keep their cast voice even with a persona', () => {
