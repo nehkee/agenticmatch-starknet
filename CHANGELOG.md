@@ -509,7 +509,7 @@ You asked a companion "You know Bola Tinubu?" and got "omg wait no, tell me ever
 4. **Fair use.** "Unlimited" texting has a daily ceiling: 150 replies on Buddy, 300 on Companion. Several messages sent in a row get one reply. Past the ceiling, a reply costs 1 credit and the credits screen opens. Messages that sound like distress are never blocked. The plan cards say "fair use, N replies/day".
 5. **Credits, super likes and tips.** Credit packs show their bonus (+10%, +20%). Running out of photos, or reaching the fair-use limit as a subscriber, opens the credits screen (never in a tender moment). After about 30 of your messages with a companion, one quiet note mentions the tip button. It doesn't show in a hard conversation, once you've tipped, or for Legends.
 
-Also: when the model puts each bubble in its own array (`"bubbles":["a"],["b"]`), the server repairs it instead of showing raw JSON. This happened twice in testing.
+Also: when Google answers "high demand" (503), the server now retries twice (about 1.2 s, then 2.4 s) instead of once, because two 503s in a row happened several times today. And when the model puts each bubble in its own array (`"bubbles":["a"],["b"]`), the server repairs it instead of showing raw JSON. This happened twice in testing.
 
 **Rough cost per user per month, after these changes** (estimates from Google's list prices; text is measured):
 

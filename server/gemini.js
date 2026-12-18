@@ -23,10 +23,10 @@ async function call(model, body, attempt = 0) {
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     console.error(`Gemini ${model} HTTP ${res.status}: ${detail.slice(0, 500)}`);
-    // "High demand" spikes are usually brief; retry once.
-    if (res.status === 503 && attempt === 0) {
-      await new Promise((r) => setTimeout(r, 1200));
-      return call(model, body, 1);
+    // "High demand" spikes are usually brief; retry twice, waiting a little longer each time.
+    if (res.status === 503 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1) + Math.random() * 400));
+      return call(model, body, attempt + 1);
     }
     if (res.status === 429) throw new HttpError(429, 'AI quota reached — try again later');
     const err = new HttpError(502, 'AI provider error');
