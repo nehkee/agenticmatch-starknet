@@ -492,3 +492,10 @@ You asked a companion "You know Bola Tinubu?" and got "omg wait no, tell me ever
 - When you mention your country or culture, they show real knowledge of it (places, food, music, sport, news), with no stereotypes. They only use slang or dialect like Pidgin if you use it first.
 
 **Tests:** 64 Node tests (new: lookups, headlines, facts, the prompt rules, and the reply wait with typing and the 20-second cap).
+
+## 28. Lower prices: Buddy $3.99, Companion $6.99 (18 Dec 2026)
+
+- Buddy drops from $4.99 to **$3.99** and Companion from $8.99 to **$6.99** per 30 days. What each plan includes is unchanged.
+- Existing subscribers keep the time they already paid for. New payments are quoted at the new prices.
+- Credit packs, super likes ($1 for 3) and tips are unchanged.
+- To change prices again without a code change, set `PRICE_BUDDY_USD` / `PRICE_COMPANION_USD` on the server.

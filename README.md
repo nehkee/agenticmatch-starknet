@@ -53,7 +53,7 @@
 | **Texting first** | Companions can send a follow-up later ("how did the exam go??"), delivered as a push notification. At most 3 a day, never 23:00–08:00, encrypted so the server can't read it. Off until the user allows it. |
 | **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
 | **Studio** | Create up to 5 of your own companions for **300 credits each** (signed-in users). A guided personality description with an ✨ Improve-with-AI rewrite, 9 temperament dials, texting style, relationship, love language, interests, daily life and a choice of 6 voices plus an optional accent. |
-| **Subscriptions** | Free, Buddy ($4.99) or Companion ($8.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. |
+| **Subscriptions** | Free, Buddy ($3.99) or Companion ($6.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. |
 
 **Every companion is a distinct person.** Each house companion has a hand-written personality (9 temperament dials, texting habits, message length, emoji use, relationship style, love language, interests and daily life) that the server turns into how they talk, so a shy librarian and a blunt chef text completely differently.
 
@@ -196,7 +196,7 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 | `SESSION_SECRET` | server | 32+ random characters; signs sessions, quotes and account keys |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DB_API_SECRET` | server | Subscription database |
 | `PAY_TO_STARKNET`, `PAY_TO_EVM`, `PAY_TO_SOLANA`, `PAY_TO_BITCOIN` | server | Your receiving addresses. A network appears at checkout only when its address is set. |
-| `PRICE_BUDDY_USD`, `PRICE_COMPANION_USD` | server | Optional price overrides (default 4.99 / 8.99) |
+| `PRICE_BUDDY_USD`, `PRICE_COMPANION_USD` | server | Optional price overrides (default 3.99 / 6.99) |
 | `FREE_DAILY_MESSAGES` | server | Free users' daily message allowance (default 20, or `unlimited`) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | server | Web push keys for "text me first" notifications (generate with `npx web-push generate-vapid-keys`; subject is a `mailto:` or https URL) |
 | `CRON_SECRET` | server | Shared secret the database scheduler sends (header `x-cron-secret`) when it asks `/api/push` to deliver due follow-ups |
@@ -233,8 +233,8 @@ The script prints `VITE_CONTRACT_ADDRESS_SEPOLIA=0x...`; add it to Vercel and re
 | Plan | Price / 30 days | Texting | AI photos |
 | --- | --- | --- | --- |
 | Free | — | 20 messages a day | none |
-| Buddy | $4.99 | unlimited | 2 a day |
-| Companion | $8.99 | unlimited | 10 a day |
+| Buddy | $3.99 | unlimited | 2 a day |
+| Companion | $6.99 | unlimited | 10 a day |
 
 - No auto-renew. Paying again adds 30 days, and upgrading keeps remaining time.
 - Limits reset daily (UTC). When a free user hits the limit, an upgrade prompt appears in the chat.

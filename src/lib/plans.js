@@ -5,8 +5,8 @@ export const PLAN_DAYS = 30;
 
 export const PLANS = {
   free: { id: 'free', name: 'Free', usd: 0, imagesPerDay: 0, unlimitedText: false },
-  buddy: { id: 'buddy', name: 'Buddy', usd: 4.99, imagesPerDay: 2, unlimitedText: true },
-  companion: { id: 'companion', name: 'Companion', usd: 8.99, imagesPerDay: 10, unlimitedText: true },
+  buddy: { id: 'buddy', name: 'Buddy', usd: 3.99, imagesPerDay: 2, unlimitedText: true },
+  companion: { id: 'companion', name: 'Companion', usd: 6.99, imagesPerDay: 10, unlimitedText: true },
 };
 
 export const PAID_PLAN_IDS = ['buddy', 'companion'];

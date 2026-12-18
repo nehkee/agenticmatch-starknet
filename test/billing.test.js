@@ -35,9 +35,10 @@ test('images are only triggered by explicit requests', () => {
   }
 });
 
-test('plans: Companion is $8.99 with 10 photos, Buddy 2 photos, both unlimited text', () => {
+test('plans: Companion is $6.99 with 10 photos, Buddy 2 photos, both unlimited text', () => {
   const p = B.plans();
-  assert.equal(p.companion.usd, 8.99);
+  assert.equal(p.companion.usd, 6.99);
+  assert.equal(p.buddy.usd, 3.99);
   assert.equal(p.companion.imagesPerDay, 10);
   assert.equal(p.buddy.imagesPerDay, 2);
   assert.ok(p.buddy.unlimitedText && p.companion.unlimitedText && !p.free.unlimitedText);
