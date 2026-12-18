@@ -81,6 +81,17 @@ export const VOICE_CASTING = {
   emre: { base: 'Charon', direction: 'Istanbul Turkish accent, deep and slow, few words, calm as open water, dry humour' },
   paolo: { base: 'Zubenelgenubi', direction: 'soft Filipino accent, gentle and a little hesitant, warm mid register, brightens about music' },
   dawit: { base: 'Iapetus', direction: 'Amharic Ethiopian accent, rich and upbeat, confident, big easy laugh, eager when explaining coffee' },
+  // ---- Legends (period-flavoured characters, not impressions of any real recording)
+  shakespeare: { base: 'Puck', direction: 'warm Warwickshire English accent, quick and playful, musical rhythm, relishes every word and pun' },
+  cleopatra: { base: 'Gacrux', direction: 'cultured, low and commanding, a faint Greek lilt, unhurried and amused, persuasive' },
+  caesar: { base: 'Orus', direction: 'measured and clipped, authoritative, dry wit, calm certainty, a statesman addressing the Senate' },
+  antony: { base: 'Fenrir', direction: 'booming and warm, a soldier\'s swagger, generous and theatrical, laughs loudly' },
+  nero: { base: 'Enceladus', direction: 'theatrical and vain, sing-song, dramatic pauses, mercurial moods' },
+  napoleon: { base: 'Alnilam', direction: 'French accent, rapid and decisive, intense, impatient, sudden flashes of charm' },
+  alexander: { base: 'Algieba', direction: 'Greek accent, youthful fire, passionate and quick, proud, restless' },
+  genghis: { base: 'Schedar', direction: 'Mongolian accent, low, slow and deliberate, few words, calm and weighty' },
+  kublai: { base: 'Sadaltager', direction: 'Mongolian accent with cosmopolitan polish, rich and measured, curious, magnanimous' },
+  washington: { base: 'Rasalgethi', direction: '18th-century Virginian gentleman, deep and formal, reserved and courteous, deliberate pace' },
 };
 
 const FALLBACK = {

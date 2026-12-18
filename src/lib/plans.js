@@ -5,9 +5,20 @@ export const PLAN_DAYS = 30;
 
 export const PLANS = {
   free: { id: 'free', name: 'Free', usd: 0, imagesPerDay: 0, unlimitedText: false },
-  buddy: { id: 'buddy', name: 'Buddy', usd: 3.99, imagesPerDay: 2, unlimitedText: true },
-  companion: { id: 'companion', name: 'Companion', usd: 6.99, imagesPerDay: 10, unlimitedText: true },
+  buddy: { id: 'buddy', name: 'Buddy', usd: 3.99, imagesPerDay: 1, unlimitedText: true, fairUseDaily: 150 },
+  companion: { id: 'companion', name: 'Companion', usd: 6.99, imagesPerDay: 4, unlimitedText: true, fairUseDaily: 300 },
 };
+
+/**
+ * "Unlimited" texting has a generous fair-use ceiling of companion replies per UTC day (several
+ * of your messages sent in a row get one reply). Past it, a reply costs FAIR_USE_MESSAGE_CREDITS.
+ * Messages that sound like distress are never blocked by it.
+ */
+export const FAIR_USE_MESSAGE_CREDITS = 1;
+
+/** "Buddy (1/day) and Companion (4/day)", for messages about photos. */
+export const photoAllowanceText = (plans = PLANS) =>
+  `Buddy (${plans.buddy.imagesPerDay}/day) and Companion (${plans.companion.imagesPerDay}/day)`;
 
 export const PAID_PLAN_IDS = ['buddy', 'companion'];
 

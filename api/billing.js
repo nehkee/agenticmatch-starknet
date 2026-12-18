@@ -82,6 +82,8 @@ export const POST = withErrors(async (request) => {
       if (!dbConfigured()) throw new HttpError(503, 'Payments are not configured on this deployment');
       const id = String(body.plan || '');
       const tip = id === 'tip' ? tipProduct(body.handle, body.usd) : null;
+      // Legends (historical figures) have no chat tiers to unlock, so they don't take tips.
+      if (tip && HOUSE_BY_HANDLE[tip.id.slice(4)]?.legend) throw new HttpError(400, 'Tips are off for Legends');
       const isPlan = PAID_PLAN_IDS.includes(id);
       if (!tip && !isPlan && !Object.hasOwn(CREDIT_PACKS, id)) throw new HttpError(400, 'Unknown plan');
       if (tip && (TIP_EXCLUDED.assets.includes(body.asset) || TIP_EXCLUDED.chains.includes(body.chain))) {

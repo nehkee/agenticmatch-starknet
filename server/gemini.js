@@ -5,7 +5,9 @@ import { cleanSpeech } from './audio.js';
 
 const BASE_URL = () => process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/models'; // override for local mocks
 const TEXT_MODEL = () => process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
-const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
+// The Lite image model costs about half as much per photo; the full model is the fallback.
+const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image';
+const IMAGE_FALLBACK_MODEL = 'gemini-3.1-flash-image';
 
 export const aiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
 
@@ -27,7 +29,9 @@ async function call(model, body, attempt = 0) {
       return call(model, body, 1);
     }
     if (res.status === 429) throw new HttpError(429, 'AI quota reached — try again later');
-    throw new HttpError(502, 'AI provider error');
+    const err = new HttpError(502, 'AI provider error');
+    err.upstreamStatus = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -66,10 +70,15 @@ export async function generateGrounded(prompt) {
 }
 
 export async function generateImage(prompt) {
-  const data = await call(IMAGE_MODEL(), {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { responseModalities: ['IMAGE'] },
-  });
+  const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['IMAGE'] } };
+  let data;
+  try {
+    data = await call(IMAGE_MODEL(), body);
+  } catch (err) {
+    // A model this key can't use (or a retired one): fall back to the full image model.
+    if (![400, 403, 404].includes(err.upstreamStatus) || IMAGE_MODEL() === IMAGE_FALLBACK_MODEL) throw err;
+    data = await call(IMAGE_FALLBACK_MODEL, body);
+  }
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const img = parts.find((p) => p.inlineData && p.inlineData.data);
   if (!img) throw new HttpError(502, 'No image returned');
@@ -78,7 +87,8 @@ export async function generateImage(prompt) {
 
 // ---------------------------------------------------------------- speech
 
-const TTS_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+// The Lite speech model costs a third less than gemini-3.8-flash-tts (override: GEMINI_TTS_MODEL).
+const TTS_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
 
 /** The agent's base voice name (kept for callers that only need the voice). */
 export function voiceFor(agent) {

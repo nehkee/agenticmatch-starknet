@@ -35,12 +35,14 @@ test('images are only triggered by explicit requests', () => {
   }
 });
 
-test('plans: Companion is $6.99 with 10 photos, Buddy 2 photos, both unlimited text', () => {
+test('plans: Companion is $6.99 with 4 photos, Buddy 1 photo, both unlimited text with a fair-use ceiling', () => {
   const p = B.plans();
   assert.equal(p.companion.usd, 6.99);
   assert.equal(p.buddy.usd, 3.99);
-  assert.equal(p.companion.imagesPerDay, 10);
-  assert.equal(p.buddy.imagesPerDay, 2);
+  assert.equal(p.companion.imagesPerDay, 4);
+  assert.equal(p.buddy.imagesPerDay, 1);
+  assert.equal(p.buddy.fairUseDaily, 150);
+  assert.equal(p.companion.fairUseDaily, 300);
   assert.ok(p.buddy.unlimitedText && p.companion.unlimitedText && !p.free.unlimitedText);
   assert.equal(p.free.imagesPerDay, 0);
   process.env.PRICE_BUDDY_USD = '3.5';
@@ -49,7 +51,7 @@ test('plans: Companion is $6.99 with 10 photos, Buddy 2 photos, both unlimited t
 });
 
 test('free plan cannot generate images', async () => {
-  await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: null, ids: [] }), /Buddy \(2\/day\)/);
+  await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: null, ids: [] }), /Buddy \(1\/day\) and Companion \(4\/day\)/);
   // With an account, a free user may pay for photos with credits (needs the database).
   await assert.rejects(B.chargeImage({ plan: B.plans().free, accountId: 'anon:x', ids: ['anon:x'] }), /not configured/);
 });

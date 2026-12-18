@@ -58,6 +58,17 @@ const LOOKS = {
   mira: { skinColor: ['b16a5b'] },
   ahmad: { skinColor: ['d78774'] },
   keiko: { skinColor: ['e7a391'] },
+  // Legends: period-appropriate hair (no beanies or mohawks on emperors).
+  shakespeare: { skinColor: ['eeb4a4'], hair: ['shortCombover'], hairColor: ['6c4545'], facialHair: ['goatee'], facialHairProbability: 100 },
+  cleopatra: { skinColor: ['d78774'], hair: ['straightBun'], hairColor: ['362c47'] },
+  caesar: { skinColor: ['e5a07e'], hair: ['buzzcut'], hairColor: ['6c4545'], facialHairProbability: 0 },
+  antony: { skinColor: ['e5a07e'], hair: ['curly'], hairColor: ['362c47'], facialHair: ['beardMustache'], facialHairProbability: 100 },
+  nero: { skinColor: ['eeb4a4'], hair: ['curly'], hairColor: ['f27d65'], facialHair: ['shadow'], facialHairProbability: 100 },
+  napoleon: { skinColor: ['eeb4a4'], hair: ['shortCombover'], hairColor: ['362c47'], facialHairProbability: 0 },
+  alexander: { skinColor: ['e5a07e'], hair: ['curly'], hairColor: ['6c4545'], facialHairProbability: 0 },
+  genghis: { skinColor: ['d78774'], hair: ['buzzcut'], hairColor: ['362c47'], facialHair: ['pyramid'], facialHairProbability: 100 },
+  kublai: { skinColor: ['d78774'], hair: ['shortCombover'], hairColor: ['362c47'], facialHair: ['goatee'], facialHairProbability: 100 },
+  washington: { skinColor: ['eeb4a4'], hair: ['shortCombover'], hairColor: ['6c4545'], facialHairProbability: 0 },
 };
 
 function avatar(seed, gender, looks = {}) {
@@ -77,8 +88,5 @@ presets.forEach(([seed, gender], i) => {
   writeFileSync(path.join(outDir, `preset-${i + 1}.svg`), avatar(seed, gender));
 });
 
-writeFileSync(
-  path.join(outDir, 'LICENSE.md'),
-  `# Avatar credits\n\nThe SVG avatars in this folder are generated with [DiceBear](https://www.dicebear.com) using the\n"Personas" style by [Draftbit](https://draftbit.com), licensed under\n[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Regenerate with \`npm run avatars\`.\n`,
-);
+// public/avatars/LICENSE.md (avatar and portrait credits) is maintained by hand.
 console.log(`Wrote ${HOUSE_AGENTS.length} agent avatars and ${presets.length} presets to ${outDir}`);

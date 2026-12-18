@@ -158,9 +158,9 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     const current = state.status?.plan === id;
     const hero = id === 'companion';
     const features = [
-      [FEATURE_ICONS.chat, 'Unlimited texting'],
+      [FEATURE_ICONS.chat, `Unlimited texting${p.fairUseDaily ? ` <span class="text-[10px] text-slate-500">(fair use, ${p.fairUseDaily} replies/day)</span>` : ''}`],
       [FEATURE_ICONS.voice, 'Voice notes both ways'],
-      [FEATURE_ICONS.photo, `${p.imagesPerDay} photos a day, on request`],
+      [FEATURE_ICONS.photo, `${p.imagesPerDay} photo${p.imagesPerDay === 1 ? '' : 's'} a day, on request`],
       [FEATURE_ICONS.spark, `+${state.rates.planBonus[id] || 0} bonus credits for calls`],
     ];
     const inner = `
@@ -189,9 +189,12 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     const card = (p, i) => {
       const best = i === packs.length - 1;
       const perMin = (p.usd / p.credits) * r.callPerMinute;
+      // Credits per dollar compared with the smallest pack, shown as a bonus.
+      const base = packs[0].credits / packs[0].usd;
+      const bonus = Math.round(((p.credits / p.usd) / base - 1) * 100);
       const inner = `<div class="rounded-[22px] p-4 flex items-center justify-between gap-3 ${best ? 'bg-[#15101f]' : 'bg-white/[0.04] border border-white/10'}">
         <div class="space-y-0.5">
-          <div class="flex items-center gap-2"><span class="text-xl font-extrabold">${p.credits.toLocaleString()}</span><span class="text-[11px] text-slate-400">credits</span>${best ? '<span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-coral to-violetGlow text-[9px] font-bold">BEST VALUE</span>' : ''}</div>
+          <div class="flex items-center gap-2"><span class="text-xl font-extrabold">${p.credits.toLocaleString()}</span><span class="text-[11px] text-slate-400">credits</span>${bonus >= 5 ? `<span class="text-[10px] font-bold text-emerald-300">+${bonus}%</span>` : ''}${best ? '<span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-coral to-violetGlow text-[9px] font-bold">BEST VALUE</span>' : ''}</div>
           <div class="text-[11px] text-slate-400">≈ ${Math.floor(p.credits / r.callPerMinute)} min of calls · $${perMin.toFixed(2)}/min</div>
         </div>
         <button onclick="choosePlan('${p.id}')" ${state.enabled ? '' : 'disabled'} class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-extrabold ${best ? 'bg-gradient-to-r from-coral to-violetGlow text-white' : 'bg-white/10 hover:bg-white/15'}">${money(p.usd)}</button>
@@ -367,7 +370,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
     return `<div class="rounded-3xl plan-glow p-[1.5px]"><div class="rounded-[22px] bg-[#15101f] p-6 flex flex-col items-center gap-2 text-center">
       <div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-white [&>svg]:w-7 [&>svg]:h-7">${FEATURE_ICONS.check}</div>
       <div class="text-lg font-extrabold">${escapeHtml(plan?.name || '')} is active</div>
-      <p class="text-[12px] text-slate-400">${until ? `Good until ${until}. ` : ''}Unlimited texting and ${plan?.imagesPerDay ?? ''} photos a day — just ask.</p>
+      <p class="text-[12px] text-slate-400">${until ? `Good until ${until}. ` : ''}Unlimited texting and ${plan?.imagesPerDay ?? ''} photo${plan?.imagesPerDay === 1 ? '' : 's'} a day — just ask.</p>
       <button onclick="closeModal('plansModal')" class="mt-2 w-full py-3 rounded-2xl bg-white text-black text-sm font-extrabold">Start chatting</button>
     </div></div>`;
   }

@@ -1,14 +1,15 @@
 import { aiConfigured, generateSpeech, generateText } from '../server/gemini.js';
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import {
-  buildCompanionPrompt,
+  buildCompanionRequest,
   chooseStyle,
   resolveAgent,
   sanitizeContext,
   sanitizeHistory,
+  withContext,
 } from '../server/prompts.js';
 import { accountIds, chargeMessage, chatTier, entitlement } from '../server/billing.js';
-import { IMAGE_REQUEST_RE } from '../src/lib/plans.js';
+import { IMAGE_REQUEST_RE, photoAllowanceText } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
 import { dbConfigured, rateOk } from '../server/db.js';
 import { chooseMedium, recentReplyMedia, userVoiceStreak, voicePreference } from '../server/medium.js';
@@ -88,13 +89,19 @@ export function statedAge(text) {
   return n >= 13 && n <= 110 ? n : null;
 }
 
-function parseCompanionReply(raw) {
+export function parseCompanionReply(raw) {
   let parsed;
+  const body = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   try {
-    parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+    parsed = JSON.parse(body);
   } catch {
-    // Model ignored JSON mode; treat the whole thing as one bubble.
-    parsed = { bubbles: [raw] };
+    try {
+      // A common slip: each bubble in its own array ("bubbles":["a"],["b"]). Join them back up.
+      parsed = JSON.parse(body.replace(/"\]\s*,\s*\[\s*"/g, '","'));
+    } catch {
+      // Model ignored JSON mode; treat the whole thing as one bubble.
+      parsed = { bubbles: [raw] };
+    }
   }
   const bubbles = (Array.isArray(parsed.bubbles) ? parsed.bubbles : [parsed.reply || '...'])
     .map((b) => clip(b && typeof b === 'object' ? b.text ?? b.content ?? '' : b, 800))
@@ -223,8 +230,9 @@ export const POST = withErrors(async (request) => {
   const userStreak = userVoiceStreak(rawHistory, Boolean(audio));
   // Headlines and quick facts about whatever they just mentioned (best-effort, ~2.5 s max).
   const world = await worldContext(opener ? '' : userTexts.at(-1) || '');
-  const prompt = buildCompanionPrompt(agent, ctx, tier, { voiceIn: Boolean(audio), style, recentMedia, preference, world });
-  const raw = await generateText(prompt, history, { json: true });
+  // Stable instructions as the system prompt (cacheable); per-message details ride on the last turn.
+  const { system, context } = buildCompanionRequest(agent, ctx, tier, { voiceIn: Boolean(audio), style, recentMedia, preference, world });
+  const raw = await generateText(system, withContext(history, context), { json: true });
   const reply = parseCompanionReply(raw);
   if (!audio) reply.heard = null;
   reply.replyAs = chooseMedium({
@@ -243,7 +251,7 @@ export const POST = withErrors(async (request) => {
   if (!IMAGE_REQUEST_RE.test(lastUser)) reply.media = null;
   else if (reply.media && ent.plan.imagesPerDay <= 0) {
     reply.media = null;
-    imageNote = 'Photos are included with Buddy (2/day) and Companion (10/day) subscriptions.';
+    imageNote = `Photos are included with ${photoAllowanceText()} subscriptions.`;
   }
   // Recent companion messages (last 3 replies' worth) so slang isn't repeated.
   const recentModel = rawHistory.filter((m) => m?.role === 'model').slice(-6).map((m) => m.text).join(' ');

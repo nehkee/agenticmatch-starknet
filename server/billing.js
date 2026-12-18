@@ -6,7 +6,8 @@
 // Subscriptions attach to whichever account paid; requests carry both when available.
 import { randomUUID } from 'node:crypto';
 import { networkByChainId } from '../src/lib/networks.js';
-import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, PHOTO_CREDITS, PLANS } from '../src/lib/plans.js';
+import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
+import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, FAIR_USE_MESSAGE_CREDITS, PHOTO_CREDITS, PLANS, photoAllowanceText } from '../src/lib/plans.js';
 import { consume, dbConfigured, getSubscription, restoreCredits, spendCredits, unlockedTierDb } from './db.js';
 import { unlockedTier } from './chain.js';
 import { clientIp, HttpError } from './http.js';
@@ -73,12 +74,28 @@ export async function entitlement(request) {
 }
 
 /**
- * Enforces the free-tier daily message allowance. Subscribers are unlimited.
+ * Subscribers: a generous daily fair-use ceiling, then a credit per reply (never for distress).
+ */
+async function chargeFairUse(ent, text) {
+  const limit = ent.plan.fairUseDaily;
+  if (!limit || !ent.accountId || !dbConfigured()) return;
+  if (await consume(ent.accountId, 'fair', limit)) return;
+  if (DISTRESS_RE.test(text) && (await consume(ent.accountId, 'care', CARE_DAILY_MESSAGES))) return;
+  const left = await spendCredits(ent.ids, FAIR_USE_MESSAGE_CREDITS, 'message', `msg:${randomUUID()}`);
+  if (left !== null) return;
+  throw new HttpError(
+    402,
+    `That's ${limit} replies today, our fair-use limit for ${ent.plan.name}. It resets at midnight UTC, or keep chatting with credits (${FAIR_USE_MESSAGE_CREDITS} per reply).`,
+  );
+}
+
+/**
+ * Enforces the free-tier daily message allowance, and the fair-use ceiling for subscribers.
  * Counted per account and per IP (with headroom for shared networks), so clearing
  * browser storage doesn't reset it.
  */
 export async function chargeMessage(request, ent, text = '') {
-  if (ent.plan.unlimitedText) return;
+  if (ent.plan.unlimitedText) return chargeFairUse(ent, text);
   const limit = freeDailyMessages();
   if (limit === Infinity) return;
   if (!dbConfigured()) {
@@ -100,7 +117,7 @@ const CARE_DAILY_MESSAGES = 40;
 export async function chargeImage(ent) {
   const limit = ent.plan.imagesPerDay;
   if (!ent.accountId) {
-    throw new HttpError(402, 'Photos are included with Buddy (2/day) and Companion (10/day), or cost credits.');
+    throw new HttpError(402, `Photos are included with ${photoAllowanceText()}, or cost credits.`);
   }
   if (!dbConfigured()) throw new HttpError(503, 'Subscriptions are not configured on this deployment');
   if (limit > 0 && (await consume(ent.accountId, 'image', limit))) return { paidWith: 'plan' };
@@ -112,7 +129,7 @@ export async function chargeImage(ent) {
     402,
     limit > 0
       ? `You've used today's ${limit} photos. Extra photos are ${PHOTO_CREDITS} credits each.`
-      : `Photos come with Buddy (2/day) and Companion (10/day), or ${PHOTO_CREDITS} credits each.`,
+      : `Photos come with ${photoAllowanceText()}, or ${PHOTO_CREDITS} credits each.`,
   );
 }
 
@@ -121,6 +138,8 @@ export async function chargeImage(ent) {
  * account on the request) and tips made earlier through the on-chain contract (signed-in wallet).
  */
 export async function chatTier(request, handle) {
+  // Legends are real historical people: their chats never go past PG, whatever was paid.
+  if (HOUSE_BY_HANDLE[handle]?.legend) return 0;
   const session = readSession(request);
   const [chain, db] = await Promise.all([
     session ? unlockedTier(session, handle).catch(() => 0) : 0,

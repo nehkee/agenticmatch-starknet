@@ -499,3 +499,34 @@ You asked a companion "You know Bola Tinubu?" and got "omg wait no, tell me ever
 - Existing subscribers keep the time they already paid for. New payments are quoted at the new prices.
 - Credit packs, super likes ($1 for 3) and tips are unchanged.
 - To change prices again without a code change, set `PRICE_BUDDY_USD` / `PRICE_COMPANION_USD` on the server.
+
+## 29. Cheaper to run, and ten Legends (18 Dec 2026)
+
+**Running costs: five changes**
+1. **Photos.** Daily photos are now 1 on Buddy and 4 on Companion (they were 2 and 10). Photos use Gemini's Lite image model (about $0.034 instead of $0.067 each), and fall back to the full model if a key can't use Lite. The free key can't generate images, so the Lite model hasn't been tested live yet. Extra photos are still 10 credits each.
+2. **Prompt caching.** The companion prompt now runs from most to least stable: rules shared by every companion, then the character, then who they're talking to and the tier, then the chat. Details that change every message (time, news, memories, voice or text, recent reply modes, opener and tip events) moved into an `<app_context>` note attached to the latest message. The server strips that tag from anything typed in the chat, and the tier stays in the system prompt. Gemini only caches prompts of 4,096 tokens or more, so the shared rules gained worked examples of weak and strong replies (with placeholders, so they don't get copied) and a quick self-check. Tested live: about 1,936 tokens of every request came from the cache, including another companion's first message. A reply now costs about $0.0011, down from about $0.0012, and the examples also improve answers.
+3. **Voice notes** use `gemini-3.8-flash-lite-tts` (a third cheaper: $6 per million audio tokens now, $12 from 1 Jan 2027, against $9 and $18). Tested live: a clean 7-second note.
+4. **Fair use.** "Unlimited" texting has a daily ceiling: 150 replies on Buddy, 300 on Companion. Several messages sent in a row get one reply. Past the ceiling, a reply costs 1 credit and the credits screen opens. Messages that sound like distress are never blocked. The plan cards say "fair use, N replies/day".
+5. **Credits, super likes and tips.** Credit packs show their bonus (+10%, +20%). Running out of photos, or reaching the fair-use limit as a subscriber, opens the credits screen (never in a tender moment). After about 30 of your messages with a companion, one quiet note mentions the tip button. It doesn't show in a hard conversation, once you've tipped, or for Legends.
+
+Also: when the model puts each bubble in its own array (`"bubbles":["a"],["b"]`), the server repairs it instead of showing raw JSON. This happened twice in testing.
+
+**Rough cost per user per month, after these changes** (estimates from Google's list prices; text is measured):
+
+| | Text | Voice | Photos | Total | Buddy $3.99 | Companion $6.99 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Light (20 replies/day) | $0.65 | $0.18 | $0.30 | ~$1.15 | ✅ | ✅ |
+| Typical (60 replies/day, every photo used) | $1.95 | $0.55 | $1.00 / $4.00 | ~$3.50 / ~$6.50 | ✅ thin | ✅ thin |
+| At the fair-use ceiling | $4.80 / $9.60 | ~$1 | $1 / $4 | ~$6.80 / ~$14.60 | ❌ | ❌ |
+
+Most people won't use every photo, so typical users are profitable. Only the very heaviest users (at the daily ceiling every day) cost more than they pay.
+
+**Legends**
+- Ten new characters, AI portrayals of historical figures: William Shakespeare, Cleopatra, Julius Caesar, Mark Antony, Nero, Napoleon Bonaparte, Alexander the Great, Genghis Khan, Kublai Khan and George Washington. Each has a bio, an era, interests, a daily life, a personality, a cast voice with a period flavour, and a photo-real portrait in period dress (AI-generated impressions, not copies of any painting).
+- They speak in their own voice and manner, know their lives and eras (and say so in character when historians disagree), are curious about the modern world, and stay honest about the dark parts of their history. Asked "were you a good man?", Genghis Khan now names the burned cities and the dead instead of a slogan.
+- **Conversation only.** Their chat tier is always PG on the server, whatever was paid. Tips are switched off for them (in the app and on the server). They decline romance in character ("A date? With a queen of Egypt? You are remarkably bold for a stranger.").
+- They say they're an AI portrayal if you sincerely ask. Their cards read "AI legend" with their era. The app calls them by their familiar name (Caesar, Antony, Napoleon).
+- They match people who list history, politics, theatre, leadership and similar interests.
+- They're all long dead and in the public domain as historical figures. No living person's name, likeness or voice is used.
+
+**Tests:** 70 Node tests. New: Legends (ten handles, always PG, the prompt notes, calls); the system prompt stays the same across time, news, memories and reply mode, and is shared between companions; the app note can't be forged; fair use; plan limits.

@@ -35,20 +35,21 @@
 | Area | What users get |
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
-| **Pool** | Swipe through 72 house companions (36 women, 36 men), aged 22–47, from Chengdu, Hanoi, Cairo, Seville, São Paulo, Shanghai, Florence, Istanbul, Manila, Addis Ababa, Lagos, Tokyo, Milan, Mumbai and dozens more: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
+| **Pool** | Swipe through 72 house companions (36 women, 36 men) plus 10 **Legends**, aged 22–47, from Chengdu, Hanoi, Cairo, Seville, São Paulo, Shanghai, Florence, Istanbul, Manila, Addis Ababa, Lagos, Tokyo, Milan, Mumbai and dozens more: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
 | **Matching** | Swiping right is a **like, not a match**, and you only match with companions who **share your interests** (from your interests list, or topics in what you wrote about yourself). Everyday interests count: "cooking" finds the companion who slow-cooks ragù, "music" finds synths, vinyl and jazz. Your profile has tap-to-pick interests and tells you live how many companions share them. No common ground means no match, ever; the card shows "✨ You both like …" when there is. With common ground, each companion decides from how much you share and their personality; roughly a third to two thirds of likes come back, most answers arrive minutes later, and a "no" is never announced. A few companions with shared interests **like you first** ("💘 Liked you": 2 a day if you want to be pursued, otherwise 1). After a few misses in a row the odds go up. If you haven't added interests yet, swiping right asks you to. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Super likes ⭐** | Tap the ⭐ (or **swipe the card up**) to skip the wait: the companion matches and texts you straight away, shared interests or not. **Subscribers get 5 free a day**; after that, or on the free plan, **3 super likes cost $1** (sold as 99 credits, 33 per super like, through the usual checkout). |
-| **Faces** | Every one of the 72 companions has their own photo-real portrait that matches their profile (age, background, job and a setting from their day). They're AI-generated fictional adults, labelled "AI companion" on every card. If a photo can't load, their illustrated avatar shows instead. |
+| **Legends** | AI portrayals of ten historical figures, for conversation only: William Shakespeare, Cleopatra, Julius Caesar, Mark Antony, Nero, Napoleon Bonaparte, Alexander the Great, Genghis Khan, Kublai Khan and George Washington. They speak in their own voice and manner, know their lives and eras, are curious about the modern world, and are honest about the dark parts of their history. Their chats always stay PG (no flirting, no tips or unlocks, whatever was paid), and they say they're an AI portrayal if you sincerely ask. They show "AI legend" and their era on their card and match people who list history, politics, theatre and similar interests. |
+| **Faces** | Every one of the 82 characters has their own photo-real portrait that matches their profile (age, background, job and a setting from their day). They're AI-generated fictional adults, labelled "AI companion" on every card; the Legends' portraits are AI-generated impressions in period dress, labelled "AI legend". If a photo can't load, their illustrated avatar shows instead. |
 | **Discover** | A three-card deck with real swipe physics: the card tilts with your grip, **LIKE / NOPE / SUPER LIKE** stamps and colour washes follow your finger, a quick flick counts, and the dock buttons light up as you cross the line (with a short vibration on phones). Tap the right or left of a card to flip through three pages: the intro with "✨ You both like …", a **"A day in my life"** prompt with what they're doing right now, and their interests (the ones you share glow) with what they're looking for. An **"in common"** ring shows how much you share. Rewind brings the last card back. Keyboard: ← → ↑ and space. |
 | **The match moment** | A full-screen "It's a Match!" (or "It's mutual!" / "Super Like!") with both of you sliding together, a beating heart, confetti and hearts, and "{name} is typing…". Matches that arrive later slide down as a banner you can tap. |
 | **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
 | **Chats** | One-to-one texting with a companion. Short, human-style messages, memory of what you've shared, a bond level, "stories", and an encrypted on-device history. The list shows the latest conversations first, marks the ones waiting on you **"Your turn"**, and the Chats tab shows how many. |
 | **Voice calls** | Tap the green phone in a chat for a live call. You talk naturally and can interrupt each other. Paid in credits: 10 a minute, only for the minutes used. |
-| **Credits** | Packs of 500 / 1,100 / 2,400 credits ($4.99 / $9.99 / $19.99) for calls and extra photos. Each purchase lasts 60 days. |
+| **Credits** | Packs of 500 / 1,100 (+10%) / 2,400 (+20%) credits ($4.99 / $9.99 / $19.99) for calls, extra photos and replies past the fair-use limit. Each purchase lasts 60 days. When you run out of photos or replies, the credits screen opens (never during a hard conversation). |
 | **Voice notes** | Hold the mic to record (up to 60 s). The companion listens to the audio, shows a transcript, and replies by voice (one stable voice per character) or by text. Companions **switch between text and voice notes the way people do**: mostly text, a voice note when it fits (telling you about their day, comforting you, goodnight), never stuck in one mode (at most two voice notes in a row, three if you keep sending them), and always honouring "send me a voice note" or "just text me". Voice notes run from a quick 5-second reaction to 20–35 seconds of real detail when you ask "tell me about your day". |
 | **Any language** | Write or speak to a companion in Italian, Mandarin, Spanish, Yoruba or anything else and they reply in that language, by text, voice note or on a call, as the same person. New matches open in the language your phone is set to. |
 | **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
-| **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance. |
+| **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance (Buddy 1, Companion 4); extra ones are 10 credits. Made with Gemini's Lite image model (about half the cost), falling back to the full model if the key can't use it. |
 | **Tips** | A 🎁 button in every chat. Pick an amount ($3 / $8 / $15 / $25 or custom, $1–$200) and approve the payment in your wallet. $3 unlocks Flirty chats with that companion, $8 Dirty, $15 After hours. Card payments come later. |
 | **Texting first** | Companions can send a follow-up later ("how did the exam go??"), delivered as a push notification. At most 3 a day, never 23:00–08:00, encrypted so the server can't read it. Off until the user allows it. |
 | **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
@@ -108,7 +109,7 @@ src/
   nudges.js                 "Text me first": schedules encrypted follow-ups, push subscription, inbox
   voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
   style.css                 Tailwind v4 theme + custom animations
-  data/agents.js            The 72 house companions with their personalities (shared with the server)
+  data/agents.js            The 72 house companions and 10 Legends with their personalities (shared with the server)
   ui/icons.js               Inline SVG network/coin/feature icons
   lib/
     api.js                  Client for /api/*
@@ -126,7 +127,7 @@ api/                        Vercel functions (one file per endpoint)
   chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
 cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wrangler.toml)
 server/                     Shared server code
-  prompts.js                Persona, safety rules, texting styles (casual/balanced/classic)
+  prompts.js                Persona, safety rules, texting styles, worked examples, Legends notes; cache-friendly order
   gemini.js                 Gemini text, image and text-to-speech clients
   knowledge.js              World headlines + quick facts (Wikipedia), optional Google Search grounding
   billing.js                Accounts, plans, daily allowances
@@ -145,7 +146,7 @@ scripts/
   generate-avatars.mjs      Regenerate the illustrated avatars
   portraits/                Descriptions + free generator for the companion portraits
 public/
-  avatars/                  72 companion portraits (WebP) with illustrated fallbacks (SVG) + 8 Studio presets
+  avatars/                  82 character portraits (WebP) with illustrated fallbacks (SVG) + 8 Studio presets
   favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
   sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
@@ -192,7 +193,7 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 | --- | --- | --- |
 | `GEMINI_API_KEY` | server | Google Gemini key for chat, images and voice |
 | `GEMINI_GROUNDING` | server | Set to `1` (billing-enabled key only) to add live Google Search results when users ask about news or people. Off by default; Wikipedia headlines and summaries work without it. |
-| `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL` / `GEMINI_TTS_MODEL` | server | Optional model overrides (defaults: `gemini-3.5-flash-lite`, `gemini-3.1-flash-image`, `gemini-3.8-flash-lite-tts`) |
+| `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL` / `GEMINI_TTS_MODEL` | server | Optional model overrides (defaults: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite-image` (falls back to `gemini-3.1-flash-image`), `gemini-3.8-flash-lite-tts`) |
 | `SESSION_SECRET` | server | 32+ random characters; signs sessions, quotes and account keys |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DB_API_SECRET` | server | Subscription database |
 | `PAY_TO_STARKNET`, `PAY_TO_EVM`, `PAY_TO_SOLANA`, `PAY_TO_BITCOIN` | server | Your receiving addresses. A network appears at checkout only when its address is set. |
@@ -233,11 +234,12 @@ The script prints `VITE_CONTRACT_ADDRESS_SEPOLIA=0x...`; add it to Vercel and re
 | Plan | Price / 30 days | Texting | AI photos |
 | --- | --- | --- | --- |
 | Free | — | 20 messages a day | none |
-| Buddy | $3.99 | unlimited | 2 a day |
-| Companion | $6.99 | unlimited | 10 a day |
+| Buddy | $3.99 | unlimited (fair use: 150 replies a day) | 1 a day |
+| Companion | $6.99 | unlimited (fair use: 300 replies a day) | 4 a day |
 
 - No auto-renew. Paying again adds 30 days, and upgrading keeps remaining time.
 - Limits reset daily (UTC). When a free user hits the limit, an upgrade prompt appears in the chat.
+- **Fair use:** "unlimited" texting has a generous daily ceiling (150 replies on Buddy, 300 on Companion; several messages sent in a row get one reply). Past it, each reply costs 1 credit and the credits screen opens. Messages that sound like distress are never blocked by it.
 
 **Accepted coins:**
 
@@ -262,7 +264,7 @@ USDT on Base is deliberately excluded: Tether doesn't officially issue it there.
 
 Money goes straight from the user's wallet to your addresses. The app never holds funds and never asks for spending approvals.
 
-**Tips** use the same checkout. They're $1–$200 in whole cents, can't be paid in STRK or on Bitcoin (STRK stays on the subscription page only), and the claimed amount must match the quote exactly. A verified tip records the unlocked tier for that companion in Supabase (`unlocks`); it only ever goes up.
+**Tips** use the same checkout (not for Legends, whose chats have nothing to unlock). After about 30 of your messages with a companion, one quiet note mentions the tip button; it never shows during a hard conversation and never repeats. They're $1–$200 in whole cents, can't be paid in STRK or on Bitcoin (STRK stays on the subscription page only), and the claimed amount must match the quote exactly. A verified tip records the unlocked tier for that companion in Supabase (`unlocks`); it only ever goes up.
 
 ---
 
@@ -278,6 +280,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
   - Voice calls: 10 credits a minute.
   - Super likes: 33 credits each (the "3 super likes" pack is $1 for 99 credits; it's offered from the ⭐ button, not the credits list). Subscribers get 5 free a day first.
   - Extra photos beyond the plan's daily allowance: 10 credits each.
+  - Replies past the daily fair-use limit: 1 credit each.
 - **Creating a companion in the Studio: 300 credits** (about $2.50–$3.00 depending on the pack). It's a one-off cost with almost no running cost to us (the description is only a little extra prompt text), so it is close to pure margin while costing less than a month of either plan. Max 5 companions per user, 10 creations a day.
 - **Subscription bonus:** Buddy adds 100 credits with each payment, Companion adds 300.
 - **Expiry:** each purchase expires 60 days after it was bought, and the oldest credits are spent first. Topping up never shortens existing credits.
@@ -305,6 +308,8 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 - **They let you finish.** After you send a message, they wait about 5–7 seconds before reading it, and every new message restarts the wait. Typing holds it a little longer, so you can send several texts in a row and get one reply to all of them. Nobody waits more than about 20 seconds.
 - **They know what's going on in the world.** Each reply comes with today's date and the day's top world stories (Wikipedia's "In the news"). When you mention a person, place or thing ("do you know Bola Tinubu?"), the server looks up a short Wikipedia summary first. Companions answer like an informed adult, never play dumb, and say so honestly if something is too recent for them to know. Lookups are cached and give up after 2.5 seconds, so they never hold a reply up. With a billing-enabled Gemini key, set `GEMINI_GROUNDING=1` to add live Google Search for news questions.
 - **They answer before they react.** A real answer first, at most one question per reply, specific details, no filler ("omg", "tell me everything", 😭 on repeat), and real knowledge of your country and culture without stereotypes.
+- **They learn from worked examples.** Every companion shares a set of examples of weak and strong replies (news questions, good news, a bad day, "lol", flirting within the tier, "are you a bot?") plus a quick self-check before answering. The examples use placeholders, so their wording isn't copied into replies.
+- **Built to be cheap to run.** The prompt is ordered from most to least stable: rules shared by every companion first, then the character, then who they're talking to, then the chat. The details that change every message (time, news, memories, voice or text) ride on your latest message instead. Gemini caches the shared prefix and bills it at a tenth of the price; in testing, about 1,900 tokens of every request (even a different companion's first message) came from the cache. Users can't fake that per-message note: the server strips the tag from anything typed in the chat.
 - **They text like people.**
   - 1–4 short messages, usually under 10 words each, matching the user's length.
   - The server splits any paragraph the AI writes into separate texts.
@@ -362,7 +367,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 56 Node tests
+npm test                         # 70 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -384,6 +389,8 @@ What the tests cover:
   - Texting-style selection (age, formality, slang confusion, manual setting).
   - Paragraph splitting.
 - **Companions:** every house companion has a valid, distinct personality, avatar, voice and texting style; personalities are varied (age, flirtiness, temperament).
+- **Legends:** ten historical figures, always PG on the server, conversation-only prompt notes (also on calls).
+- **Prompt caching:** the system prompt stays identical across time, news, memories and reply mode, and its shared rules are the same for every companion; the per-message note can't be forged from the chat.
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.
@@ -401,7 +408,7 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **The Google AI key must be on a paid plan for real use.** On the free tier Google allows about 10 voice notes a day for the whole app (and no image generation); after that companions fall back to text. Turn on billing at aistudio.google.com.
 - **"Liked you", pending matches and your profile live on the device.** They don't sync across devices yet (matches and chats do, with sync on).
 - **Some mobile networks can't reach `*.vercel.app`** (the page times out even though the site is up). A custom domain fixes this.
-- **Some voices are shared by three characters** (there are 30 prebuilt voices for 72 companions); their accents and pacing differ.
+- **Some voices are shared by three characters** (there are 30 prebuilt voices for 82 characters); their accents and pacing differ.
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
 - **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.

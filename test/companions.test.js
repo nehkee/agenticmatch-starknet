@@ -16,7 +16,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const traitKey = (a) => TRAITS.map((t) => a.persona.traits[t.id]).join(',');
 
 test('companions: every house agent is a well-formed adult with a unique handle', () => {
-  assert.equal(HOUSE_AGENTS.length, 72);
+  assert.equal(HOUSE_AGENTS.length, 82);
+  assert.equal(HOUSE_AGENTS.filter((a) => a.legend).length, 10);
   const handles = new Set();
   for (const a of HOUSE_AGENTS) {
     assert.match(a.handle, HANDLE_RE, a.handle);
@@ -83,7 +84,7 @@ test('companions: house persona reaches the prompt as character notes', () => {
 });
 
 test('companions: the cast is genuinely diverse', () => {
-  const A = HOUSE_AGENTS;
+  const A = HOUSE_AGENTS.filter((a) => !a.legend);
   const by = (f) => A.filter(f).length;
   assert.ok(by((a) => a.persona.traits.flirt <= 0) >= 10, 'low-flirt companions');
   assert.ok(by((a) => a.persona.traits.flirt <= -1) >= 6, 'platonic-leaning companions');
