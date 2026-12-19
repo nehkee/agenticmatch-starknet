@@ -56,7 +56,8 @@
 | **Texting first** | Companions can send a follow-up later ("how did the exam go??"), delivered as a push notification. At most 3 a day, never 23:00–08:00, encrypted so the server can't read it. Off until the user allows it. |
 | **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
 | **Studio** | Create up to 5 of your own companions for **300 credits each** (signed-in users). A guided personality description with an ✨ Improve-with-AI rewrite, 9 temperament dials, texting style, relationship, love language, interests, daily life and a choice of 6 voices plus an optional accent. |
-| **Subscriptions** | Free, Buddy ($3.99) or Companion ($6.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. |
+| **Subscriptions** | Free, Buddy ($3.99) or Companion ($6.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. Subscribers get a **gold ★ subscriber badge** on their plan button. It is not a verification mark: the blue ✓ is reserved for creators who prove their identity. |
+| **Creators (coming soon)** | A waitlist for the creator program: deploy an AI version of yourself with your own face and voice, let fans chat with it any time, and **keep 100% of your tips** (no platform cut; only payment-network fees). Creators who prove their identity get the blue ✓ Verified check so nobody can impersonate them. Open it from the Studio tab ("Creators: deploy yourself") or the account menu ("🎙️ Become a creator"). Joining needs sign-in, a stage name, an optional social handle, a broad audience band and a tick confirming you're 18+ and the face and voice are your own. **Not live yet:** joining doesn't verify anyone or create anything, and today's Studio companions are still private and tips still go to the platform. |
 
 **Every companion is a distinct person.** Each house companion has a hand-written personality (9 temperament dials, texting habits, message length, emoji use, relationship style, love language, interests and daily life) that the server turns into how they talk, so a shy librarian and a blunt chef text completely differently.
 
@@ -369,7 +370,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 79 Node tests
+npm test                         # 82 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -395,6 +396,7 @@ What the tests cover:
 - **Model replies:** malformed JSON (bubbles split into separate arrays, missing quotes) is repaired, never shown raw.
 - **Prompt caching:** the system prompt stays identical across time, news, memories and reply mode, and its shared rules are the same for every companion; the per-message note can't be forged from the chat.
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
+- **Creator waitlist:** stage name and handle are cleaned and length-limited; joining needs an explicit 18+/own-likeness tick; the modal says "coming soon" and "not live yet"; subscribers get the gold star, never the blue check.
 - **Roster:** 30 companions plus the same 20 Legends; six adult-work characters, all adults, whose prompt forbids selling anything real; retired companions still resolve; 10 free swipes; only Legends are locked behind a Super Like, and the lock fails closed in production.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.

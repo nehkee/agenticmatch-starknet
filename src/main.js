@@ -1869,6 +1869,65 @@ async function toggleIntro(join) {
   }
 }
 
+// ---- Creator program (coming soon): waitlist only ----
+async function openCreatorModal() {
+  $('creatorModal').classList.remove('hidden');
+  const body = $('creatorBody');
+  const v = getVault();
+  if (!v || !sessionToken() || v.kind === 'guest') {
+    body.innerHTML = `<button onclick="closeModal('creatorModal'); openWalletModal()" class="w-full py-2.5 rounded-2xl bg-white/10 text-xs font-bold">Sign in to join the creator waitlist</button>`;
+    return;
+  }
+  body.innerHTML = '<p class="text-[11px] text-slate-500">Checking…</p>';
+  try {
+    const { joined } = await api.intro({ list: 'creator', action: 'status' }, sessionToken());
+    renderCreatorBody(joined);
+  } catch (err) {
+    body.innerHTML = `<p class="text-[11px] text-slate-400">${escapeHtml(err instanceof ApiError ? err.message : 'Not available right now.')}</p>`;
+  }
+}
+
+function renderCreatorBody(joined) {
+  const field = 'w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500';
+  $('creatorBody').innerHTML = joined
+    ? `<div class="text-xs text-emerald-300 font-bold pb-2">✓ You're on the creator waitlist. We'll be in touch when it opens.</div><button onclick="leaveCreatorList()" class="w-full py-2 rounded-2xl glass-light text-[11px] font-bold">Leave the waitlist</button>`
+    : `<div class="space-y-2">
+        <input id="creatorName" maxlength="40" placeholder="The name your fans know you by" class="${field}" />
+        <input id="creatorSocial" maxlength="60" placeholder="Where fans find you (e.g. @you on Instagram), optional" class="${field}" />
+        <select id="creatorAudience" class="${field}">
+          <option value="small">Under 10k followers</option>
+          <option value="mid">10k–100k followers</option>
+          <option value="large">100k–1M followers</option>
+          <option value="huge">Over 1M followers</option>
+        </select>
+        <label class="flex items-start gap-2 text-[11px] text-slate-300"><input id="creatorConsent" type="checkbox" class="mt-0.5" /> I'm 18 or over, and the face and voice I'll use are my own.</label>
+        <button onclick="joinCreatorList()" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-coral to-violetGlow text-xs font-extrabold text-white">Join the creator waitlist</button>
+      </div>`;
+}
+
+async function joinCreatorList() {
+  const name = $('creatorName').value.trim();
+  if (!name) return showToast('Add the name your fans know you by');
+  if (!$('creatorConsent').checked) return showToast('Please confirm you are 18+ and it is your own face and voice');
+  try {
+    const { joined } = await api.intro({ list: 'creator', action: 'join', name, social: $('creatorSocial').value.trim(), audience: $('creatorAudience').value, consent: true }, sessionToken());
+    renderCreatorBody(joined);
+    showToast("You're on the creator waitlist 🎙️");
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Try again in a moment');
+  }
+}
+
+async function leaveCreatorList() {
+  try {
+    const { joined } = await api.intro({ list: 'creator', action: 'leave' }, sessionToken());
+    renderCreatorBody(joined);
+    showToast('Removed from the creator waitlist');
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Try again in a moment');
+  }
+}
+
 // ==================== TAB 3: CHATS, STORIES, MEMORY & VOICE ====================
 function getBondInfo(xp) {
   if (xp >= 220) return { lv: 5, label: 'Devoted', pct: 100 };
@@ -3181,6 +3240,9 @@ Object.assign(window, {
   showLikedYou,
   openIntroModal,
   toggleIntro,
+  openCreatorModal,
+  joinCreatorList,
+  leaveCreatorList,
   togglePush,
   syncTurnOn,
   syncUnlock,

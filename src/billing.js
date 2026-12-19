@@ -94,7 +94,11 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
   function updateBadge() {
     const s = state.status;
     const label = $('planLabel');
-    if (label) label.textContent = s && s.plan !== 'free' ? state.plans[s.plan]?.name || 'Upgrade' : 'Upgrade';
+    if (!label) return;
+    const name = s && s.plan !== 'free' ? state.plans[s.plan]?.name : null;
+    // Paid subscribers get the gold star badge. The blue check is reserved for identity-verified creators.
+    if (name) label.innerHTML = `<span class="sub-badge" title="Subscriber" aria-label="Subscriber">★</span>${escapeHtml(name)}`;
+    else label.textContent = 'Upgrade';
   }
 
   // ---------------------------------------------------------------- rendering helpers
@@ -162,6 +166,7 @@ export function createBilling({ $, showToast, storage, sessionToken, escapeHtml,
       [FEATURE_ICONS.voice, 'Voice notes both ways'],
       [FEATURE_ICONS.photo, `${p.imagesPerDay} photo${p.imagesPerDay === 1 ? '' : 's'} a day, on request`],
       [FEATURE_ICONS.spark, `+${state.rates.planBonus[id] || 0} bonus credits for calls`],
+      ['<span class="sub-badge" aria-hidden="true">★</span>', 'Unlimited swipes and the gold subscriber star'],
     ];
     const inner = `
       <div class="relative rounded-[22px] p-4 space-y-3 ${hero ? 'bg-[#15101f]' : 'bg-white/[0.04] border border-white/10'}">

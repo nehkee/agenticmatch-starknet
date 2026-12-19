@@ -165,3 +165,9 @@ export async function legendUnlocked(accountIds, handle) {
 /** Joins, leaves or checks the "meet someone real" list. Returns whether the account is on it. */
 export const introWaitlist = async (account, action, show = null, pace = null) =>
   Boolean(await rpc('am_intro', { p_account: account, p_action: action, p_show: show, p_pace: pace }));
+
+// ---------------------------------------------------------------- creator program waitlist
+
+/** Joins, leaves or checks the creator waitlist. Returns whether the account is on it. */
+export const creatorWaitlist = async (account, action, name = null, social = null, audience = null) =>
+  Boolean(await rpc('am_creator', { p_account: account, p_action: action, p_name: name, p_social: social, p_audience: audience }));

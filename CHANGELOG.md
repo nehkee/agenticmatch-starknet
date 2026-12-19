@@ -586,3 +586,17 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - Voices: 98 castings (retired ones included); still at most four characters per base voice.
 
 **Tests:** 79 Node tests (new `test/roster.test.js`: the 30 + 20 roster with the Legends unchanged, the six adult-work characters, retired companions still resolving, the no-selling prompt rule, 10 free swipes, the Legend lock and error codes; diversity checks scaled to 30).
+
+## 32. Creator waitlist and the subscriber badge (20 Dec 2026)
+
+**Creator program: coming soon, with a waitlist**
+- New "Buddy & Me for creators" sheet, opened from a card at the top of the Studio tab or "🎙️ Become a creator" in the account menu. It explains the plan: an AI version of yourself with your own face and voice (only with your consent), fans chatting any time and tipping you, **100% of tips to the creator** (no platform cut; only payment-network fees), and a blue ✓ Verified check for creators who prove their identity.
+- It is clearly labelled **Coming soon / Not live yet**. Studio companions are still private, and tips still go to the platform today; nothing in the app pretends otherwise.
+- Signed-in users can join or leave the waitlist with a stage name, an optional social handle, a broad audience band and a required tick: "I'm 18 or over, and the face and voice I'll use are my own."
+- Stored in Supabase `creator_waitlist` through `am_creator` (migration `20261220120000_creator_waitlist.sql`), via the existing `/api/intro` function (`list: 'creator'`), so no new serverless function. Fields are cleaned and length-limited on the server.
+
+**Badges**
+- Paid subscribers get a **gold ★ subscriber badge** on their plan button, and the plan cards list "Unlimited swipes and the gold subscriber star".
+- The blue ✓ is deliberately **not** sold: a paid check that verifies nothing misleads people (the EU fined X over exactly this in 2025) and invites impersonation, which matters once creators put their real faces on NPCs. It is reserved for identity-verified creators.
+
+**Tests:** 82 Node tests (new `test/creator.test.js`: waitlist field cleaning and consent, the "coming soon" wording, gold star for subscribers and never the blue check).
