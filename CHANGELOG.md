@@ -597,6 +597,7 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 
 **Badges**
 - Paid subscribers get a **gold ★ subscriber badge** on their plan button, and the plan cards list "Unlimited swipes and the gold subscriber star".
+- The AI-companion line on every card used a small blue ✓ icon; it's now a neutral ✦ sparkle, so a check never means "AI" or "paid".
 - The blue ✓ is deliberately **not** sold: a paid check that verifies nothing misleads people (the EU fined X over exactly this in 2025) and invites impersonation, which matters once creators put their real faces on NPCs. It is reserved for identity-verified creators.
 
 **Tests:** 82 Node tests (new `test/creator.test.js`: waitlist field cleaning and consent, the "coming soon" wording, gold star for subscribers and never the blue check).

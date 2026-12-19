@@ -37,4 +37,7 @@ test('creator program is labelled as coming soon, and the blue check means verif
   // Subscribers get the gold star, never the blue check.
   assert.match(billingSrc, /sub-badge/);
   assert.doesNotMatch(billingSrc, /verified-tick/);
+  // AI characters are labelled with a sparkle, not a check, so a check never means "AI" or "paid".
+  const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(mainSrc, /bg-sky-400[^"]*">✓</);
 });

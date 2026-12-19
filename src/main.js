@@ -1094,7 +1094,7 @@ function cardHeader(a) {
       <div class="min-w-0">
         <h2 class="text-[30px] font-extrabold tracking-tight leading-none drop-shadow-lg">${escapeHtml(firstName(a))} <span class="font-medium text-white/80">${Number(a.age)}</span></h2>
         <div class="flex items-center gap-1.5 mt-1.5 text-[11px] text-white/70 font-medium">
-          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-400 text-[9px] text-white font-black">✓</span>
+          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 text-[9px] text-white font-black" aria-hidden="true">✦</span>
           <span class="truncate">${a.legend ? `AI legend · ⭐ Super Like to talk · ${escapeHtml(a.era)}` : `${a.house ? 'AI companion' : 'Your companion'} · ${escapeHtml(a.gender)}`}</span>
         </div>
       </div>${ring}
