@@ -81,6 +81,12 @@ export const VOICE_CASTING = {
   emre: { base: 'Charon', direction: 'Istanbul Turkish accent, deep and slow, few words, calm as open water, dry humour' },
   paolo: { base: 'Zubenelgenubi', direction: 'soft Filipino accent, gentle and a little hesitant, warm mid register, brightens about music' },
   dawit: { base: 'Iapetus', direction: 'Amharic Ethiopian accent, rich and upbeat, confident, big easy laugh, eager when explaining coffee' },
+  valentina: { base: 'Erinome', direction: 'Miami Cuban-American, quick and confident, teasing, a laugh in her voice' },
+  jasmine: { base: 'Laomedeia', direction: 'East London accent, low and a little husky, dry, cheeky, unbothered' },
+  ruby: { base: 'Pulcherrima', direction: 'New Zealand accent, calm and warm, unhurried, very direct' },
+  dante: { base: 'Fenrir', direction: 'smooth American baritone, playful show-off, easy confidence' },
+  jaxon: { base: 'Orus', direction: 'Essex English accent, loud and cheerful, cheeky, quick to laugh' },
+  andre: { base: 'Algieba', direction: 'Québécois French-Canadian accent, soft-spoken, poetic, slow smile' },
   // ---- Legends (period-flavoured characters, not impressions of any real recording)
   shakespeare: { base: 'Puck', direction: 'warm Warwickshire English accent, quick and playful, musical rhythm, relishes every word and pun' },
   cleopatra: { base: 'Gacrux', direction: 'cultured, low and commanding, a faint Greek lilt, unhurried and amused, persuasive' },

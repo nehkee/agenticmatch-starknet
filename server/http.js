@@ -21,9 +21,10 @@ export async function readJson(request, maxBytes = 64 * 1024) {
 }
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, { code } = {}) {
     super(message);
     this.status = status;
+    if (code) this.code = code;
   }
 }
 
@@ -77,7 +78,7 @@ export function withErrors(handler) {
     try {
       return await handler(request);
     } catch (err) {
-      if (err instanceof HttpError) return fail(err.status, err.message);
+      if (err instanceof HttpError) return fail(err.status, err.message, err.code ? { code: err.code } : {});
       console.error(err);
       return fail(500, 'Internal error');
     }

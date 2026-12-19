@@ -36,6 +36,12 @@ const byGender = {
 // Fixed skin and hair colours for companions added later, so the look fits the character.
 // Companions without an entry keep their seed-picked colours (their files must not change).
 const LOOKS = {
+  valentina: { skinColor: ['d78774'], hairColor: ['362c47'] },
+  jasmine: { skinColor: ['92594b'], hairColor: ['362c47'] },
+  ruby: { skinColor: ['e7a391'], hairColor: ['6c4545'] },
+  dante: { skinColor: ['623d36'], hairColor: ['362c47'] },
+  jaxon: { skinColor: ['e7a391'], hairColor: ['6c4545'] },
+  andre: { skinColor: ['e5a07e'], hairColor: ['362c47'] },
   xiaoyu: { skinColor: ['e7a391'], hairColor: ['362c47'] },
   linh: { skinColor: ['e5a07e'], hairColor: ['362c47'] },
   salma: { skinColor: ['d78774'], hairColor: ['362c47'] },

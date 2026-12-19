@@ -1,9 +1,10 @@
 // Thin client for the serverless API in /api.
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -29,7 +30,7 @@ async function post(path, body, token) {
   } catch {
     /* non-JSON error page */
   }
-  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`, data.code || null);
   return data;
 }
 

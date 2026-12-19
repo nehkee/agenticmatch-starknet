@@ -149,6 +149,17 @@ export async function unlockedTierDb(accountIds, handle) {
   return Number(await rpc('am_unlocked', { p_accounts: accountIds, p_handle: handle })) || 0;
 }
 
+// ---------------------------------------------------------------- Legends
+
+/** Records that an account unlocked a Legend with a super like (idempotent). */
+export const legendUnlock = (account, handle) => rpc('am_legend_unlock', { p_account: account, p_handle: handle });
+
+/** True if any of these accounts has unlocked the Legend. */
+export async function legendUnlocked(accountIds, handle) {
+  if (!accountIds.length) return false;
+  return Boolean(await rpc('am_legend_unlocked', { p_accounts: accountIds, p_handle: handle }));
+}
+
 // ---------------------------------------------------------------- introductions waitlist
 
 /** Joins, leaves or checks the "meet someone real" list. Returns whether the account is on it. */

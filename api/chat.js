@@ -8,7 +8,7 @@ import {
   sanitizeHistory,
   withContext,
 } from '../server/prompts.js';
-import { accountIds, chargeMessage, chatTier, entitlement } from '../server/billing.js';
+import { accountIds, chargeMessage, chatTier, entitlement, requireLegendUnlock } from '../server/billing.js';
 import { IMAGE_REQUEST_RE, photoAllowanceText } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
 import { dbConfigured, rateOk } from '../server/db.js';
@@ -216,6 +216,8 @@ export const POST = withErrors(async (request) => {
   if (body.mode === 'improve') return json(await improveDescription(request, body, ip));
 
   const agent = resolveAgent(body.agent);
+  // Legends talk only to people who unlocked them with a super like (checked before any charge).
+  await requireLegendUnlock(request, agent);
 
   // Free users have a daily message allowance; subscribers are unlimited.
   const ent = await entitlement(request);

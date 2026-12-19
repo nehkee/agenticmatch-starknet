@@ -1,5 +1,5 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
-import { accountIds, chatTier, entitlement } from '../server/billing.js';
+import { accountIds, chatTier, entitlement, requireLegendUnlock } from '../server/billing.js';
 import { callEnd, callStart, dbConfigured, getCredits, rateOk } from '../server/db.js';
 import { mintLiveToken } from '../server/gemini.js';
 import { buildCallPrompt, chooseStyle, resolveAgent, sanitizeContext } from '../server/prompts.js';
@@ -32,6 +32,7 @@ export const POST = withErrors(async (request) => {
     if (previous !== null && !UUID_RE.test(previous)) throw new HttpError(400, 'Bad call id');
     if (!(await rateOk(`call:${ids[0]}`, 3600, 40))) throw new HttpError(429, 'Too many calls — try again in a while');
     const agent = resolveAgent(body.agent);
+    await requireLegendUnlock(request, agent);
     const ent = await entitlement(request);
     const { balance } = await getCredits(ids);
     const minutes = Math.min(CALL_BLOCK_MINUTES, Math.floor(balance / CALL_CREDITS_PER_MIN));

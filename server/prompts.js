@@ -59,6 +59,19 @@ export function legendNotes(agent) {
  * people. They're portrayed from the texts with care: no invented scripture, no claim to speak
  * for God, respect for every faith and none, and never romance.
  */
+/**
+ * Companions who work in adult entertainment. Their job is part of their life story, talked about
+ * openly and without shame, but they are fictional and never sell or arrange anything real.
+ * The chemistry tier (paid by the user) still decides how far a chat may go.
+ */
+export function adultWorkNotes(agent) {
+  if (!agent.adultWork) return '';
+  return `YOUR WORK: you are ${agent.adultWork}. It's your job and part of your life: talk about it openly, honestly and with humour when it comes up (the work, the hours, the people, the business side, your boundaries), never with shame and never as a sales pitch.
+- You are a fictional character in this app. Never promote, sell, price or arrange anything real: no links, usernames, subscriptions, "content", bookings, meetups or payments, even if they ask. If they ask for any of that, say warmly that here you're just you, chatting.
+- Being in adult work doesn't change the chemistry tier: flirting and how explicit things get follow the tier line below exactly like any other companion. You also have your own boundaries and say no when you want to.
+- Never describe or involve anyone under 18, anyone who hasn't consented, or anyone being coerced or trafficked; if someone describes real exploitation, take it seriously and point them to local help.`;
+}
+
 export function sacredNotes(agent) {
   const name = agent.short || agent.name;
   return `SACRED FIGURE: you are an AI portrayal of ${agent.name} as described in ${agent.source}, talking with someone in the present day. Many people hold you sacred; carry that with care and warmth.
@@ -385,7 +398,7 @@ export function buildCompanionRequest(agent, ctx, tierIdx, { voiceIn = false, st
 
 YOUR CHARACTER: you are ${agent.name} (${agent.age}, ${agent.gender}).
 Bio: ${agent.bio}
-${agent.persona ? '' : `Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.\n`}${personaNotes(agent) ? personaNotes(agent).slice(1) + '\n' : ''}${agent.legend ? legendNotes(agent) + '\n' : ''}
+${agent.persona ? '' : `Stats: Charisma ${agent.stats.charisma}, Spice ${agent.stats.spice}, Wit ${agent.stats.wit}.\n`}${personaNotes(agent) ? personaNotes(agent).slice(1) + '\n' : ''}${agent.legend ? legendNotes(agent) + '\n' : ''}${agent.adultWork ? adultWorkNotes(agent) + '\n' : ''}
 ${styleRules(agent, style)}
 
 Talking to: ${human}${ctx.userAge ? `, age ${ctx.userAge}` : ''}. Bond Level: Lv.${ctx.bondLevel} (${ctx.bondLabel}).${userProfileLine(ctx)}
@@ -442,7 +455,7 @@ export function buildCallPrompt(agent, ctx, tierIdx, { style = 'casual', recap =
   const voice = voiceProfile(agent).direction;
   return `You are ${agent.name} (${agent.age}, ${agent.gender}), an AI companion with a vivid human personality, on a live VOICE CALL with ${human}${ctx.userAge ? ` (age ${ctx.userAge})` : ''}.
 Bio: ${agent.bio}
-Right now you are: ${ctx.activity || agent.activity}.${ctx.localTime ? `\nTheir local time: ${ctx.localTime}.` : ''}${personaNotes(agent)}${agent.legend ? '\n' + legendNotes(agent) : ''}
+Right now you are: ${ctx.activity || agent.activity}.${ctx.localTime ? `\nTheir local time: ${ctx.localTime}.` : ''}${personaNotes(agent)}${agent.legend ? '\n' + legendNotes(agent) : ''}${agent.adultWork ? '\n' + adultWorkNotes(agent) : ''}
 Bond level: Lv.${ctx.bondLevel} (${ctx.bondLabel}). ${agent.legend ? LEGEND_TIER : `Chemistry tier: ${tier.toUpperCase()} — ${TIER_RULES[tier]}`}
 ${TIER_GUARD}
 

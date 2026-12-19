@@ -22,7 +22,7 @@ NEGATIVE = ('black and white, monochrome, grayscale, deformed iris, deformed pup
 # Characters in historical dress get extra negatives (robes and armour tend to slip off, and
 # classical subjects drift into statues). Kept separate so older portraits re-render unchanged.
 STRICT = {'cleopatra', 'caesar', 'antony', 'nero', 'alexander', 'adam', 'eve', 'seneca', 'epictetus', 'socrates',
-          'plato', 'jesus', 'peter', 'paul', 'john_baptist'}
+          'plato', 'jesus', 'peter', 'paul', 'john_baptist', 'valentina', 'jasmine', 'ruby', 'dante', 'jaxon', 'andre'}
 STRICT_NEGATIVE = ', statue, sculpture, marble bust, stone face, bare chest, exposed chest, chest hair, open robe, bare shoulders, halo, glowing'
 
 def main():

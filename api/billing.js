@@ -1,7 +1,7 @@
 import { HttpError, checkOrigin, clientIp, json, rateLimiter, readJson, withErrors } from '../server/http.js';
 import { randomUUID } from 'node:crypto';
 import { accountIds, createAnonAccount, entitlement, freeDailyMessages, plans, products } from '../server/billing.js';
-import { claimQuote, dbConfigured, getCredits, rateOk, reserveQuote, spendCredits, usageToday } from '../server/db.js';
+import { claimQuote, dbConfigured, getCredits, legendUnlock, legendUnlocked, rateOk, reserveQuote, spendCredits, usageToday } from '../server/db.js';
 import { UNIQUE_WINDOW_S, availableAssets, createQuote, normalizeTx, openQuote, solanaBlockhash, verifyPayment } from '../server/payments.js';
 import { readSession, sessionsEnabled } from '../server/session.js';
 import { CALL_CREDITS_PER_MIN, CREDIT_DAYS, CREDIT_PACKS, DEPLOY_CREDITS, PAID_PLAN_IDS, PHOTO_CREDITS, PLAN_BONUS_CREDITS, PLAN_DAYS, SUPER_LIKES_FREE_PER_DAY, SUPER_LIKE_CREDITS, TIP_EXCLUDED, TIP_MAX_USD, TIP_MIN_USD } from '../src/lib/plans.js';
@@ -150,13 +150,19 @@ export const POST = withErrors(async (request) => {
       if (!HOUSE_BY_HANDLE[handle]) throw new HttpError(400, 'Unknown companion');
       if (!(await rateOk(`superlike-any:${ids[0]}`, 3600, 30))) throw new HttpError(429, 'Easy there — try again in a while');
       const ent = await entitlement(request);
+      // A Legend stays unlocked once super-liked: never charge twice for the same one.
+      const legend = Boolean(HOUSE_BY_HANDLE[handle].legend);
+      if (legend && (await legendUnlocked(ids, handle))) return json({ ok: true, free: true, already: true });
+      const unlock = () => (legend ? legendUnlock(ent.accountId || ids[0], handle) : null);
       if (PAID_PLAN_IDS.includes(ent.plan.id) && (await rateOk(`superlike-free:${ent.accountId || ids[0]}`, 86400, SUPER_LIKES_FREE_PER_DAY))) {
+        await unlock();
         return json({ ok: true, free: true });
       }
       const left = await spendCredits(ids, SUPER_LIKE_CREDITS, 'superlike', `superlike:${handle}:${randomUUID()}`);
       if (left === null) {
         throw new HttpError(402, PAID_PLAN_IDS.includes(ent.plan.id) ? `You've used today's ${SUPER_LIKES_FREE_PER_DAY} free super likes. Get 3 more for $1.` : 'Super likes are free with a subscription, or 3 for $1.');
       }
+      await unlock();
       return json({ ok: true, free: false, credits: left, superLikesLeft: Math.floor(left / SUPER_LIKE_CREDITS) });
     }
 

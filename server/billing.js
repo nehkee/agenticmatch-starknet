@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { networkByChainId } from '../src/lib/networks.js';
 import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
 import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, FAIR_USE_MESSAGE_CREDITS, PHOTO_CREDITS, PLANS, photoAllowanceText } from '../src/lib/plans.js';
-import { consume, dbConfigured, getSubscription, restoreCredits, spendCredits, unlockedTierDb } from './db.js';
+import { consume, dbConfigured, getSubscription, legendUnlocked, restoreCredits, spendCredits, unlockedTierDb } from './db.js';
 import { unlockedTier } from './chain.js';
 import { clientIp, HttpError } from './http.js';
 import { open, readSession, sign } from './session.js';
@@ -147,3 +147,20 @@ export async function chatTier(request, handle) {
   ]);
   return Math.max(0, Math.min(3, Math.max(chain, db)));
 }
+
+export const LEGEND_LOCKED_MESSAGE = 'Legends unlock with a Super Like ⭐';
+
+/**
+ * Legends only talk to people who have unlocked them with a super like. Throws 402 with
+ * code 'legend_locked' (the app then offers the super like). Ordinary companions pass straight through.
+ */
+export async function requireLegendUnlock(request, agent) {
+  if (!agent?.legend) return;
+  if (!dbConfigured()) {
+    if (process.env.VERCEL_ENV === 'production') throw new HttpError(503, 'Legends are temporarily unavailable');
+    return;
+  }
+  if (await legendUnlocked(accountIds(request), agent.handle)) return;
+  throw new HttpError(402, `${LEGEND_LOCKED_MESSAGE}. Super like ${agent.short || agent.name} to start talking.`, { code: 'legend_locked' });
+}
+

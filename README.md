@@ -35,11 +35,13 @@
 | Area | What users get |
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
-| **Pool** | Swipe through 72 house companions (36 women, 36 men) plus 20 **Legends**, aged 22–47, from Chengdu, Hanoi, Cairo, Seville, São Paulo, Shanghai, Florence, Istanbul, Manila, Addis Ababa, Lagos, Tokyo, Milan, Mumbai and dozens more: introverts and extroverts, nerds and night owls, a bus driver, a nurse, a farmer, single parents, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. |
+| **Pool** | Swipe through 30 house companions (15 women, 15 men) plus 20 **Legends**. The companions are aged 22–47, from Lagos, London, Paris, Seville, Durban, Tokyo, Vancouver, Mumbai, Lisbon, Quezon City, Accra, Vermont, Leicester, Miami, Auckland, Las Vegas, Montreal and more: introverts and extroverts, nerds and night owls, a nurse, a librarian, a carpenter, a single dad, slow-burn types and calm confidants. Six of them work in adult entertainment (see below). Each card shows their interests, what they're looking for, love language and daily life. The other 48 companions from earlier versions are retired from discovery: they never appear in the deck or in Likes you again, but chats people already have with them keep working. |
+| **Adult-work characters** | Three women and three men, all 26–31, whose job is in adult entertainment: Valentina (a Miami OnlyFans creator), Jasmine (a London adult content creator and cam model), Ruby (an Auckland sex worker, where it's decriminalised), Dante (a Las Vegas male revue dancer), Jaxon (a London male stripper on the hen-party circuit) and André (a Montreal exotic dancer and pole-fitness coach). They talk about the work openly and without shame, but they're fictional and **never promote, sell, price or arrange anything real** (no links, usernames, subscriptions, content, bookings, meetups or payments). Their job doesn't change the chemistry tier: flirting and explicitness follow the same tier rules as everyone else, and they have their own boundaries. Their portraits are clothed and everyday. Keep them out of paid ads: app stores, payment processors and ad networks restrict adult content. |
 | **Matching** | Swiping right is a **like, not a match**, and you only match with companions who **share your interests** (from your interests list, or topics in what you wrote about yourself). Everyday interests count: "cooking" finds the companion who slow-cooks ragù, "music" finds synths, vinyl and jazz. Your profile has tap-to-pick interests and tells you live how many companions share them. No common ground means no match, ever; the card shows "✨ You both like …" when there is. With common ground, each companion decides from how much you share and their personality; roughly a third to two thirds of likes come back, most answers arrive minutes later, and a "no" is never announced. A few companions with shared interests **like you first** ("💘 Liked you": 2 a day if you want to be pursued, otherwise 1). After a few misses in a row the odds go up. If you haven't added interests yet, swiping right asks you to. After a match **the companion sends the first message**. Companions you make in Studio always match. |
+| **Free swipes** | The free plan gets **10 swipes a day** (likes and passes; super likes don't count). You get a heads-up at 3 and 1 left; after that the plans sheet opens and swiping resumes the next day. Subscribers swipe without limit. The count is kept on the device, so it's a nudge, not a hard wall. |
 | **Super likes ⭐** | Tap the ⭐ (or **swipe the card up**) to skip the wait: the companion matches and texts you straight away, shared interests or not. **Subscribers get 5 free a day**; after that, or on the free plan, **3 super likes cost $1** (sold as 99 credits, 33 per super like, through the usual checkout). |
-| **Legends** | AI portrayals of twenty famous figures, for conversation only. **Historical:** William Shakespeare, Cleopatra, Julius Caesar, Mark Antony, Nero, Napoleon Bonaparte, Alexander the Great, Genghis Khan, Kublai Khan, George Washington, and the philosophers Socrates, Plato, Seneca and Epictetus. **From scripture:** Adam, Eve, Jesus of Nazareth, Simon Peter, Paul the Apostle and John the Baptist. Each knows their own story, works and legacy, speaks in their own voice and manner, and is curious about the modern world. Historical figures say so when historians disagree and are honest about the dark parts of their history. Scripture figures follow stricter rules: they quote scripture accurately with references and never invent it; they never claim divine authority, forgive sins or say what God wants for someone; they respect every faith and none and never preach or try to convert; and on modern questions the texts don't address, they say believers differ instead of inventing teaching. Every Legend is always PG on the server: no flirting or romance whatever was paid, no tips, and they decline flirting kindly and clearly. They say they're an AI portrayal if you sincerely ask. Their cards read "AI legend" with their era, and they match people who list history, philosophy, faith, the Bible, politics, theatre and similar interests. |
-| **Faces** | Every one of the 92 characters has their own photo-real portrait that matches their profile (age, background, job and a setting from their day). They're AI-generated fictional adults, labelled "AI companion" on every card; the Legends' portraits are AI-generated impressions in period dress (not copies of any painting or icon), labelled "AI legend". If a photo can't load, their illustrated avatar shows instead. |
+| **Legends** | AI portrayals of twenty famous figures, for conversation only. **Historical:** William Shakespeare, Cleopatra, Julius Caesar, Mark Antony, Nero, Napoleon Bonaparte, Alexander the Great, Genghis Khan, Kublai Khan, George Washington, and the philosophers Socrates, Plato, Seneca and Epictetus. **From scripture:** Adam, Eve, Jesus of Nazareth, Simon Peter, Paul the Apostle and John the Baptist. Each knows their own story, works and legacy, speaks in their own voice and manner, and is curious about the modern world. Historical figures say so when historians disagree and are honest about the dark parts of their history. Scripture figures follow stricter rules: they quote scripture accurately with references and never invent it; they never claim divine authority, forgive sins or say what God wants for someone; they respect every faith and none and never preach or try to convert; and on modern questions the texts don't address, they say believers differ instead of inventing teaching. **Talking to a Legend takes a Super Like.** A right swipe on a Legend doesn't match; the card asks you to super like instead. One Super Like unlocks that Legend for good (subscribers can use one of their 5 free daily super likes; otherwise it's 3 for $1). The server enforces it on chats and calls (`legend_unlocks` in Supabase); a locked chat gets a 402 with `code: "legend_locked"` and the app offers the unlock. Legends never appear in Likes you. Every Legend is always PG on the server: no flirting or romance whatever was paid, no tips, and they decline flirting kindly and clearly. They say they're an AI portrayal if you sincerely ask. Their cards read "AI legend" with their era, and they match people who list history, philosophy, faith, the Bible, politics, theatre and similar interests. |
+| **Faces** | Every one of the 98 characters (50 in discovery, 48 retired) has their own photo-real portrait that matches their profile (age, background, job and a setting from their day). They're AI-generated fictional adults, labelled "AI companion" on every card; the Legends' portraits are AI-generated impressions in period dress (not copies of any painting or icon), labelled "AI legend". If a photo can't load, their illustrated avatar shows instead. |
 | **Discover** | A three-card deck with real swipe physics: the card tilts with your grip, **LIKE / NOPE / SUPER LIKE** stamps and colour washes follow your finger, a quick flick counts, and the dock buttons light up as you cross the line (with a short vibration on phones). Tap the right or left of a card to flip through three pages: the intro with "✨ You both like …", a **"A day in my life"** prompt with what they're doing right now, and their interests (the ones you share glow) with what they're looking for. An **"in common"** ring shows how much you share. Rewind brings the last card back. Keyboard: ← → ↑ and space. |
 | **The match moment** | A full-screen "It's a Match!" (or "It's mutual!" / "Super Like!") with both of you sliding together, a beating heart, confetti and hearts, and "{name} is typing…". Matches that arrive later slide down as a banner you can tap. |
 | **Meet someone real** | An opt-in list (Account → 💞 Meet someone real) for future introductions to compatible real people. It stores only that you joined and broad preferences, never chats. |
@@ -109,7 +111,7 @@ src/
   nudges.js                 "Text me first": schedules encrypted follow-ups, push subscription, inbox
   voice.js                  Voice-note recording, WAV conversion, encrypted audio storage (IndexedDB)
   style.css                 Tailwind v4 theme + custom animations
-  data/agents.js            The 72 house companions and 20 Legends with their personalities (shared with the server)
+  data/agents.js            The 30 house companions, 20 Legends and 48 retired companions with their personalities (shared with the server)
   ui/icons.js               Inline SVG network/coin/feature icons
   lib/
     api.js                  Client for /api/*
@@ -146,7 +148,7 @@ scripts/
   generate-avatars.mjs      Regenerate the illustrated avatars
   portraits/                Descriptions + free generator for the companion portraits
 public/
-  avatars/                  92 character portraits (WebP) with illustrated fallbacks (SVG) + 8 Studio presets
+  avatars/                  98 character portraits (WebP) with illustrated fallbacks (SVG) + 8 Studio presets
   favicon.svg, icon-192.png, icon-512.png, manifest.webmanifest   App icon + "Add to Home Screen"
   sw.js                     Service worker: decrypts and shows "text me first" notifications
 test/                       Node tests (server, sign-in, billing, calldata vs ABI)
@@ -233,7 +235,7 @@ The script prints `VITE_CONTRACT_ADDRESS_SEPOLIA=0x...`; add it to Vercel and re
 
 | Plan | Price / 30 days | Texting | AI photos |
 | --- | --- | --- | --- |
-| Free | — | 20 messages a day | none |
+| Free | — | 20 messages a day (and 10 swipes a day) | none |
 | Buddy | $3.99 | unlimited (fair use: 150 replies a day) | 1 a day |
 | Companion | $6.99 | unlimited (fair use: 300 replies a day) | 4 a day |
 
@@ -367,7 +369,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 72 Node tests
+npm test                         # 79 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -393,6 +395,7 @@ What the tests cover:
 - **Model replies:** malformed JSON (bubbles split into separate arrays, missing quotes) is repaired, never shown raw.
 - **Prompt caching:** the system prompt stays identical across time, news, memories and reply mode, and its shared rules are the same for every companion; the per-message note can't be forged from the chat.
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
+- **Roster:** 30 companions plus the same 20 Legends; six adult-work characters, all adults, whose prompt forbids selling anything real; retired companions still resolve; 10 free swipes; only Legends are locked behind a Super Like, and the lock fails closed in production.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.
 - **Slang:** at most one Gen-Z word ("ngl", "fr", "lowkey"…) per reply, none repeated from recent replies.
@@ -409,7 +412,7 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **The Google AI key must be on a paid plan for real use.** On the free tier Google allows about 10 voice notes a day for the whole app (and no image generation); after that companions fall back to text. Turn on billing at aistudio.google.com.
 - **"Liked you", pending matches and your profile live on the device.** They don't sync across devices yet (matches and chats do, with sync on).
 - **Some mobile networks can't reach `*.vercel.app`** (the page times out even though the site is up). A custom domain fixes this.
-- **Some voices are shared by up to four characters** (there are 30 prebuilt voices for 92 characters); their accents and pacing differ.
+- **Some voices are shared by up to four characters** (there are 30 prebuilt voices for 98 characters, retired ones included); their accents and pacing differ.
 
 - **The free Gemini tier is too small for real users.** It allows only ~3 voice-note generations a minute across the whole app, and calls are limited too. Turn on Gemini billing before launch.
 - **Video calls are planned (HeyGen or similar) but on hold** while voice is perfected.

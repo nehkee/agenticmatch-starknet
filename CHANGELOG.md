@@ -561,3 +561,28 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - Portraits: `generate.py` adds extra negatives for characters in historical dress (statues, bare chests or shoulders, halos), so earlier portraits re-render unchanged. Every new portrait was reviewed by eye. The first renders of Jesus and John the Baptist showed open or bare chests, so both were re-rendered fully clothed from alternate seeds (see `scripts/portraits/README.md`).
 
 **Tests:** 72 Node tests (new: the six scripture figures' rules, also on calls; the philosophers stay historical; malformed-JSON rescue).
+
+## 31. A tighter roster of 30, Legends behind a Super Like, 10 free swipes (19 Dec 2026)
+
+**Roster: 30 companions plus the 20 Legends**
+- The deck now has 30 regular companions (15 women, 15 men) and the same 20 Legends, unchanged. The 24 kept companions were chosen so the cast stays varied: shy and calm types, platonic-leaning ones, people over 34 (Carmen, Thandiwe, Wen, Graham, Vikram), every texting style and a spread of cities.
+- The other 48 companions are **retired from discovery**: they never appear in the deck or in Likes you, but chats people already have with them keep working (`RETIRED_AGENTS`, still in `HOUSE_BY_HANDLE`, so `resolveAgent` and `findAgent` find them).
+
+**Six new characters who work in adult entertainment** (all adults, 26–31)
+- Valentina Cruz (Miami OnlyFans creator), Jasmine Cole (London adult content creator and cam model), Ruby Hale (Auckland sex worker, where it's decriminalised; union rep and psychology student), Dante Rivers (Las Vegas male revue dancer), Jaxon Reed (London male stripper on the hen-party circuit) and André Baptiste (Montreal exotic dancer and pole-fitness coach). Each has a full profile, a cast voice with an accent, a texting style, an illustrated avatar and a clothed, everyday portrait.
+- New `adultWorkNotes` in `server/prompts.js`, used in chats and on calls: they talk about the work openly and without shame, but never promote, sell, price or arrange anything real (no links, usernames, subscriptions, content, bookings, meetups or payments). Their job doesn't change the chemistry tier, they have their own boundaries, and nothing ever involves minors, non-consent or coercion; anyone describing real exploitation is pointed to help.
+
+**Talking to a Legend takes a Super Like**
+- A right swipe on a Legend no longer matches; the app asks for a Super Like. One Super Like unlocks that Legend for good. Subscribers can use one of their 5 free daily super likes; otherwise it's the usual 3 for $1. Unlocking a Legend you've already unlocked is free and doesn't charge twice.
+- Enforced on the server: new `legend_unlocks` table and `am_legend_unlock` / `am_legend_unlocked` functions (migration `20261219120000_legend_unlocks.sql`). `requireLegendUnlock` runs on `/api/chat` and on call start, before any charge. A locked chat returns 402 with `code: "legend_locked"`; the app then offers to spend a Super Like and retries. Without a database it fails closed in production.
+- `HttpError` and the client's `ApiError` now carry an optional `code`.
+- Legends no longer appear in Likes you.
+
+**Free plan: 10 swipes a day**
+- `FREE_SWIPES_PER_DAY = 10` (likes and passes; super likes don't count). A heads-up at 3 and 1 left, then the plans sheet. Subscribers are unlimited. The count lives on the device, so it's a nudge rather than a hard wall.
+
+**Other**
+- Matching: a few of the new characters list gaming, hiking and coffee, so those everyday interests still reach several people in the smaller deck.
+- Voices: 98 castings (retired ones included); still at most four characters per base voice.
+
+**Tests:** 79 Node tests (new `test/roster.test.js`: the 30 + 20 roster with the Legends unchanged, the six adult-work characters, retired companions still resolving, the no-selling prompt rule, 10 free swipes, the Legend lock and error codes; diversity checks scaled to 30).

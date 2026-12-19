@@ -1,12 +1,12 @@
 import './style.css';
-import { HOUSE_AGENTS } from './data/agents.js';
+import { HOUSE_AGENTS, RETIRED_AGENTS } from './data/agents.js';
 import { HANDLE_RE, TIERS, normalizeHandle } from './lib/networks.js';
 import { api, ApiError } from './lib/api.js';
 import * as chain from './lib/chain.js';
 import { createBilling } from './billing.js';
 import * as voice from './voice.js';
 import { createCalls } from './call.js';
-import { DEPLOY_CREDITS, DISTRESS_RE, MAX_COMPANIONS, TIP_TIERS } from './lib/plans.js';
+import { DEPLOY_CREDITS, DISTRESS_RE, FREE_SWIPES_PER_DAY, MAX_COMPANIONS, TIP_TIERS } from './lib/plans.js';
 import { PERSONA_LIMITS, STUDIO_VOICES, STYLE_CHOICES, TRAITS, cleanPersona } from './lib/persona.js';
 import { DECLINE_COOLDOWN_MS, commonGround, decideLike } from './lib/matching.js';
 import * as K from './keys.js';
@@ -225,7 +225,8 @@ function getPoolAgents() {
   return ui.genderFilter === 'all' ? ordered : ordered.filter((a) => a.gender === ui.genderFilter);
 }
 
-const findAgent = (id) => getAllVisibleAgents().find((a) => a.id === id) || null;
+// Retired companions never show in discovery, but chats people already have with them keep working.
+const findAgent = (id) => getAllVisibleAgents().find((a) => a.id === id) || RETIRED_AGENTS.find((a) => a.id === id) || null;
 
 /** What the API needs to know about an agent (house agents are resolved server-side). */
 function personaFor(a) {
@@ -1094,7 +1095,7 @@ function cardHeader(a) {
         <h2 class="text-[30px] font-extrabold tracking-tight leading-none drop-shadow-lg">${escapeHtml(firstName(a))} <span class="font-medium text-white/80">${Number(a.age)}</span></h2>
         <div class="flex items-center gap-1.5 mt-1.5 text-[11px] text-white/70 font-medium">
           <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-400 text-[9px] text-white font-black">✓</span>
-          <span class="truncate">${a.legend ? `AI legend · ${escapeHtml(a.era)}` : `${a.house ? 'AI companion' : 'Your companion'} · ${escapeHtml(a.gender)}`}</span>
+          <span class="truncate">${a.legend ? `AI legend · ⭐ Super Like to talk · ${escapeHtml(a.era)}` : `${a.house ? 'AI companion' : 'Your companion'} · ${escapeHtml(a.gender)}`}</span>
         </div>
       </div>${ring}
     </div>`;
@@ -1307,8 +1308,17 @@ function ensureVault() {
 function triggerSwipe(dir, { vx = 0, dy = 0, fromDrag = false } = {}) {
   const list = getPoolAgents();
   if (!list.length || triggerSwipe.busy) return;
-  triggerSwipe.busy = true;
   const agent = list[ui.cardIdx % list.length];
+  // Legends can't be liked: they unlock with a super like.
+  if (dir === 'right' && agent.legend && !getVault()?.matches.includes(agent.id)) {
+    resetCard();
+    return showToast(`${firstName(agent)} is a Legend ⭐ Swipe up or tap the star to Super Like and start talking`);
+  }
+  if (!useSwipe()) {
+    resetCard();
+    return billing.openPlansModal('plans', `That's your ${FREE_SWIPES_PER_DAY} free swipes for today. Subscribe for unlimited swiping, or come back tomorrow.`);
+  }
+  triggerSwipe.busy = true;
   const card = $('activeCard');
   const sign = dir === 'right' ? 1 : -1;
   if (card) {
@@ -1332,6 +1342,28 @@ function triggerSwipe(dir, { vx = 0, dy = 0, fromDrag = false } = {}) {
     renderCard({ enter: true });
     triggerSwipe.busy = false;
   }, 260);
+}
+
+/**
+ * Free plan: FREE_SWIPES_PER_DAY swipes (likes and passes) a day, counted on this device.
+ * Returns false when today's are used up. Subscribers and super likes are never limited.
+ */
+function useSwipe() {
+  const v = getVault();
+  if (!v) return true;
+  const plan = billing.state.status?.plan;
+  if (plan && plan !== 'free') return true;
+  const day = new Date().toISOString().slice(0, 10);
+  if (v.swipes?.day !== day) v.swipes = { day, n: 0 };
+  if (v.swipes.n >= FREE_SWIPES_PER_DAY) {
+    if (!plan) billing.refreshStatus().catch(() => {}); // plan not loaded yet: check, in case they subscribe
+    return false;
+  }
+  v.swipes.n++;
+  saveAppData();
+  const left = FREE_SWIPES_PER_DAY - v.swipes.n;
+  if (left === 3 || left === 1) setTimeout(() => showToast(`${left} free swipe${left === 1 ? '' : 's'} left today`), 450);
+  return true;
 }
 
 function rewindCard() {
@@ -1483,7 +1515,7 @@ function seedLikes({ first = false } = {}) {
   const taken = new Set([...v.matches, ...v.likedYou.map((l) => l.id), ...(v.pending || []).map((x) => x.id), ...(v.passed || []), ...(v.declined || []).map((d) => d.id)]);
   // Only companions who share something with the user like them first.
   const common = (a) => commonGround(a, { interests: p.interests || [], about: p.about || '' }).length;
-  const pool = HOUSE_AGENTS.filter((a) => !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show) && common(a) > 0);
+  const pool = HOUSE_AGENTS.filter((a) => !a.legend && !taken.has(a.id) && (!p.show || p.show === 'all' || a.gender === p.show) && common(a) > 0);
   // More in common and bolder characters are likelier to make the first move.
   const weight = (a) => common(a) * 2 + Math.max(0, a.persona?.traits?.confidence || 0) + Math.max(0, a.persona?.traits?.flirt || 0);
   const count = first ? (pace === 'pursued' ? 2 : 1) : 1;
@@ -1583,6 +1615,24 @@ function onSwipeRight(agent) {
  * Free for subscribers (a few a day); otherwise 3 for $1. The server decides and charges.
  */
 let superLiking = false;
+/** Unlocks a Legend with a super like (from a chat). Matches them too if needed. True on success. */
+async function unlockLegend(agent) {
+  try {
+    await billing.ensureAccount();
+    const res = await api.billing({ action: 'superlike', handle: agent.handle }, sessionToken());
+    const v = getVault();
+    if (v && !v.matches.includes(agent.id)) makeMatch(agent, { superLike: true, announce: 'modal' });
+    showToast(`${firstName(agent)} unlocked ⭐`);
+    if (!res.free && Number.isFinite(res.superLikesLeft)) setTimeout(() => showToast(`${res.superLikesLeft} super like${res.superLikesLeft === 1 ? '' : 's'} left`), 1600);
+    billing.refreshStatus().catch(() => {});
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 402) billing.buySuperLikes(`${err.message} A super like unlocks ${firstName(agent)} for good.`);
+    else showToast(err instanceof ApiError ? err.message : 'Could not unlock — try again');
+    return false;
+  }
+}
+
 async function superLikeCard() {
   const list = getPoolAgents();
   if (!list.length || superLiking || !ensureVault()) return;
@@ -2571,6 +2621,15 @@ async function triggerCompanionReply(agentId, extraNote = '', { audio = null, vo
     }
   } catch (err) {
     if (event === 'opener') return; // a missed opener just means the user says hi first
+    if (err instanceof ApiError && err.code === 'legend_locked') {
+      await appendMessage(agentId, { from: 'sys', text: err.message });
+      if (isActive()) await renderChatMessages(false);
+      const agent = findAgent(agentId);
+      if (agent && confirm(`${firstName(agent)} is a Legend. Use a Super Like to unlock them for good?`) && (await unlockLegend(agent))) {
+        setTimeout(() => triggerCompanionReply(agentId), 300);
+      }
+      return;
+    }
     if (err instanceof ApiError && err.status === 402) {
       // Free daily allowance used up. Never interrupt a hard moment with a sales screen:
       // if the conversation is emotional, leave a quiet note instead of opening plans.
