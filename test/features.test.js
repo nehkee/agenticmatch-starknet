@@ -17,11 +17,12 @@ test('tip products: valid handle, whole cents, $1–$200', () => {
   for (const h of ['', 'A', 'Nadia', 'x', 'a'.repeat(32), 'na-dia', '../x']) assert.throws(() => tipProduct(h, 5), /Unknown companion/);
 });
 
-test('tip tiers unlock at the advertised amounts', () => {
+test('tip tiers unlock at the advertised amounts, capped at Flirty', () => {
   assert.equal(tipTier(1), 0);
   assert.equal(tipTier(2.99), 0);
   for (const t of TIP_TIERS) assert.equal(tipTier(t.usd), t.tier);
-  assert.equal(tipTier(200), 3);
+  assert.equal(tipTier(200), 1);
+  assert.deepEqual(TIP_TIERS.map((t) => t.label), ['Flirty']);
 });
 
 test('companion price is fixed and the cap is sane', () => {

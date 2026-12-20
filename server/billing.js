@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { networkByChainId } from '../src/lib/networks.js';
 import { HOUSE_BY_HANDLE } from '../src/data/agents.js';
-import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, FAIR_USE_MESSAGE_CREDITS, PHOTO_CREDITS, PLANS, photoAllowanceText } from '../src/lib/plans.js';
+import { CREDIT_PACKS, DEFAULT_FREE_DAILY_MESSAGES, DISTRESS_RE, FAIR_USE_MESSAGE_CREDITS, MAX_CHAT_TIER, PHOTO_CREDITS, PLANS, photoAllowanceText } from '../src/lib/plans.js';
 import { consume, dbConfigured, getSubscription, legendUnlocked, restoreCredits, spendCredits, unlockedTierDb } from './db.js';
 import { unlockedTier } from './chain.js';
 import { clientIp, HttpError } from './http.js';
@@ -145,7 +145,7 @@ export async function chatTier(request, handle) {
     session ? unlockedTier(session, handle).catch(() => 0) : 0,
     dbConfigured() ? unlockedTierDb(accountIds(request), handle).catch(() => 0) : 0,
   ]);
-  return Math.max(0, Math.min(3, Math.max(chain, db)));
+  return Math.max(0, Math.min(MAX_CHAT_TIER, Math.max(chain, db)));
 }
 
 export const LEGEND_LOCKED_MESSAGE = 'Legends unlock with a Super Like ⭐';

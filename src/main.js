@@ -1905,6 +1905,26 @@ function renderCreatorBody(joined) {
       </div>`;
 }
 
+function openReportModal() {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  $('reportName').textContent = firstName(a);
+  $('reportDetails').value = '';
+  $('reportModal').classList.remove('hidden');
+}
+
+async function submitReport() {
+  const a = findAgent(ui.activeChatId);
+  if (!a) return;
+  try {
+    await api.intro({ list: 'report', handle: a.handle || 'custom', reason: $('reportReason').value, details: $('reportDetails').value.trim() }, sessionToken());
+    closeModal('reportModal');
+    showToast('Thanks. We got your report and will review it.');
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Try again in a moment');
+  }
+}
+
 async function joinCreatorList() {
   const name = $('creatorName').value.trim();
   if (!name) return showToast('Add the name your fans know you by');
@@ -2951,7 +2971,7 @@ function handleStudioUpload(e) {
   if (!f) return;
   if (!f.type.startsWith('image/') || f.size > 8 * 1024 * 1024) return showToast('Pick an image under 8 MB');
   const ok = confirm(
-    'Only upload artwork you own or have rights to. Do not upload photos of real people — companions can be used for adult conversations, and using someone\'s likeness without consent is not allowed.\n\nContinue?',
+    'Only upload artwork you own or have rights to. Do not upload photos of real people — companions can be used for romantic conversations, and using someone\'s likeness without consent is not allowed.\n\nContinue?',
   );
   if (!ok) return;
   const r = new FileReader();
@@ -3241,6 +3261,8 @@ Object.assign(window, {
   openIntroModal,
   toggleIntro,
   openCreatorModal,
+  openReportModal,
+  submitReport,
   joinCreatorList,
   leaveCreatorList,
   togglePush,

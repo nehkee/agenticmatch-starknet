@@ -78,10 +78,14 @@ export const TIP_MIN_USD = 1;
 export const TIP_MAX_USD = 200;
 export const TIP_PRESETS = [3, 8, 15, 25];
 /** Tip of at least `usd` unlocks chat tier `tier` (1 flirty, 2 dirty, 3 after-hours) with that companion. */
+/**
+ * The highest chemistry tier any chat can reach. Buddy & Me is safe for work: 0 = PG, 1 = Flirt.
+ * The DIRTY and AFTER-HOURS tiers were retired in Dec 2026 (Growth Pilot, phase 1).
+ */
+export const MAX_CHAT_TIER = 1;
+
 export const TIP_TIERS = [
   { usd: 3, tier: 1, label: 'Flirty' },
-  { usd: 8, tier: 2, label: 'Dirty' },
-  { usd: 15, tier: 3, label: 'After hours' },
 ];
 export const tipTier = (usd) => TIP_TIERS.reduce((t, x) => (usd >= x.usd ? x.tier : t), 0);
 /** Tips can't be paid in these (STRK is offered for subscriptions and credits only; Bitcoin can't be wallet-approved here). */

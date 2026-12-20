@@ -35,8 +35,8 @@
 | Area | What users get |
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
-| **Pool** | Swipe through 30 house companions (15 women, 15 men) plus 20 **Legends**. The companions are aged 22–47, from Lagos, London, Paris, Seville, Durban, Tokyo, Vancouver, Mumbai, Lisbon, Quezon City, Accra, Vermont, Leicester, Miami, Auckland, Las Vegas, Montreal and more: introverts and extroverts, nerds and night owls, a nurse, a librarian, a carpenter, a single dad, slow-burn types and calm confidants. Six of them work in adult entertainment (see below). Each card shows their interests, what they're looking for, love language and daily life. The other 48 companions from earlier versions are retired from discovery: they never appear in the deck or in Likes you again, but chats people already have with them keep working. |
-| **Adult-work characters** | Three women and three men, all 26–31, whose job is in adult entertainment: Valentina (a Miami OnlyFans creator), Jasmine (a London adult content creator and cam model), Ruby (an Auckland sex worker, where it's decriminalised), Dante (a Las Vegas male revue dancer), Jaxon (a London male stripper on the hen-party circuit) and André (a Montreal exotic dancer and pole-fitness coach). They talk about the work openly and without shame, but they're fictional and **never promote, sell, price or arrange anything real** (no links, usernames, subscriptions, content, bookings, meetups or payments). Their job doesn't change the chemistry tier: flirting and explicitness follow the same tier rules as everyone else, and they have their own boundaries. Their portraits are clothed and everyday. Keep them out of paid ads: app stores, payment processors and ad networks restrict adult content. |
+| **Pool** | Swipe through 30 house companions (15 women, 15 men) plus 20 **Legends**. The companions are aged 22–47, from Lagos, London, Paris, Seville, Durban, Tokyo, Vancouver, Mumbai, Lisbon, Quezon City, Accra, Vermont, Leicester, Dublin, Seoul and more: introverts and extroverts, nerds and night owls, a nurse, a librarian, a carpenter, a single dad, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. The other 48 companions from earlier versions are retired from discovery: they never appear in the deck or in Likes you again, but chats people already have with them keep working. |
+| **Safe for work** | Chats go from friendly (PG) up to **Flirty, never explicit**: `MAX_CHAT_TIER = 1`, enforced in the server prompt builders, in `chatTier()` and in the database (`am_unlocked` returns at most 1). The six adult-entertainment characters added in Dec 2026 were retired the same month (Growth Pilot, phase 1); old chats with them still open and still follow the no-selling rule. |
 | **Matching** | Swiping right is a **like, not a match**, and you only match with companions who **share your interests** (from your interests list, or topics in what you wrote about yourself). Everyday interests count: "cooking" finds the companion who slow-cooks ragù, "music" finds synths, vinyl and jazz. Your profile has tap-to-pick interests and tells you live how many companions share them. No common ground means no match, ever; the card shows "✨ You both like …" when there is. With common ground, each companion decides from how much you share and their personality; roughly a third to two thirds of likes come back, most answers arrive minutes later, and a "no" is never announced. A few companions with shared interests **like you first** ("💘 Liked you": 2 a day if you want to be pursued, otherwise 1). After a few misses in a row the odds go up. If you haven't added interests yet, swiping right asks you to. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Free swipes** | The free plan gets **10 swipes a day** (likes and passes; super likes don't count). You get a heads-up at 3 and 1 left; after that the plans sheet opens and swiping resumes the next day. Subscribers swipe without limit. The count is kept on the device, so it's a nudge, not a hard wall. |
 | **Super likes ⭐** | Tap the ⭐ (or **swipe the card up**) to skip the wait: the companion matches and texts you straight away, shared interests or not. **Subscribers get 5 free a day**; after that, or on the free plan, **3 super likes cost $1** (sold as 99 credits, 33 per super like, through the usual checkout). |
@@ -52,18 +52,20 @@
 | **Any language** | Write or speak to a companion in Italian, Mandarin, Spanish, Yoruba or anything else and they reply in that language, by text, voice note or on a call, as the same person. New matches open in the language your phone is set to. |
 | **Reactions** | Long-press or right-click a message for ❤️ 😂 😮 😢 🔥 👍, Reply and Copy. Double-tap to ❤️, swipe right to reply. Companions sometimes react to your messages too. |
 | **Photos** | Companions send an illustrated "photo" only when you ask for one. Each photo counts toward your plan's daily allowance (Buddy 1, Companion 4); extra ones are 10 credits. Made with Gemini's Lite image model (about half the cost), falling back to the full model if the key can't use it. |
-| **Tips** | A 🎁 button in every chat. Pick an amount ($3 / $8 / $15 / $25 or custom, $1–$200) and approve the payment in your wallet. $3 unlocks Flirty chats with that companion, $8 Dirty, $15 After hours. Card payments come later. |
+| **Tips** | A 🎁 button in every chat. Pick an amount ($3 / $8 / $15 / $25 or custom, $1–$200) and approve the payment in your wallet. $3 or more unlocks Flirty chats with that companion; larger amounts are a bigger thank-you (there is nothing past Flirty). Card payments come later. |
 | **Texting first** | Companions can send a follow-up later ("how did the exam go??"), delivered as a push notification. At most 3 a day, never 23:00–08:00, encrypted so the server can't read it. Off until the user allows it. |
 | **Sync** | Signed-in users can turn on sync to keep chats, memories and companions on all their devices, end-to-end encrypted with a recovery code (or, for EVM wallets, a wallet signature). |
 | **Studio** | Create up to 5 of your own companions for **300 credits each** (signed-in users). A guided personality description with an ✨ Improve-with-AI rewrite, 9 temperament dials, texting style, relationship, love language, interests, daily life and a choice of 6 voices plus an optional accent. |
 | **Subscriptions** | Free, Buddy ($3.99) or Companion ($6.99) per 30 days, paid in STRK, ETH, USDC, USDT, SOL or BTC. The subscription checkout is the only place STRK appears. Subscribers get a **gold ★ subscriber badge** on their plan button. It is not a verification mark: the blue ✓ is reserved for creators who prove their identity. |
-| **Creators (coming soon)** | A waitlist for the creator program: deploy an AI version of yourself with your own face and voice, let fans chat with it any time, and **keep 100% of your tips** (no platform cut; only payment-network fees). Creators who prove their identity get the blue ✓ Verified check so nobody can impersonate them. Open it from the Studio tab ("Creators: deploy yourself") or the account menu ("🎙️ Become a creator"). Joining needs sign-in, a stage name, an optional social handle, a broad audience band and a tick confirming you're 18+ and the face and voice are your own. **Not live yet:** joining doesn't verify anyone or create anything, and today's Studio companions are still private and tips still go to the platform. |
+| **Creators (coming soon)** | A waitlist for the creator program: deploy an AI version of yourself with your own face and voice, let fans chat with it any time, and **founding creators keep 100% of their tips for their first 90 days, then 90%** (only payment-network fees on top). Creators who prove their identity get the blue ✓ Verified check so nobody can impersonate them. Open it from the Studio tab ("Creators: deploy yourself") or the account menu ("🎙️ Become a creator"). Joining needs sign-in, a stage name, an optional social handle, a broad audience band and a tick confirming you're 18+ and the face and voice are your own. **Not live yet:** joining doesn't verify anyone or create anything, and today's Studio companions are still private and tips still go to the platform. |
 
 **Every companion is a distinct person.** Each house companion has a hand-written personality (9 temperament dials, texting habits, message length, emoji use, relationship style, love language, interests and daily life) that the server turns into how they talk, so a shy librarian and a blunt chef text completely differently.
 
 **Every companion has their own voice.** Each one has a cast base voice plus a fixed accent and manner (e.g. "warm Nigerian-British accent, confident, quick laugh"), used for both voice notes and calls (`src/data/voices.js`).
 
-The app is **18+ only**. An age gate is shown on first visit, and every character is a fictional adult AI.
+The app is **18+ only**. An age gate is shown on first visit ("friendship and romantic conversation", chats stay non-explicit), and every character is a fictional adult AI. The gate and the account menu link to the [Terms](public/terms.html), [Privacy Policy](public/privacy.html) (it discloses that messages are processed by Google Gemini) and [Community Guidelines](public/guidelines.html). Every chat has a **⚑ Report** link under the companion's name, and the Guidelines page has a takedown and privacy-request form; both are stored in Supabase `reports` (via `/api/intro`, `list: 'report'`), never with chat content. These pages are drafts pending legal review.
+
+Growth plan, phases and deadlines: see **[GROWTH_PILOT.md](GROWTH_PILOT.md)**.
 
 ---
 
@@ -90,7 +92,7 @@ Key ideas:
 
 - **The Gemini key never reaches the browser.** All AI calls go through `/api/*`. Prompts are built on the server, so users can't rewrite the rules.
 - **Paid things are enforced server-side.**
-  - The chat tier is the higher of what the user unlocked with tips (Supabase `unlocks`, written only when a verified tip payment is claimed) and the older on-chain tier from the contract. The client's claimed tier is never used.
+  - The chat tier is the higher of what the user unlocked with tips (Supabase `unlocks`, written only when a verified tip payment is claimed) and the older on-chain tier from the contract. The client's claimed tier is never used. Whatever the source, it is capped at Flirt (`MAX_CHAT_TIER`).
   - Creating a companion spends credits on the server before the companion is saved.
   - Subscriptions and daily photo/message limits live in Supabase and are checked on every request.
 - **Payments are verified on-chain.**
@@ -343,7 +345,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
   - Crisis messages get genuine care and a pointer to help.
   - A companion never claims to be human when sincerely asked.
   - Companions never ask for money, keys or passwords.
-- **Chat tiers.** Flirty, Dirty and After-hours are unlocked by tips, verified by the server, never taken from the client.
+- **Chat tiers.** PG by default; Flirty is unlocked by a $3+ tip, verified by the server, never taken from the client. Nothing goes past Flirty (the Dirty and After-hours tiers were removed in Dec 2026).
 - **Studio companions** follow the user's description, dials and style choices, but the safety rules above always win. Everything from the Studio is re-validated and length-limited on the server.
 - **Texting first.** When it fits, a reply can include a planned follow-up. The app schedules it (encrypted), cancels it if the user writes first, and never sends one at night.
 
@@ -370,7 +372,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 82 Node tests
+npm test                         # 85 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
@@ -397,10 +399,11 @@ What the tests cover:
 - **Prompt caching:** the system prompt stays identical across time, news, memories and reply mode, and its shared rules are the same for every companion; the per-message note can't be forged from the chat.
 - **Matching:** profile and pace reach the prompt; openers only for a new match.
 - **Creator waitlist:** stage name and handle are cleaned and length-limited; joining needs an explicit 18+/own-likeness tick; the modal says "coming soon" and "not live yet"; subscribers get the gold star, never the blue check.
-- **Roster:** 30 companions plus the same 20 Legends; six adult-work characters, all adults, whose prompt forbids selling anything real; retired companions still resolve; 10 free swipes; only Legends are locked behind a Super Like, and the lock fails closed in production.
+- **Roster:** 30 companions plus the same 20 Legends; the six adult-work characters are retired (none left in the deck) and their prompt still forbids selling anything real; retired companions still resolve; 10 free swipes; only Legends are locked behind a Super Like, and the lock fails closed in production.
 - **Likes:** a right swipe is not an automatic match; shared interests raise the odds; a losing streak gets a boost; a "no" is never instant.
 - **Voice and language:** explicit "send a voice note" / "just text" asks (in several languages), no endless voice-note runs, the prompt asks for detailed notes and the user's language; generated speech has the trailing noise trimmed, is resampled cleanly and fades out.
 - **Slang:** at most one Gen-Z word ("ngl", "fr", "lowkey"…) per reply, none repeated from recent replies.
+- **Safe for work and reports:** every tier above Flirt reaching the prompt is clamped to FLIRT (chats and calls); only a $3 Flirty tip tier exists; reports are cleaned and limited to known reasons; legal pages exist, disclose Gemini and are linked from the age gate.
 - **Tips, Studio, sync and push:** tip amounts and handles, tier thresholds, persona clamping (client and server), synced-message sanitising, quiet hours.
 - **Contract:** every action the app sends matches the contract's interface.
 - **Contract rules (Cairo tests):** identity and agent limits, tier minimums, private companions, fees, withdrawals, pause, ownership.
@@ -434,7 +437,7 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **Phones in a normal browser can't connect a wallet directly yet.** Today they're sent to the wallet's app via the "Open in …" buttons; WalletConnect would add direct pairing.
 - **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.
 - **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
-- **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Most card processors restrict adult-content apps.
+- **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Now that chats are capped at Flirty, card processors (Paystack, Stripe) are an option.
 
 ---
 
@@ -463,7 +466,7 @@ The plan for "Meet someone real" without building a second app or breaking the p
 1. **On-device compatibility card.** The user's phone writes a short card from their profile and what they've chosen to share with companions (interests, values, communication style, what they're looking for). The user reads and edits it; nothing is used until they approve it. Chats never leave the device.
 2. **Matching on cards only.** Approved cards are compared on the server; the best mutual fits are suggested to both people, who each see why.
 3. **Both say yes, then chat in the same Chats tab**, end-to-end encrypted between the two phones, with block and report.
-4. **Safety before launch:** identity and age verification, moderation and reporting, and a hard wall between explicit AI chat and real introductions.
+4. **Safety before launch:** identity and age verification, moderation and reporting, and a hard wall between AI chat and real introductions.
 
 The opt-in list (`intro_waitlist`) measures demand first.
 

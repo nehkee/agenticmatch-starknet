@@ -60,7 +60,7 @@ test('prompts: tier text depends only on the tier argument', () => {
   const ctx = sanitizeContext({ memories: ['likes jazz'] });
   assert.match(buildCompanionPrompt(a, ctx, 0), /Chemistry tier: PG/);
   assert.doesNotMatch(buildCompanionPrompt(a, ctx, 0), /explicit consensual adult roleplay is allowed/);
-  assert.match(buildCompanionPrompt(a, ctx, 3), /Chemistry tier: SEXT/);
+  assert.match(buildCompanionPrompt(a, ctx, 3), /Chemistry tier: FLIRT/); // capped (Dec 2026: safe for work)
   for (const t of [0, 3]) assert.match(buildCompanionPrompt(a, ctx, t), /Never roleplay as, describe, or sexualize anyone under 18/);
 });
 

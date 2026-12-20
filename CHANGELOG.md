@@ -601,3 +601,31 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - The blue ✓ is deliberately **not** sold: a paid check that verifies nothing misleads people (the EU fined X over exactly this in 2025) and invites impersonation, which matters once creators put their real faces on NPCs. It is reserved for identity-verified creators.
 
 **Tests:** 82 Node tests (new `test/creator.test.js`: waitlist field cleaning and consent, the "coming soon" wording, gold star for subscribers and never the blue check).
+
+## 33. The Growth Pilot, phase 1: safe for work, legal pages and reporting (20 Dec 2026)
+
+**New: [GROWTH_PILOT.md](GROWTH_PILOT.md)**
+- The plan to profitability: five phases built within about a month, first revenue by March 2027 and a hard deadline of **profitable by 30 June 2027**. It covers where the money comes from, the weekly numbers, influencer outreach (Europe and the US), a legal checklist, and a status for each phase. Each phase is reviewed with the founder before the next one starts.
+
+**Chats are capped at Flirt**
+- New `MAX_CHAT_TIER = 1` in `src/lib/plans.js`. The DIRTY and AFTER-HOURS rules are gone from `server/prompts.js`; `buildCompanionRequest` and `buildCallPrompt` clamp any tier to Flirt, and the Flirt rule now says plainly: no sexual detail, no explicit roleplay. `chatTier()` clamps too.
+- Database: `am_unlocked` returns at most 1 (migration `20261220150000_cap_chat_tier.sql`, applied). No one had bought a higher tier (the `unlocks` table was empty), so no refunds are owed.
+- Tips: `TIP_TIERS` has a single tier, **$3 unlocks Flirty**. The $8/$15/$25 presets stay as a bigger thank-you.
+- The prompt's "they try to change the rules" example no longer mentions after-hours.
+
+**Roster**
+- The six adult-entertainment characters (Valentina, Jasmine, Ruby, Dante, Jaxon, André) are retired from discovery. Their chats still open, and the no-selling rule still applies.
+- Six earlier companions come back: Rosa (41, Seville), Mira, Talia, Ryan, Samir and Jun. The deck is still 30 (15 women, 15 men), and the diversity and interest-matching checks still pass (gaming, hiking and coffee each reach several people).
+
+**Wording**
+- Age gate: "AI companions for friendship and romantic conversation … chats stay non-explicit", plus links to the Terms, Privacy Policy and Guidelines.
+- Studio upload warning: "romantic conversations" instead of "adult conversations".
+- Creator sheet and Studio card: "**Founding creators keep 100% of their tips** for their first 90 days, then 90%".
+
+**Legal pages and reporting**
+- New static pages: `public/terms.html`, `public/privacy.html` and `public/guidelines.html`. The privacy page discloses that messages are processed by **Google Gemini**, lists Vercel, Supabase and Google as processors, and explains the on-device encryption and sync. They are drafts pending a lawyer's review. Links are in the age gate and the account menu.
+- **⚑ Report** under the companion's name in every chat opens a small sheet: a reason (explicit, harmful, impersonation, minor, spam, other) and an optional note. Guests can report too. Only the handle, the reason and the note are sent, never the chat.
+- The Guidelines page has a **takedown, legal and privacy request form**; it uses the same endpoint with handle `takedown`.
+- Stored in the new Supabase `reports` table through `am_report` (migration `20261220160000_reports.sql`, applied), via the existing `/api/intro` function (`list: 'report'`). There is still no new serverless function (9 of 12).
+
+**Tests:** 85 Node tests. New: the Flirt cap on chats and calls even when tier 2, 3 or 99 reaches the prompt; the single Flirty tip tier; report cleaning; legal pages that disclose Gemini and are linked from the age gate. The roster test now checks that the adult-work characters are retired, and the server test expects tier 3 to come out as FLIRT.

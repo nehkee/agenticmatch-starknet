@@ -32,7 +32,8 @@ test('creator program is labelled as coming soon, and the blue check means verif
   const modal = html.slice(html.indexOf('id="creatorModal"'), html.indexOf('id="ageGate"'));
   assert.match(modal, /Coming soon/);
   assert.match(modal, /Not live yet/);
-  assert.match(modal, /100% of your tips/);
+  assert.match(modal, /Founding creators keep 100% of their tips/);
+  assert.match(modal, /first 90 days, then 90%/);
   assert.match(modal, /prove their identity/);
   // Subscribers get the gold star, never the blue check.
   assert.match(billingSrc, /sub-badge/);

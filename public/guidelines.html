@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Community Guidelines · Buddy &amp; Me</title>
+<link rel="icon" href="/favicon.svg" />
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0a12; color: #e2e8f0; font: 15px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 32px 0 8px; color: #fda4af; }
+  a { color: #fda4af; }
+  .meta { color: #94a3b8; font-size: 13px; margin-bottom: 24px; }
+  .note { background: #ffffff0d; border: 1px solid #ffffff1a; border-radius: 16px; padding: 12px 16px; font-size: 14px; }
+  nav { font-size: 13px; margin-bottom: 24px; }
+  nav a { margin-right: 12px; }
+  li { margin: 4px 0; }
+  input, select, textarea, button { font: inherit; }
+  input, select, textarea { width: 100%; box-sizing: border-box; background: #ffffff0d; color: inherit; border: 1px solid #ffffff26; border-radius: 12px; padding: 8px 12px; margin: 4px 0 10px; }
+  button { background: #fb7185; color: #fff; border: 0; border-radius: 14px; padding: 10px 18px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="/">← Buddy &amp; Me</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/guidelines.html">Guidelines</a></nav>
+<h1>Community Guidelines</h1>
+<p class="meta">Last updated 20 December 2026. Draft pending legal review.</p>
+
+<p class="note">Buddy &amp; Me is for warm, fun, flirty-at-most conversation with AI characters. These rules apply to users, to the companions you design in the Studio, and to the AI itself.</p>
+
+<h2>Always</h2>
+<ul>
+<li>You're an adult (18+). Companions are fictional adults.</li>
+<li>Every companion is clearly an AI. If you sincerely ask, it won't claim to be human.</li>
+</ul>
+
+<h2>Never</h2>
+<ul>
+<li><b>Sexual or explicit content.</b> Chats can be romantic and flirty, never sexual.</li>
+<li><b>Anything involving minors</b> in a romantic or sexual way, or any attempt to make a companion younger than 18.</li>
+<li><b>Real people's likeness without consent.</b> Don't upload photos of real people or build companions that impersonate them.</li>
+<li><b>Hate, harassment, threats or violence</b>, or encouraging self-harm.</li>
+<li><b>Selling or advertising</b>: links, usernames, off-platform services or payments.</li>
+<li><b>Illegal activity</b>, scams, or asking a companion for help with crimes.</li>
+<li><b>Abuse of the service</b>: bots, scraping, overloading or attempts to bypass limits.</li>
+</ul>
+
+<h2>Wellbeing</h2>
+<p>If a conversation turns to self-harm or danger, companions step out of character to respond with care and point to real help. Please reach out to local emergency services or a crisis line if you need to.</p>
+
+<h2>Reporting</h2>
+<p>In any chat, tap <b>⚑ Report</b> under the companion's name. You don't need to be signed in. Only the companion, the reason and your note are sent, never your chat. We review every report by hand and may remove companions, change behaviour or close accounts.</p>
+
+<h2 id="contact">Takedown, legal and privacy requests</h2>
+<p>If a companion uses your likeness, infringes your rights, or you want to make a privacy request (access, export, deletion), send it here. Include how we can reach you (an email address or social handle).</p>
+<form id="contactForm">
+  <label for="cKind">Type of request</label>
+  <select id="cKind">
+    <option value="impersonation">My likeness or identity is being used</option>
+    <option value="other">Copyright or other legal request</option>
+    <option value="other">Privacy request (access, export, delete)</option>
+    <option value="other">Something else</option>
+  </select>
+  <label for="cText">Details and how to reach you</label>
+  <textarea id="cText" rows="5" maxlength="480" required></textarea>
+  <button type="submit">Send</button>
+  <p id="cDone" class="meta" hidden></p>
+</form>
+<script>
+  document.getElementById('contactForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const kind = document.getElementById('cKind');
+    const label = kind.options[kind.selectedIndex].text;
+    const out = document.getElementById('cDone');
+    try {
+      const r = await fetch('/api/intro', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ list: 'report', handle: 'takedown', reason: kind.value, details: ('[' + label + '] ' + document.getElementById('cText').value).slice(0, 500) }) });
+      if (!r.ok) throw new Error();
+      out.textContent = 'Thanks. We received your request and will get back to you.';
+      e.target.reset();
+    } catch {
+      out.textContent = 'That did not go through. Please try again in a moment.';
+    }
+    out.hidden = false;
+  });
+</script>
+</main>
+</body>
+</html>
