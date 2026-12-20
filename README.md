@@ -376,7 +376,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 92 Node tests
+npm test                         # 93 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 

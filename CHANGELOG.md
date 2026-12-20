@@ -654,4 +654,7 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - Activity comes from the existing `usage_daily` message counters (accounts only, not IP rows).
 - Database: migration `20261221120000_spaces_discovery.sql` (applied) adds `agent_daily`, `ref_events` and `am_bump_agent`, `am_trending`, `am_ref` and `am_stats`, all behind `DB_API_SECRET`. `STATS_KEY` is set in Vercel's production environment.
 
-**Tests:** 92 Node tests. New `test/spaces.test.js` covers the space split, a category for every Legend, New and Trending ordering, search, link and referral cleaning, the profile page (preview tags, forwarding, escaping, retired handles refused) and the app wiring.
+**Fix**
+- When Google's prepaid credits for the project run out, Gemini answers 402. The app used to show users "AI provider error"; now they see "Companions are taking a short break. Please try again in a little while." It comes back as a 503, so it is never mistaken for a payment prompt.
+
+**Tests:** 93 Node tests. New `test/spaces.test.js` covers the space split, a category for every Legend, New and Trending ordering, search, link and referral cleaning, the profile page (preview tags, forwarding, escaping, retired handles refused) and the app wiring, plus the out-of-credits message.

@@ -73,3 +73,19 @@ test('app wiring: /@ rewrite, space switcher, browse sheet, stats page', () => {
   const fns = readFileSync('vercel.json', 'utf8');
   assert.ok(fns.includes('api/*.js'));
 });
+
+test('gemini: out-of-credits (402) becomes a friendly 503, never a payment prompt for the user', async () => {
+  const { generateText } = await import('../server/gemini.js');
+  const saved = { fetch: globalThis.fetch, key: process.env.GEMINI_API_KEY, err: console.error };
+  process.env.GEMINI_API_KEY = 'test-key';
+  globalThis.fetch = async () => new Response('{"error":{"code":402}}', { status: 402 });
+  console.error = () => {};
+  try {
+    await assert.rejects(generateText('sys', [{ role: 'user', parts: [{ text: 'hi' }] }]), (e) => e.status === 503 && /short break/.test(e.message));
+  } finally {
+    globalThis.fetch = saved.fetch;
+    console.error = saved.err;
+    if (saved.key === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = saved.key;
+  }
+});

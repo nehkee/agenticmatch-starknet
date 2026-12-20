@@ -29,6 +29,9 @@ async function call(model, body, attempt = 0) {
       return call(model, body, attempt + 1);
     }
     if (res.status === 429) throw new HttpError(429, 'AI quota reached — try again later');
+    // 402: the Google project's prepaid credits ran out. That's ours to fix, never the user's, so it
+    // must not look like a payment request (the app treats 402 from our API as "buy something").
+    if (res.status === 402) throw new HttpError(503, 'Companions are taking a short break. Please try again in a little while.');
     const err = new HttpError(502, 'AI provider error');
     err.upstreamStatus = res.status;
     throw err;
