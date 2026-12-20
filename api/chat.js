@@ -11,7 +11,7 @@ import {
 import { accountIds, chargeMessage, chatTier, entitlement, requireLegendUnlock } from '../server/billing.js';
 import { IMAGE_REQUEST_RE, photoAllowanceText } from '../src/lib/plans.js';
 import { PERSONA_LIMITS } from '../src/lib/persona.js';
-import { dbConfigured, rateOk } from '../server/db.js';
+import { bumpAgent, dbConfigured, rateOk } from '../server/db.js';
 import { chooseMedium, recentReplyMedia, userVoiceStreak, voicePreference } from '../server/medium.js';
 import { worldContext } from '../server/knowledge.js';
 
@@ -292,5 +292,6 @@ export const POST = withErrors(async (request) => {
   if (!voice) reply.bubbles = humanizeBubbles(reply.bubbles, style);
   if (reply.follow_up) reply.follow_up.text = humanizeBubbles([reply.follow_up.text], style)[0] || null;
   if (!reply.follow_up?.text) reply.follow_up = null;
+  if (agent.house && dbConfigured()) await bumpAgent(agent.handle).catch(() => {}); // anonymous count for Trending
   return json({ ...reply, style, voice, tier, imageNote, plan: ent.plan.id });
 });

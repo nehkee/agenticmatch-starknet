@@ -14,6 +14,7 @@ import { accountIdFromSession, createSync } from './sync.js';
 import { createNudges, pushSupported } from './nudges.js';
 import { buildSignInTypedData } from './lib/siws.js';
 import { createReplyQueue } from './lib/replyQueue.js';
+import { SPACES, SPACE_IDS, categoriesFor, cleanRef, newest, profileLink, searchAgents, spaceOf, trending } from './data/spaces.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -131,6 +132,8 @@ let appData = {
 
 const ui = {
   tab: 'pool',
+  space: 'companions', // Growth Pilot, phase 2: companions | legends | people
+  browseTab: 'trending',
   genderFilter: 'all',
   deckOrder: HOUSE_AGENTS.map((a) => a.id),
   cardIdx: 0,
@@ -222,7 +225,8 @@ function getPoolAgents() {
   const ordered = [];
   ui.deckOrder.forEach((id) => byId[id] && ordered.push(byId[id]));
   all.forEach((a) => !ordered.includes(a) && ordered.unshift(a));
-  return ui.genderFilter === 'all' ? ordered : ordered.filter((a) => a.gender === ui.genderFilter);
+  const inSpace = ordered.filter((a) => spaceOf(a) === ui.space);
+  return ui.genderFilter === 'all' ? inSpace : inSpace.filter((a) => a.gender === ui.genderFilter);
 }
 
 // Retired companions never show in discovery, but chats people already have with them keep working.
@@ -672,6 +676,7 @@ async function pushPromptYes() {
 
 /** Runs after any successful sign-in. */
 function afterSignIn() {
+  reportRefSignup();
   nudges.refreshDeviceKey().catch(() => {});
   nudges.processInbox().then((n) => n && onNewNudges());
   if (sync.enabled()) sync.start();
@@ -976,6 +981,182 @@ function checkGuestExpiry() {
       showToast('24h guest session expired & wiped');
     } else updateHeaderUI();
   }
+}
+
+// ==================== SPACES & BROWSE (Growth Pilot, phase 2) ====================
+const SPACE_KEY = 'bm_space';
+const FOLLOW_KEY = 'bm_following';
+const REF_KEY = 'bm_ref';
+const REF_SENT_KEY = 'bm_ref_sent';
+
+function setSpace(space, { quiet = false } = {}) {
+  if (!SPACE_IDS.includes(space)) space = 'companions';
+  ui.space = space;
+  storage.set(SPACE_KEY, space);
+  document.querySelectorAll('.space-btn').forEach((b) => {
+    const on = b.dataset.space === space;
+    b.classList.toggle('bg-coral', on);
+    b.classList.toggle('text-white', on);
+    b.classList.toggle('text-slate-300', !on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  const people = space === 'people';
+  $('peoplePanel')?.classList.toggle('hidden', !people);
+  if ($('poolDeck')) $('poolDeck').style.display = people ? 'none' : '';
+  ui.cardIdx = 0;
+  ui.cardSlide = 0;
+  if (!people) renderCard();
+  if (!quiet && space === 'legends') showToast('Legends: figures from history. One Super Like unlocks a conversation.');
+}
+
+const following = () => {
+  try {
+    const list = JSON.parse(storage.get(FOLLOW_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((h) => typeof h === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+function toggleFollow(id, ev) {
+  ev?.stopPropagation();
+  const list = following();
+  const on = list.includes(id);
+  storage.set(FOLLOW_KEY, JSON.stringify(on ? list.filter((h) => h !== id) : [id, ...list].slice(0, 200)));
+  const a = findAgent(id);
+  showToast(on ? `Unfollowed ${firstName(a || { name: id })}` : `Following ${firstName(a || { name: id })} ☆`);
+  renderBrowse();
+}
+
+async function shareAgent(id, ev) {
+  ev?.stopPropagation();
+  const a = findAgent(id);
+  if (!a?.house) return showToast('Only Buddy & Me characters have a public link');
+  const link = profileLink(location.origin, a.handle);
+  try {
+    if (navigator.share) await navigator.share({ title: `${a.name} on Buddy & Me`, url: link });
+    else {
+      await navigator.clipboard.writeText(link);
+      showToast('Link copied: ' + link.replace(/^https?:\/\//, ''));
+    }
+  } catch {}
+}
+
+let trendingCache = { at: 0, counts: {} };
+async function loadTrending() {
+  if (Date.now() - trendingCache.at < 5 * 60_000) return trendingCache.counts;
+  try {
+    const r = await fetch('/api/discover?trending=1');
+    const d = await r.json();
+    trendingCache = { at: Date.now(), counts: d.counts || {} };
+  } catch {
+    trendingCache = { at: Date.now(), counts: {} };
+  }
+  return trendingCache.counts;
+}
+
+function openBrowse(tab) {
+  if (tab) ui.browseTab = tab;
+  $('browseModal').classList.remove('hidden');
+  setBrowseTab(ui.browseTab);
+}
+
+function setBrowseTab(tab) {
+  ui.browseTab = tab;
+  document.querySelectorAll('.btab').forEach((b) => {
+    const on = b.dataset.btab === tab;
+    b.className = `btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap ${on ? 'bg-coral text-white' : 'bg-white/[0.06] text-slate-300'}`;
+  });
+  $('browseSearch').classList.toggle('hidden', tab !== 'search');
+  if (tab === 'search') setTimeout(() => $('browseSearch').focus(), 50);
+  renderBrowse();
+}
+
+function browseTile(a) {
+  const followed = following().includes(a.id);
+  const sub = a.legend ? a.era : `${a.age} · ${a.house ? 'AI companion' : 'Your companion'}`;
+  return `<div role="button" tabindex="0" onclick="openFromBrowse('${a.id}')" class="relative rounded-2xl overflow-hidden bg-surface aspect-[3/4] cursor-pointer">
+    ${imgTag(a.photo, a.name, 'w-full h-full object-cover')}
+    <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"></div>
+    <div class="absolute top-1.5 right-1.5 flex gap-1">
+      ${a.house ? `<button onclick="shareAgent('${a.id}', event)" aria-label="Share ${escapeHtml(a.name)}" class="w-7 h-7 rounded-full bg-black/50 backdrop-blur text-[12px]">🔗</button>` : ''}
+      <button onclick="toggleFollow('${a.id}', event)" aria-label="${followed ? 'Unfollow' : 'Follow'} ${escapeHtml(a.name)}" class="w-7 h-7 rounded-full bg-black/50 backdrop-blur text-[13px] ${followed ? 'text-amber-300' : 'text-white'}">${followed ? '★' : '☆'}</button>
+    </div>
+    <div class="absolute bottom-0 inset-x-0 p-2 text-left">
+      <div class="text-xs font-extrabold truncate">${escapeHtml(a.short || a.name)}</div>
+      <div class="text-[10px] text-slate-300 truncate">${escapeHtml(sub)}</div>
+    </div>
+  </div>`;
+}
+const tileGrid = (list) => `<div class="grid grid-cols-3 gap-2">${list.map(browseTile).join('')}</div>`;
+const browseEmpty = (t) => `<div class="py-12 text-center text-xs text-slate-400">${t}</div>`;
+
+async function renderBrowse() {
+  const body = $('browseBody');
+  if (!body || $('browseModal').classList.contains('hidden')) return;
+  const space = ui.space === 'people' ? 'companions' : ui.space;
+  const meta = SPACES.find((x) => x.id === space);
+  $('browseSpaceLabel').textContent = `· ${meta.icon} ${meta.label}`;
+  const list = getAllVisibleAgents().filter((a) => !a.isPrivate && spaceOf(a) === space);
+  const tab = ui.browseTab;
+  if (tab === 'trending') {
+    body.innerHTML = browseEmpty('Loading…');
+    const counts = await loadTrending();
+    if (ui.browseTab !== 'trending') return;
+    const hot = Object.keys(counts).length > 0;
+    body.innerHTML = `<p class="text-[11px] text-slate-400 mb-2">${hot ? 'Most-talked-to in the last 7 days.' : 'Just getting started: here are some favourites.'}</p>${tileGrid(trending(list, counts, 15))}`;
+  } else if (tab === 'new') {
+    body.innerHTML = `<p class="text-[11px] text-slate-400 mb-2">Newest arrivals first.</p>${tileGrid(newest(list, 15))}`;
+  } else if (tab === 'categories') {
+    const cats = categoriesFor(space, list);
+    body.innerHTML = cats.length
+      ? cats.map((c) => `<h4 class="text-xs font-extrabold mt-3 mb-1.5">${escapeHtml(c.label)} <span class="text-slate-500 font-semibold">${c.members.length}</span></h4>${tileGrid(c.members)}`).join('')
+      : browseEmpty('No categories yet.');
+  } else if (tab === 'following') {
+    const ids = following();
+    const mine = ids.map((id) => list.find((a) => a.id === id)).filter(Boolean);
+    body.innerHTML = mine.length ? tileGrid(mine) : browseEmpty('Tap ☆ on anyone to follow them. They show up here.');
+  } else {
+    const q = $('browseSearch').value;
+    const hits = searchAgents(list, q);
+    body.innerHTML = !q.trim() ? browseEmpty('Search by name, city or interest, e.g. "Lagos", "chess", "Rome".') : hits.length ? tileGrid(hits) : browseEmpty('No one matches that yet.');
+  }
+}
+
+/** Shows this character's card in the deck (switching space if needed). */
+function jumpToAgent(id) {
+  const a = findAgent(id);
+  if (!a || a.retired || a.isPrivate) return false;
+  if (spaceOf(a) !== ui.space) setSpace(spaceOf(a), { quiet: true });
+  if (ui.genderFilter !== 'all') setGenderFilter('all');
+  switchTab('pool');
+  const idx = getPoolAgents().findIndex((x) => x.id === a.id);
+  if (idx < 0) return false;
+  ui.cardIdx = idx;
+  ui.cardSlide = 0;
+  renderCard({ enter: 'fade' });
+  return true;
+}
+
+function openFromBrowse(id) {
+  closeModal('browseModal');
+  const a = findAgent(id);
+  if (getVault()?.matches.includes(id)) {
+    switchTab('chats');
+    openChatRoom(id);
+    return;
+  }
+  if (jumpToAgent(id) && a) showToast(a.legend ? `${firstName(a)}: Super Like ⭐ to start talking` : `Swipe right on ${firstName(a)} to say hi`);
+}
+
+/** Reports the referral code this person arrived with, once, after they sign in. */
+function reportRefSignup() {
+  const ref = cleanRef(storage.get(REF_KEY));
+  const token = sessionToken();
+  if (!ref || !token || storage.get(REF_SENT_KEY) === '1' || getVault()?.kind === 'guest') return;
+  api
+    .discover({ ref }, token)
+    .then(() => storage.set(REF_SENT_KEY, '1'))
+    .catch(() => {});
 }
 
 // ==================== TABS ====================
@@ -3258,6 +3439,13 @@ Object.assign(window, {
   setProfilePace,
   saveProfileSetup,
   showLikedYou,
+  setSpace,
+  openBrowse,
+  setBrowseTab,
+  renderBrowse,
+  toggleFollow,
+  shareAgent,
+  openFromBrowse,
   openIntroModal,
   toggleIntro,
   openCreatorModal,
@@ -3362,6 +3550,16 @@ async function catchUp() {
   // Opened from a notification (?chat=<companion>).
   const want = new URLSearchParams(location.search).get('chat');
   if (want) history.replaceState(null, '', location.pathname);
+
+  // Spaces: restore the last one, then follow a profile link (/@handle → /?u=handle[&ref=code]).
+  setSpace(storage.get(SPACE_KEY) || 'companions', { quiet: true });
+  const qs = new URLSearchParams(location.search);
+  const linkRef = cleanRef(qs.get('ref'));
+  if (linkRef && !storage.get(REF_KEY)) storage.set(REF_KEY, linkRef); // first touch wins
+  const linkTo = normalizeHandle(qs.get('u') || '');
+  if (qs.has('u') || qs.has('ref')) history.replaceState(null, '', location.pathname);
+  if (linkTo && HANDLE_RE.test(linkTo)) setTimeout(() => jumpToAgent(linkTo), 0);
+  reportRefSignup();
 
   if (sessionToken()) {
     nudges.refreshDeviceKey().catch(() => {});

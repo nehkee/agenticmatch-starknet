@@ -11,7 +11,7 @@ The plan that takes Buddy & Me from a working app to a **profitable** one.
 | Phase | What | Target | Status |
 |---|---|---|---|
 | 1 | Clean up: safe for work, legal pages, reporting | Week 1 (by 27 Dec 2026) | ✅ Built (20 Dec 2026), user actions pending |
-| 2 | Spaces: Companions, Legends, People | Week 2 | ⏸ Outline under review |
+| 2 | Spaces: Companions, Legends, People | Week 2 | ✅ Built (21 Dec 2026) |
 | 3 | Public figures: verified creators, Fan Pass, payouts | Weeks 2–3 | Planned |
 | 4 | Teachers and coaches (adults only) | Week 3 | Planned |
 | 5 | Growth: creator links, referrals, partnerships | Week 4, then ongoing | Planned |
@@ -72,14 +72,15 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 - [ ] **Buy the domain** (buddyandme.app) when there's budget, then a support email on it.
 - [ ] Re-record the ad's "100% of every tip" line as "Founding creators keep 100% of their tips" (the current ad is otherwise fine to post).
 
-## Phase 2: Spaces (outline under review, do not build yet)
+## Phase 2: Spaces (✅ built 21 Dec 2026)
 
-Three clearly separated spaces, each with its own rules:
-- **Companions** (18+, friendly to flirty at most)
-- **Legends** (PG, educational)
-- **People** (verified real humans, for creators and hosts)
+- [x] **Three spaces** on the swipe screen: 💘 Companions (18+, friendly to flirty), 🏛️ Legends (PG, a Super Like to talk) and People ✓ (verified humans, coming soon, linking to the creator waitlist). Legends now have their own deck instead of being mixed in with the companions.
+- [x] **Browse** (🔎) in each space: Trending (last 7 days, anonymous counts), New, Categories, Following (☆, on the device) and Search.
+- [x] **Profile links:** `buddyandme.vercel.app/@socrates`, with a preview card for WhatsApp and X. They open the app on that character.
+- [x] **Influencer tracking:** add `?ref=theirname` to any profile link. Visits, sign-ins and payments per code show on the stats page.
+- [x] **Founder stats** at `/stats.html` (password: `STATS_KEY` in Vercel → Settings → Environment Variables): daily active users, new users, next-day return, paying subscribers vs. the goal of 100, revenue, referral codes, trending characters, reports and waitlists.
 
-Each space has browse tabs (Trending, New, Categories, Following, Search) and every profile gets a shareable `/@name` link. The detailed outline is sent for review before any build.
+**How to use it for outreach:** give each influencer a link with their own code, for example `buddyandme.vercel.app/@socrates?ref=anna`, and watch the Referral table on the stats page.
 
 ## Phase 3: Public figures
 

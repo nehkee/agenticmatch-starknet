@@ -6,6 +6,7 @@ import vercel from '../vercel.json';
 import * as billing from '../api/billing.js';
 import * as call from '../api/call.js';
 import * as chat from '../api/chat.js';
+import * as discover from '../api/discover.js';
 import * as health from '../api/health.js';
 import * as image from '../api/image.js';
 import * as intro from '../api/intro.js';
@@ -13,7 +14,7 @@ import * as push from '../api/push.js';
 import * as session from '../api/session.js';
 import * as sync from '../api/sync.js';
 
-const ROUTES = { billing, call, chat, health, image, intro, push, session, sync };
+const ROUTES = { billing, call, chat, discover, health, image, intro, push, session, sync };
 
 function headersFor(pathname) {
   const out = {};
@@ -42,8 +43,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const m = url.pathname.match(/^\/api\/([a-z]+)\/?$/);
+    const at = url.pathname.match(/^\/@([a-z0-9_]{2,31})\/?$/i); // profile links, like the vercel.json rewrite
     let response;
-    if (m) response = await handleApi(request, m[1]);
+    if (at) {
+      const u = new URL(url);
+      u.pathname = '/api/discover';
+      u.searchParams.set('handle', at[1]);
+      response = await handleApi(new Request(u, request), 'discover');
+    } else if (m) response = await handleApi(request, m[1]);
     else if (url.pathname.startsWith('/api/')) response = new Response('{"error":"Not found"}', { status: 404, headers: { 'content-type': 'application/json' } });
     else response = await env.ASSETS.fetch(request);
     return withHeaders(response, url.pathname);

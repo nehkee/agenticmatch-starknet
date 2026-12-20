@@ -629,3 +629,29 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - Stored in the new Supabase `reports` table through `am_report` (migration `20261220160000_reports.sql`, applied), via the existing `/api/intro` function (`list: 'report'`). There is still no new serverless function (9 of 12).
 
 **Tests:** 85 Node tests. New: the Flirt cap on chats and calls even when tier 2, 3 or 99 reaches the prompt; the single Flirty tip tier; report cleaning; legal pages that disclose Gemini and are linked from the age gate. The roster test now checks that the adult-work characters are retired, and the server test expects tier 3 to come out as FLIRT.
+
+## 34. The Growth Pilot, phase 2: Spaces, Browse, profile links and founder stats (21 Dec 2026)
+
+**Three spaces**
+- A switcher at the top of the swipe screen: **💘 Companions**, **🏛️ Legends** and **People ✓**. Each space has its own deck (`getPoolAgents` now filters by `spaceOf`). Legends are no longer mixed into the companion deck. Choosing Legends shows a one-line hint about the Super Like. The last space is remembered on the device (`bm_space`).
+- **People** is a "coming soon" panel for verified real creators and hosts, with buttons to join the creator waitlist or try a Legend.
+
+**Browse** (🔎 next to the switcher), for the current space
+- **Trending:** characters ranked by anonymous reply counts over the last 7 days (`agent_daily`, bumped by `/api/chat` for house characters only, with no account and no content). Until there is data, it shows the deck's favourites.
+- **New:** latest arrivals first (`ADDED` dates in `src/data/spaces.js`).
+- **Categories:** Legends by Philosophers, Rulers & generals, Scripture and Writers. Companions by Calm & deep, Funny, Gamers, Creative, Active, Foodies, Bookish and Travellers (from traits and interests).
+- **Following:** tap ☆ on any tile. Kept on the device (`bm_following`).
+- **Search:** name, city, era, bio or interests, with every word required and name matches first.
+- Tapping a tile brings up that character's card, or opens the chat if you've already matched.
+
+**Profile links and referrals**
+- `/@handle` is rewritten to the new `api/discover.js` (10 of 12 functions on Vercel Hobby; the Cloudflare entry routes it too). It returns a small page with Open Graph and Twitter preview tags (portrait, name, bio, "AI legend" or "AI companion"), then forwards to `/?u=handle`, where the app opens that character's card. Unknown and retired handles go to the home page.
+- `?ref=code` (letters, digits, `-` and `_`, up to 32) is kept on the device on first touch. Visits are logged in `ref_events`, and the first sign-in of an account that arrived through a code is attributed to it once (unique per account).
+- 🔗 on Browse tiles shares the link, using the share sheet on phones or copying it otherwise.
+
+**Founder stats**
+- `public/stats.html` (noindex) asks for the `STATS_KEY` password and shows: active today / 7 / 30 days, new users, next-day return (D1), paying now vs. the goal of 100, revenue (30 days and all time), the referral table (visits, sign-ins, paid), trending characters, open reports and both waitlists. It reads `GET /api/discover?stats=1` with an `x-stats-key` header, compared in constant time.
+- Activity comes from the existing `usage_daily` message counters (accounts only, not IP rows).
+- Database: migration `20261221120000_spaces_discovery.sql` (applied) adds `agent_daily`, `ref_events` and `am_bump_agent`, `am_trending`, `am_ref` and `am_stats`, all behind `DB_API_SECRET`. `STATS_KEY` is set in Vercel's production environment.
+
+**Tests:** 92 Node tests. New `test/spaces.test.js` covers the space split, a category for every Legend, New and Trending ordering, search, link and referral cleaning, the profile page (preview tags, forwarding, escaping, retired handles refused) and the app wiring.

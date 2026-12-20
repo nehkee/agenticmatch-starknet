@@ -43,6 +43,26 @@
     <!-- ==================== TAB 1: POOL ==================== -->
     <section id="tab-pool">
      <div class="pool-layout flex flex-col gap-2.5">
+      <!-- Spaces (Growth Pilot, phase 2) -->
+      <div class="flex items-center gap-2">
+        <div id="spaceSwitch" role="tablist" aria-label="Spaces" class="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-full bg-white/[0.06]">
+          <button role="tab" onclick="setSpace('companions')" data-space="companions" class="space-btn py-1.5 rounded-full text-xs font-bold bg-coral text-white">💘 Companions</button>
+          <button role="tab" onclick="setSpace('legends')" data-space="legends" class="space-btn py-1.5 rounded-full text-xs font-bold text-slate-300">🏛️ Legends</button>
+          <button role="tab" onclick="setSpace('people')" data-space="people" class="space-btn py-1.5 rounded-full text-xs font-bold text-slate-300">People <span class="verified-tick" aria-hidden="true">✓</span></button>
+        </div>
+        <button onclick="openBrowse()" title="Browse" aria-label="Browse: trending, new, categories, following, search" class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/10 flex items-center justify-center text-slate-300 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+        </button>
+      </div>
+      <div id="peoplePanel" class="hidden glass rounded-[26px] p-6 text-center space-y-3 border border-white/10">
+        <div class="w-14 h-14 mx-auto rounded-full bg-gradient-to-br from-sky-400 to-violetGlow flex items-center justify-center text-2xl">✓</div>
+        <h3 class="text-base font-extrabold">Real people, verified</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">Creators, teachers and coaches deploying an AI version of themselves, with their own face and voice. Every one proves who they are and gets the blue ✓, so nobody can pretend to be them.</p>
+        <span class="inline-block px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/30 text-[9px] font-extrabold uppercase tracking-widest text-amber-200">Coming soon</span>
+        <button onclick="openCreatorModal()" class="w-full py-2.5 rounded-2xl bg-coral text-xs font-bold text-white">🎙️ I'm a creator: join the waitlist</button>
+        <button onclick="setSpace('legends')" class="w-full py-2 rounded-2xl glass-light text-xs font-bold">Meanwhile, talk to a Legend</button>
+      </div>
+      <div id="poolDeck" class="contents">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.06]">
           <button onclick="setGenderFilter('all')" data-g="all" class="g-filter px-3.5 py-1.5 rounded-full text-xs font-semibold bg-coral text-white">Everyone</button>
@@ -88,6 +108,7 @@
         <button id="dockLike" onclick="triggerSwipe('right')" title="Like" aria-label="Like" class="dock-btn shine w-[3.75rem] h-[3.75rem] rounded-full bg-gradient-to-br from-coral via-pink-500 to-violetGlow flex items-center justify-center text-white shadow-lg shadow-coral/40">
           <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         </button>
+      </div>
       </div>
      </div>
     </section>
@@ -620,6 +641,25 @@
         <li>Joining the list just tells us you're interested; nothing else is shared yet.</li>
       </ul>
       <div id="introBody" class="pt-1"></div>
+    </div>
+  </div>
+
+  <!-- Browse (Growth Pilot, phase 2) -->
+  <div id="browseModal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md glass rounded-[28px] p-4 space-y-3 border border-white/10 h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-base font-extrabold">Browse <span id="browseSpaceLabel" class="text-slate-400 font-semibold"></span></h3>
+        <button onclick="closeModal('browseModal')" class="w-8 h-8 rounded-full glass-light text-sm shrink-0" aria-label="Close">✕</button>
+      </div>
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar shrink-0" role="tablist">
+        <button onclick="setBrowseTab('trending')" data-btab="trending" class="btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap">🔥 Trending</button>
+        <button onclick="setBrowseTab('new')" data-btab="new" class="btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap">✨ New</button>
+        <button onclick="setBrowseTab('categories')" data-btab="categories" class="btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap">🗂️ Categories</button>
+        <button onclick="setBrowseTab('following')" data-btab="following" class="btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap">☆ Following</button>
+        <button onclick="setBrowseTab('search')" data-btab="search" class="btab px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap">🔎 Search</button>
+      </div>
+      <input id="browseSearch" type="search" placeholder="Name, city, interest…" oninput="renderBrowse()" class="hidden w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-coral shrink-0" />
+      <div id="browseBody" class="flex-1 overflow-y-auto no-scrollbar"></div>
     </div>
   </div>
 

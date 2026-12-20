@@ -175,3 +175,17 @@ export const creatorWaitlist = async (account, action, name = null, social = nul
 /** Stores an in-app report (handle, reason, optional note; never chat content). Returns its id. */
 export const fileReport = async (account, handle, reason, details = null) =>
   Number(await rpc('am_report', { p_account: account, p_handle: handle, p_reason: reason, p_details: details }));
+
+// ---- Spaces and discovery (Growth Pilot, phase 2): anonymous counts, referrals, founder stats.
+/** One more chat reply for a house character today (no account, no content). */
+export const bumpAgent = (handle) => rpc('am_bump_agent', { p_handle: handle });
+/** {handle: chats} over the last 7 days. */
+export async function trendingCounts() {
+  const rows = (await rpc('am_trending', {})) || [];
+  return Object.fromEntries(rows.map((r) => [r.handle, Number(r.chats) || 0]));
+}
+/** Records a referral visit or sign-up; a sign-up counts once per account. */
+export const logRef = async (ref, kind, handle = null, account = null) =>
+  Boolean(await rpc('am_ref', { p_ref: ref, p_kind: kind, p_handle: handle, p_account: account }));
+/** Aggregates for the private stats page. */
+export const founderStats = () => rpc('am_stats', {});

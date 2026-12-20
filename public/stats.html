@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Founder stats · Buddy &amp; Me</title>
+<link rel="icon" href="/favicon.svg" />
+<style>
+  :root { color-scheme: dark; --bg: #0b0a12; --card: #ffffff0d; --line: #ffffff1a; --text: #e2e8f0; --muted: #94a3b8; --accent: #fb7185; --good: #34d399; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  th { color: var(--muted); font-weight: 600; } td.n, th.n { text-align: right; }
+  form { display: flex; gap: 8px; margin-top: 16px; }
+  input { flex: 1; min-width: 0; background: var(--card); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font: inherit; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 8px 16px; font: inherit; font-weight: 700; cursor: pointer; }
+  .wrap { overflow-x: auto; }
+  .err { color: #fca5a5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Founder stats</h1>
+  <p class="muted">Private. Aggregates only: no chats, no names. Goal: 100 paying subscribers, profitable by 30 June 2027.</p>
+  <form id="f"><input id="k" type="password" autocomplete="off" placeholder="Stats key (STATS_KEY in Vercel)" /><button>Open</button></form>
+  <p id="msg" class="muted"></p>
+  <div id="out"></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '–');
+  const usd = (n) => '$' + Number(n || 0).toFixed(2);
+  let key = '';
+  try { key = sessionStorage.getItem('bm_stats_key') || ''; } catch {}
+  async function load() {
+    if (!key) return;
+    $('msg').textContent = 'Loading…';
+    try {
+      const r = await fetch('/api/discover?stats=1', { headers: { 'x-stats-key': key } });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Failed');
+      try { sessionStorage.setItem('bm_stats_key', key); } catch {}
+      render(d);
+      $('msg').textContent = 'Updated ' + new Date(d.generated_at).toLocaleString();
+    } catch (e) {
+      $('msg').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+    }
+  }
+  function render(d) {
+    const days = d.daily || [];
+    const today = days[0] || { active: 0, new_users: 0 };
+    const tile = (label, val, note = '') => `<div class="tile"><span class="muted">${esc(label)}</span><b>${esc(val)}</b><span class="muted">${esc(note)}</span></div>`;
+    const done = days.slice(1); // yesterday and before: next-day return is known
+    const d1 = done.reduce((s, x) => s + Number(x.back_next_day), 0), base = done.reduce((s, x) => s + Number(x.active), 0);
+    $('out').innerHTML = `
+      <div class="tiles">
+        ${tile('Active today', today.active, today.new_users + ' new')}
+        ${tile('Active 7 days', d.active_7d)}
+        ${tile('Active 30 days', d.active_30d)}
+        ${tile('Paying now', d.paying_now, 'goal 100')}
+        ${tile('Back next day', pct(d1, base), 'D1 retention, 30 days')}
+        ${tile('Revenue 30 days', usd(d.revenue_30d_usd), usd(d.revenue_all_usd) + ' all time')}
+        ${tile('Open reports', d.reports_open)}
+        ${tile('Creator waitlist', d.creator_waitlist, d.intro_waitlist + ' want real intros')}
+      </div>
+      <h2>Referral links (last 90 days)</h2>
+      <p class="muted">Give each influencer their own code: buddyandme.vercel.app/@socrates?ref=theirname</p>
+      <div class="wrap"><table><tr><th>Code</th><th class="n">Visits</th><th class="n">Sign-ins</th><th class="n">Paid</th></tr>
+        ${(d.refs || []).map((r) => `<tr><td>${esc(r.ref)}</td><td class="n">${r.visits}</td><td class="n">${r.signups}</td><td class="n">${r.paying}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No referral visits yet.</td></tr>'}
+      </table></div>
+      <h2>Trending (chats, last 7 days)</h2>
+      <div class="wrap"><table><tr><th>Character</th><th class="n">Replies</th></tr>
+        ${(d.trending || []).map((t) => `<tr><td>${esc(t.handle)}</td><td class="n">${t.chats}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No chats counted yet.</td></tr>'}
+      </table></div>
+      <h2>Daily activity (last 30 days)</h2>
+      <div class="wrap"><table><tr><th>Day</th><th class="n">Active</th><th class="n">New</th><th class="n">Back next day</th></tr>
+        ${days.map((x) => `<tr><td>${esc(x.day)}</td><td class="n">${x.active}</td><td class="n">${x.new_users}</td><td class="n">${x === days[0] ? '–' : pct(x.back_next_day, x.active)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No activity yet.</td></tr>'}
+      </table></div>`;
+  }
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); key = $('k').value.trim(); load(); });
+  load();
+</script>
+</body>
+</html>

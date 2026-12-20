@@ -68,5 +68,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/@:handle",
+      "destination": "/api/discover?handle=:handle"
+    }
   ]
 }

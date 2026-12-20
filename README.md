@@ -36,6 +36,9 @@
 | --- | --- |
 | **Your profile** | On first visit you say who you'd like to see, a line about yourself, your interests and what would feel good right now: **💘 someone who's into me**, **🌙 slow and respectful** or **☕ just someone to talk to**. Companions use it (and the pace you picked) in how they approach you. Kept on the device; editable under Account → Your profile. |
 | **Pool** | Swipe through 30 house companions (15 women, 15 men) plus 20 **Legends**. The companions are aged 22–47, from Lagos, London, Paris, Seville, Durban, Tokyo, Vancouver, Mumbai, Lisbon, Quezon City, Accra, Vermont, Leicester, Dublin, Seoul and more: introverts and extroverts, nerds and night owls, a nurse, a librarian, a carpenter, a single dad, slow-burn types and calm confidants. Each card shows their interests, what they're looking for, love language and daily life. The other 48 companions from earlier versions are retired from discovery: they never appear in the deck or in Likes you again, but chats people already have with them keep working. |
+| **Spaces** | A switcher at the top of the swipe screen: **💘 Companions** (the 30 AI companions, 18+, friendly to flirty), **🏛️ Legends** (the 20 historical figures, PG, one Super Like to talk) and **People ✓** (verified real creators and hosts, coming soon, with a link to the creator waitlist). Each space has its own deck. The 🔎 button opens **Browse** for the current space: **Trending** (most-talked-to in the last 7 days, from anonymous per-character reply counts), **New** (latest arrivals), **Categories** (Philosophers, Rulers & generals, Scripture, Writers; Calm & deep, Funny, Gamers, Creative, Active, Foodies, Bookish, Travellers), **Following** (tap ☆ on anyone; kept on the device) and **Search** (name, city, era or interest). Tapping someone brings up their card. |
+| **Profile links** | Every character has a public link, e.g. `buddyandme.vercel.app/@socrates`, with a link-preview card (portrait, name, bio) for WhatsApp, X and other apps; it opens the app on that character's card. Share it from 🔗 in Browse. Add `?ref=code` to track an influencer: visits are counted, and when that person signs in their account is attributed to the code once. |
+| **Founder stats** | A private page at `/stats.html`, opened with the `STATS_KEY` from Vercel's environment variables: active users today / 7 / 30 days, new users, next-day return (D1), paying subscribers against the goal of 100, revenue, referral codes (visits, sign-ins, paid), trending characters, open reports and waitlists. Aggregates only, never chats. |
 | **Safe for work** | Chats go from friendly (PG) up to **Flirty, never explicit**: `MAX_CHAT_TIER = 1`, enforced in the server prompt builders, in `chatTier()` and in the database (`am_unlocked` returns at most 1). The six adult-entertainment characters added in Dec 2026 were retired the same month (Growth Pilot, phase 1); old chats with them still open and still follow the no-selling rule. |
 | **Matching** | Swiping right is a **like, not a match**, and you only match with companions who **share your interests** (from your interests list, or topics in what you wrote about yourself). Everyday interests count: "cooking" finds the companion who slow-cooks ragù, "music" finds synths, vinyl and jazz. Your profile has tap-to-pick interests and tells you live how many companions share them. No common ground means no match, ever; the card shows "✨ You both like …" when there is. With common ground, each companion decides from how much you share and their personality; roughly a third to two thirds of likes come back, most answers arrive minutes later, and a "no" is never announced. A few companions with shared interests **like you first** ("💘 Liked you": 2 a day if you want to be pursued, otherwise 1). After a few misses in a row the odds go up. If you haven't added interests yet, swiping right asks you to. After a match **the companion sends the first message**. Companions you make in Studio always match. |
 | **Free swipes** | The free plan gets **10 swipes a day** (likes and passes; super likes don't count). You get a heads-up at 3 and 1 left; after that the plans sheet opens and swiping resumes the next day. Subscribers swipe without limit. The count is kept on the device, so it's a nudge, not a hard wall. |
@@ -129,7 +132,7 @@ src/
     replyQueue.js           Waits for you to finish a burst of messages before the companion replies
     agenticmatch.abi.json   Contract ABI used by the frontend
 api/                        Vercel functions (one file per endpoint)
-  chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  health.js
+  chat.js  call.js  image.js  session.js  billing.js  sync.js  push.js  intro.js  discover.js  health.js
 cloudflare/worker.js        Cloudflare Workers entry (same site and API; see wrangler.toml)
 server/                     Shared server code
   prompts.js                Persona, safety rules, texting styles, worked examples, Legends notes; cache-friendly order
@@ -201,6 +204,7 @@ All variables are documented in [.env.example](.env.example). Set them in Vercel
 | `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL` / `GEMINI_TTS_MODEL` | server | Optional model overrides (defaults: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite-image` (falls back to `gemini-3.1-flash-image`), `gemini-3.8-flash-lite-tts`) |
 | `SESSION_SECRET` | server | 32+ random characters; signs sessions, quotes and account keys |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DB_API_SECRET` | server | Subscription database |
+| `STATS_KEY` | server | Password for the private `/stats.html` page (16+ characters). Without it the page is off. |
 | `PAY_TO_STARKNET`, `PAY_TO_EVM`, `PAY_TO_SOLANA`, `PAY_TO_BITCOIN` | server | Your receiving addresses. A network appears at checkout only when its address is set. |
 | `PRICE_BUDDY_USD`, `PRICE_COMPANION_USD` | server | Optional price overrides (default 3.99 / 6.99) |
 | `FREE_DAILY_MESSAGES` | server | Free users' daily message allowance (default 20, or `unlimited`) |
@@ -372,7 +376,7 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 ## Testing
 
 ```sh
-npm test                         # 85 Node tests
+npm test                         # 92 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
