@@ -450,7 +450,7 @@ Payment verification was also checked against real mainnet transactions on Ether
 - **Phones in a normal browser can't connect a wallet directly yet.** Today they're sent to the wallet's app via the "Open in …" buttons; WalletConnect would add direct pairing.
 - **The tier contract in `contracts/` is no longer needed by the app.** Tips and companion creation now go through the checkout and credits; the contract's tiers are still honoured if it's deployed.
 - **AI images need a billing-enabled Gemini key.** On the free tier, companions fall back to their avatar.
-- **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Now that chats are capped at Flirty, card processors (Paystack, Stripe) are an option.
+- **Card payments aren't supported yet** (tips and subscriptions are crypto-only for now). Now that chats are capped at Flirty, cards are possible. The plan is a Merchant of Record (Dodo Payments first, Paddle or Flutterwave as backups) with a hosted checkout and a signed webhook, so card details never touch our servers. See Phase 3 in [GROWTH_PILOT.md](GROWTH_PILOT.md).
 
 ---
 

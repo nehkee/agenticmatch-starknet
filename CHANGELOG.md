@@ -658,3 +658,28 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - When Google's prepaid credits for the project run out, Gemini answers 402. The app used to show users "AI provider error"; now they see "Companions are taking a short break. Please try again in a little while." It comes back as a 503, so it is never mistaken for a payment prompt.
 
 **Tests:** 93 Node tests. New `test/spaces.test.js` covers the space split, a category for every Legend, New and Trending ordering, search, link and referral cleaning, the profile page (preview tags, forwarding, escaping, retired handles refused) and the app wiring, plus the out-of-credits message.
+
+## 35. Security pass, privacy wording and the re-made ad (21 Dec 2026)
+
+**Security: 0 known vulnerabilities**
+- `npm audit` used to report 6 moderate issues, all from the old Solana wallet libraries and the avatar library. It now reports **0**.
+- `@solana/web3.js` was upgraded to 3.2.1. `@solana/spl-token`, which pulled in the vulnerable packages, has been removed.
+- The three token instructions the app needs are now built in-house in the new `src/lib/solanaTx.js`:
+  - the associated token address;
+  - "create the token account if missing" (idempotent);
+  - `transferChecked`.
+- `src/lib/payers.js` now gives the wallet a `VersionedTransaction`, whose serialize is synchronous in web3.js v3. The payment flow, the amounts and the receiving addresses are unchanged.
+- `bs58` 6.0.0 is now a direct dependency, because `server/payments.js` uses it. `@dicebear` was updated with `npm audit fix`.
+- Rechecked: the built site contains no secrets (only the public Google client ID). The app never asks for private keys or token approvals.
+
+**Privacy wording**
+- The chat badge "🔒 Encrypted" now reads "🔒 Private", with the tooltip "Encrypted on your device; we never store your chats".
+- Approved public wording: "Your chats are encrypted, and we never store your conversations." The README explains why we don't say strict "end-to-end": messages pass to the AI to write a reply.
+- The README has a new "Security status (21 Dec 2026)" section and a "How to describe it in ads and posts" note.
+
+**The re-made full ad (89.5 s, under 90)**
+- A new scene and voice line before the reveal: a lock that clicks shut, the headlines "ENCRYPTED CHATS" and "NEVER STORED", and the voice saying "Your chats are encrypted, and we never store your conversations." The small print says messages pass to the AI only to write a reply and aren't kept on our servers.
+- The tips line now says "Founding creators keep one hundred percent of their tips" ("For their first 90 days. Then 90%." on screen), replacing "100% of every tip".
+- The video, captions and campaign notes are delivered outside the repository; the ad isn't committed.
+
+**Tests:** 95 Node tests. New `test/solana.test.js` checks the in-house instructions byte for byte against what the old spl-token library produced, and checks that the versioned transaction serializes.

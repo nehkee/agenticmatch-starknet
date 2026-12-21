@@ -70,7 +70,7 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 - [ ] **Turn on Gemini billing** (Google AI Studio → API key → set up billing). The free tier allows only a handful of voice notes and no photos for the whole app.
 - [ ] **Register the business with the CAC** (needed for Paystack, payouts and contracts).
 - [ ] **Buy the domain** (buddyandme.app) when there's budget, then a support email on it.
-- [ ] Re-record the ad's "100% of every tip" line as "Founding creators keep 100% of their tips" (the current ad is otherwise fine to post).
+- [x] Re-record the ad's "100% of every tip" line as "Founding creators keep 100% of their tips". Done 21 Dec 2026; the re-made 89.5 s ad also adds "Your chats are encrypted, and we never store your conversations." (CHANGELOG §35).
 
 ## Phase 2: Spaces (✅ built 21 Dec 2026)
 
@@ -91,7 +91,12 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 - Clear AI disclosure on every creator profile: "AI version of X, approved by X" (EU AI Act).
 - Free sample messages, then Fan Pass (we keep ~30%), tips (we keep 10%; founding creators 0% for 90 days) and credits.
 - Weekly payouts (USDC or Paystack) and a creator dashboard: fans, messages, earnings.
-- Card payments via **Paystack** first (checkout session, hosted page, signed webhook, then the existing claim path), Stripe or Paddle later.
+- **Card payments through a Merchant of Record**, which handles card security (PCI), VAT and sales tax, and pays out outside the US:
+  1. Register the business with the CAC, and open a USD domiciliary account or a Payoneer account.
+  2. Apply to **Dodo Payments** first. Use **Paddle** as the alternative and **Flutterwave** as the backup. Avoid Lemon Squeezy, which no longer takes new non-US sellers easily.
+  3. Create the products: the $3.99 and $6.99 plans and the $3 Flirty tip.
+  4. Claude builds the hosted checkout and a signed webhook into the existing claim path. Card details never touch our servers.
+  5. Test in sandbox mode, then go live.
 
 ## Phase 4: Teachers and coaches (adults only)
 
@@ -122,4 +127,6 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 - [ ] Data export and delete on request: handled by hand via the request form for now, self-serve later
 - [ ] Payout tax handling (Phase 3)
 - [x] No explicit content
+- [x] Dependency security: `npm audit` at 0 known vulnerabilities (21 Dec 2026)
+- [ ] Security review before card payments go live (Phase 3)
 - [x] No minors in the companion app; schools only in a separate product
