@@ -105,7 +105,8 @@ export async function pay(chainId, q) {
     // Loaded only when someone actually pays with Solana. The Solana libraries expect Node's Buffer.
     const { Buffer } = await import('buffer');
     globalThis.Buffer ??= Buffer;
-    const [{ PublicKey, SystemProgram, Transaction }, spl] = await Promise.all([import('@solana/web3.js'), import('@solana/spl-token')]);
+    const [web3, tok] = await Promise.all([import('@solana/web3.js'), import('./solanaTx.js')]);
+    const { PublicKey, SystemProgram, Transaction, VersionedTransaction } = web3;
     const connected = (sp.p.publicKey || (await sp.p.connect())?.publicKey)?.toString();
     if (connected !== q.payer) throw new Error('Your wallet switched accounts — start again');
     const payer = new PublicKey(q.payer);
@@ -115,17 +116,20 @@ export async function pay(chainId, q) {
       tx.add(SystemProgram.transfer({ fromPubkey: payer, toPubkey: to, lamports: BigInt(q.amount) }));
     } else {
       const mint = new PublicKey(q.token);
-      const fromAta = spl.getAssociatedTokenAddressSync(mint, payer, true);
-      const toAta = spl.getAssociatedTokenAddressSync(mint, to, true);
+      const fromAta = await tok.associatedTokenAddress(web3, mint, payer);
+      const toAta = await tok.associatedTokenAddress(web3, mint, to);
       // Creates the recipient's token account if it doesn't exist yet (no-op otherwise).
-      tx.add(spl.createAssociatedTokenAccountIdempotentInstruction(payer, toAta, to, mint));
-      tx.add(spl.createTransferCheckedInstruction(fromAta, mint, toAta, payer, BigInt(q.amount), q.decimals));
+      tx.add(tok.createAtaIdempotentIx(web3, payer, toAta, to, mint));
+      tx.add(tok.transferCheckedIx(web3, fromAta, mint, toAta, payer, BigInt(q.amount), q.decimals));
     }
     const { blockhash, lastValidBlockHeight } = await api.billing({ action: 'solana-blockhash' });
     tx.recentBlockhash = blockhash;
     tx.lastValidBlockHeight = lastValidBlockHeight;
     tx.feePayer = payer;
-    const res = await sp.p.signAndSendTransaction(tx);
+    // web3.js v3 made legacy Transaction.serialize() async, which wallets don't expect. A
+    // VersionedTransaction (legacy message inside) serializes synchronously and every major
+    // Solana wallet (Phantom, Solflare, Backpack) signs it.
+    const res = await sp.p.signAndSendTransaction(new VersionedTransaction(tx.compileMessage()));
     return typeof res === 'string' ? res : res.signature;
   }
 

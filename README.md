@@ -1,6 +1,6 @@
 # Buddy & Me
 
-**Matches that actually text back.** A mobile-first web app where people swipe, text, voice-note and call with AI companions who are glad to hear from them. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats end-to-end encrypted and synced across their devices. Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
+**Matches that actually text back.** A mobile-first web app where people swipe, text, voice-note and call with AI companions who are glad to hear from them. Users can sign in with Google or a wallet (or stay a guest), subscribe in crypto across five networks, and keep their chats encrypted on their devices and synced across them (synced copies are end-to-end encrypted; we never store conversations in readable form). Payments and wallet sign-in run on Starknet infrastructure behind the scenes; the app itself doesn't brand any network.
 
 **Live:** https://buddyandme.vercel.app (the old agenticmatch-starknet.vercel.app address forwards here)
 
@@ -371,12 +371,21 @@ Money goes straight from the user's wallet to your addresses. The app never hold
 
 **What this does and doesn't protect.** Stored chats are end-to-end encrypted: we (the operators) can't read them from the database. But to generate a reply, the current conversation has to be sent to the server and to Gemini in plain text, so it's visible in transit while that reply is made, and the app is served from our domain, so a malicious code update could in principle read chats in the browser. The Privacy & sync panel explains this to users. Losing the recovery code and every signed-in device means the synced chats can't be recovered by anyone.
 
+**How to describe it in ads and posts:** "Your chats are encrypted, and we never store your conversations." Don't say plain "end-to-end encrypted": the AI has to read a message to answer it, so the strict meaning (only the two people can read it) doesn't apply. The chat header badge says **🔒 Private** and opens the Privacy & sync panel.
+
+**Security status (21 Dec 2026)**
+- `npm audit`: **0 vulnerabilities** (0 high, 0 moderate). `@solana/spl-token` was removed (its dependency chain had the high-severity issues). `@solana/web3.js` is on v3.2.1, and the two token instructions a Solana USDC/USDT payment needs are built in `src/lib/solanaTx.js`, tested byte-for-byte against the old library's output. Wallets receive a `VersionedTransaction`.
+- No server secrets in the browser bundle (only the public Google client ID).
+- The app never handles private keys or seed phrases and never asks a wallet for spending approvals. Payments go straight from the user's wallet and are verified on-chain, and a transaction can be claimed only once.
+- Stored payment data is public on-chain anyway (addresses, transaction hashes, amounts) and lives in private tables reached only through `DB_API_SECRET`-checked functions.
+- Still open: see **Known limits** below. Get an independent security review before taking card payments.
+
 ---
 
 ## Testing
 
 ```sh
-npm test                         # 93 Node tests
+npm test                         # 95 Node tests
 cd contracts && snforge test     # 40 Cairo tests
 ```
 
