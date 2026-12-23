@@ -225,7 +225,8 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <h2 class="text-sm font-extrabold">Companion Studio</h2>
-            <p id="studioQuotaLabel" class="text-[11px] text-slate-400">0/5 created · <span data-deploy-credits>300</span> credits each</p>
+            <p id="studioQuotaLabel" class="text-[11px] text-slate-400">0/5 created · <span data-deploy-credits>300</span> credits each (<span data-deploy-usd>about $3</span>)</p>
+            <p class="text-[10px] text-emerald-300/90 mt-0.5">Designing and previewing are free. You only pay when you tap Create.</p>
           </div>
           <div class="flex shrink-0 bg-black/40 p-0.5 rounded-full border border-white/10" role="group" aria-label="Where this companion appears">
             <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white">In my deck</button>
@@ -397,9 +398,9 @@
 
       <button id="guestBtn" onclick="activateGuestMode()" class="w-full py-3 px-4 rounded-2xl border border-dashed border-white/15 hover:bg-white/5 flex items-center justify-between text-xs font-bold text-slate-200">
         <span class="text-left">Try as a guest</span>
-        <span class="text-[11px] font-semibold text-emerald-300">Free · 24h</span>
+        <span class="text-[11px] font-semibold text-emerald-300">Free</span>
       </button>
-      <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps chats on this device only and auto-wipes after 24h. Sign in to sync chats across your devices and to create companions.</p>
+      <p id="walletHint" class="text-[10px] text-slate-500 leading-relaxed">Guest mode keeps your matches and chats on this device only (cleared after 30 days away). Sign in to keep your matches when you switch devices, sync chats and create companions.</p>
     </div>
   </div>
 

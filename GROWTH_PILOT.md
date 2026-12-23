@@ -82,6 +82,15 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 
 **How to use it for outreach:** give each influencer a link with their own code, for example `buddyandme.vercel.app/@socrates?ref=anna`, and watch the Referral table on the stats page.
 
+## Tester feedback (23 Dec 2026)
+
+- [x] "Everyone" showed only women: the deck is now randomised on every visit, with women and men taking turns.
+- [x] Matches vanished the next day: guest sessions now last 30 days after the last visit, and signing in carries matches over.
+- [x] The Studio says what it costs (about $3 per companion; designing is free).
+- [x] 20 free swipes a day (was 10).
+- [ ] Chats show "taking a short break" until the Gemini prepaid credits are topped up (founder, this weekend).
+- [ ] "Not sure I like the interface": ask the tester for screenshots or examples of what feels off before changing anything.
+
 ## Phase 3: Public figures
 
 - Hand-onboard the first 5–10 creators.

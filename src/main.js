@@ -14,7 +14,7 @@ import { accountIdFromSession, createSync } from './sync.js';
 import { createNudges, pushSupported } from './nudges.js';
 import { buildSignInTypedData } from './lib/siws.js';
 import { createReplyQueue } from './lib/replyQueue.js';
-import { SPACES, SPACE_IDS, categoriesFor, cleanRef, newest, profileLink, searchAgents, spaceOf, trending } from './data/spaces.js';
+import { SPACES, SPACE_IDS, categoriesFor, cleanRef, mixDeck, newest, profileLink, searchAgents, spaceOf, trending } from './data/spaces.js';
 
 // ==================== SAFE STORAGE ====================
 // Falls back to memory when localStorage is unavailable, and reports quota failures
@@ -49,7 +49,9 @@ const storage = (() => {
 
 const STORAGE_KEY = 'agenticmatch_v8';
 const AGE_KEY = 'agenticmatch_age_ok';
-const GUEST_TTL = 24 * 60 * 60 * 1000;
+// Guest sessions stay on this device for 30 days after the last visit (they used to wipe after 24h,
+// which made matches vanish overnight). Signing in carries the guest's matches over.
+const GUEST_TTL = 30 * 24 * 60 * 60 * 1000;
 
 const FALLBACK_SVG = (name) => {
   const ch = (name || 'C').slice(0, 2).toUpperCase();
@@ -135,7 +137,7 @@ const ui = {
   space: 'companions', // Growth Pilot, phase 2: companions | legends | people
   browseTab: 'trending',
   genderFilter: 'all',
-  deckOrder: HOUSE_AGENTS.map((a) => a.id),
+  deckOrder: mixDeck(HOUSE_AGENTS).map((a) => a.id), // a new random order on every visit, women and men taking turns
   cardIdx: 0,
   cardSlide: 0,
   historyStack: [],
@@ -178,6 +180,20 @@ function makeVault(id, { label, kind, address = null, networkKey = null }) {
     session: null, // { token, exp }
     txs: [],
   };
+}
+
+/**
+ * A brand-new account made while a guest session is active keeps the guest's matches, likes and
+ * profile choices, so signing in never loses them. Chat history stays in the guest session
+ * (it's encrypted with that session's own key), which remains on this device.
+ */
+function carryGuest(vault) {
+  const g = getVault();
+  if (g?.kind !== 'guest') return vault;
+  vault.matches = [...g.matches];
+  vault.activities = { ...g.activities };
+  for (const k of ['likedYou', 'pending', 'declined', 'missStreak']) if (g[k] !== undefined) vault[k] = structuredClone(g[k]);
+  return vault;
 }
 
 function loadAppData() {
@@ -705,15 +721,14 @@ function updateHeaderUI() {
     const text = accountLabel(v);
     lbl.textContent = text.length > 14 ? text.slice(0, 12) + '…' : text;
   } else if (v.kind === 'guest') {
-    const rem = Math.max(0, v.expiresAt - Date.now());
     dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-    lbl.textContent = `Guest · ${Math.floor(rem / 3600000)}h ${Math.floor((rem % 3600000) / 60000)}m`;
+    lbl.textContent = 'Guest';
   } else {
     dot.className = `w-2 h-2 rounded-full ${chain.wallet.address && sessionToken() ? 'bg-emerald-400' : chain.wallet.address ? 'bg-amber-400' : 'bg-rose-400'}`;
     lbl.textContent = shortAddr(v.address);
   }
   const n = v ? v.deployedAgents.length : 0;
-  $('studioQuotaLabel').innerHTML = `${n}/${MAX_COMPANIONS} created · <span data-deploy-credits>${DEPLOY_CREDITS}</span> credits each`;
+  $('studioQuotaLabel').innerHTML = `${n}/${MAX_COMPANIONS} created · <span data-deploy-credits>${DEPLOY_CREDITS}</span> credits each (<span data-deploy-usd>about $3</span>)`;
   applyPrices();
 }
 
@@ -722,6 +737,10 @@ function applyPrices() {
   const c = billing.state.rates.deploy || DEPLOY_CREDITS;
   document.querySelectorAll('[data-deploy-credits]').forEach((el) => {
     el.textContent = c;
+  });
+  // Credit packs work out at roughly a cent a credit.
+  document.querySelectorAll('[data-deploy-usd]').forEach((el) => {
+    el.textContent = `about $${Math.max(1, Math.round(c / 100))}`;
   });
 }
 
@@ -735,12 +754,14 @@ async function onWalletChanged() {
     const netKey = w.network ? w.network.key : 'unknown';
     const id = `${netKey}:${normAddr(w.address)}`;
     if (!appData.vaults[id]) {
-      appData.vaults[id] = makeVault(id, {
-        label: 'Wallet',
-        kind: 'wallet',
-        address: w.address,
-        networkKey: netKey,
-      });
+      appData.vaults[id] = carryGuest(
+        makeVault(id, {
+          label: 'Wallet',
+          kind: 'wallet',
+          address: w.address,
+          networkKey: netKey,
+        }),
+      );
     }
     await activateVault(id, { quiet: true });
   } else if (isWalletVault(getVault())) {
@@ -872,7 +893,7 @@ async function onGoogleCredential(resp) {
   try {
     const res = await api.googleVerify(resp.credential);
     const id = `g:${res.sub}`;
-    if (!appData.vaults[id]) appData.vaults[id] = makeVault(id, { label: res.email || 'Google account', kind: 'google' });
+    if (!appData.vaults[id]) appData.vaults[id] = carryGuest(makeVault(id, { label: res.email || 'Google account', kind: 'google' }));
     Object.assign(appData.vaults[id], { email: res.email, session: { token: res.session, exp: res.exp } });
     saveAppData();
     closeModal('walletModal');
@@ -905,7 +926,7 @@ async function connectEvmWallet({ reuseVault = false } = {}) {
     const signature = await eth.request({ method: 'personal_sign', params: [hexMsg, address] });
     const res = await api.evmVerify(token, signature, message);
     const id = `evm:${res.address}`;
-    if (!appData.vaults[id]) appData.vaults[id] = makeVault(id, { label: 'EVM wallet', kind: 'evm', address: res.address });
+    if (!appData.vaults[id]) appData.vaults[id] = carryGuest(makeVault(id, { label: 'EVM wallet', kind: 'evm', address: res.address }));
     appData.vaults[id].session = { token: res.session, exp: res.exp };
     saveAppData();
     closeModal('walletModal');
@@ -927,7 +948,7 @@ function activateGuestMode() {
   const id = `guest_${code}_${Date.now()}`;
   appData.vaults[id] = makeVault(id, { label: `Guest #${code}`, kind: 'guest' });
   saveAppData();
-  activateVault(id, { quiet: true }).then(() => showToast(`Guest #${code} active for 24h · stored on this device only`));
+  activateVault(id, { quiet: true }).then(() => showToast(`Guest #${code} · saved on this device. Sign in to keep your matches everywhere`));
 }
 
 function sessionToken() {
@@ -978,8 +999,12 @@ function checkGuestExpiry() {
   if (v?.kind === 'guest') {
     if (Date.now() >= v.expiresAt) {
       burnSession();
-      showToast('24h guest session expired & wiped');
-    } else updateHeaderUI();
+      showToast('Guest session expired after 30 days away');
+    } else {
+      v.expiresAt = Date.now() + GUEST_TTL; // still here, so keep it for another 30 days
+      saveAppData();
+      updateHeaderUI();
+    }
   }
 }
 
@@ -1188,10 +1213,7 @@ function setGenderFilter(g) {
 }
 
 function shuffleDeck() {
-  for (let i = ui.deckOrder.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ui.deckOrder[i], ui.deckOrder[j]] = [ui.deckOrder[j], ui.deckOrder[i]];
-  }
+  ui.deckOrder = mixDeck(getAllVisibleAgents().filter((a) => !a.isPrivate)).map((a) => a.id);
   ui.cardIdx = 0;
   ui.cardSlide = 0;
   renderCard();

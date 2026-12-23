@@ -23,7 +23,7 @@ export const photoAllowanceText = (plans = PLANS) =>
 export const PAID_PLAN_IDS = ['buddy', 'companion'];
 
 /** Free users get this many swipes (likes and passes together) a day; subscribers swipe without limit. */
-export const FREE_SWIPES_PER_DAY = 10;
+export const FREE_SWIPES_PER_DAY = 20;
 
 /** Free users get this many companion messages per UTC day (override: FREE_DAILY_MESSAGES). */
 export const DEFAULT_FREE_DAILY_MESSAGES = 20;

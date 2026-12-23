@@ -100,3 +100,33 @@ export function profileLink(origin, handle, ref = '') {
 
 /** Cleans a referral code from a URL: lowercase letters, digits, - and _, at most 32. */
 export const cleanRef = (raw) => String(raw || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+
+/**
+ * A fresh random deck order. Each space is shuffled on its own and women and men take turns,
+ * starting with either at random, so "Everyone" really shows everyone from the first few
+ * swipes (the roster file lists the women first). Anyone else, or the leftovers when one side
+ * runs out, is mixed in at random. `rand` is injectable for tests.
+ */
+export function mixDeck(list, rand = Math.random) {
+  const shuffle = (arr) => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const out = [];
+  for (const space of SPACE_IDS) {
+    const inSpace = list.filter((a) => spaceOf(a) === space);
+    const sides = shuffle([shuffle(inSpace.filter((a) => a.gender === 'Female')), shuffle(inSpace.filter((a) => a.gender === 'Male'))]);
+    const others = shuffle(inSpace.filter((a) => a.gender !== 'Female' && a.gender !== 'Male'));
+    const mixed = [];
+    while (sides[0].length || sides[1].length) {
+      for (const side of sides) if (side.length) mixed.push(side.shift());
+    }
+    for (const a of others) mixed.splice(Math.floor(rand() * (mixed.length + 1)), 0, a);
+    out.push(...mixed);
+  }
+  return out;
+}

@@ -683,3 +683,27 @@ Most people won't use every photo, so typical users are profitable. Only the ver
 - The video, captions and campaign notes are delivered outside the repository; the ad isn't committed.
 
 **Tests:** 95 Node tests. New `test/solana.test.js` checks the in-house instructions byte for byte against what the old spl-token library produced, and checks that the versioned transaction serializes.
+
+## 36. Tester feedback: a mixed deck, matches that stay, Studio pricing and 20 free swipes (23 Dec 2026)
+
+A tester's first-week notes, and what was wrong.
+
+**"I chose Everyone but only saw women"**
+- **Cause:** the deck wasn't shuffled when the app opened. It followed the roster file, which lists 12 women before the first man, so the 10 free swipes never reached the men.
+- **Fix:** the new `mixDeck()` in `src/data/spaces.js` gives a fresh random order on every visit. Within each space women and men take turns, starting with either at random, and anyone else is mixed in at random. The 🔀 shuffle button uses it too.
+
+**"I matched yesterday and today the chat was gone"**
+- **Cause:** without signing in, the first like starts a guest session, and guest sessions **wiped themselves after 24 hours**, matches included. This was left over from the prototype's "24h anonymous pass".
+- **Fix:** guest sessions now stay on the device for **30 days after the last visit**, renewed every time the app is open. The header just says "Guest" instead of a countdown.
+- **Signing in carries a guest's matches over:** a new Google, EVM or Starknet account made from a guest session copies the guest's matches, likes and pending likes (`carryGuest`). Chat history stays in the guest session, which is encrypted with its own key and remains on the device.
+- The wording in the sign-in sheet and the README guest row is updated.
+
+**"Is the Studio free?"**
+- The Studio now says plainly: "300 credits each (about $3)" and "Designing and previewing are free. You only pay when you tap Create." The dollar figure follows the server's price (credits work out at roughly a cent each).
+
+**20 free swipes**
+- `FREE_SWIPES_PER_DAY` goes from 10 to **20**.
+
+**Not code:** the "Companions are taking a short break" message the tester kept seeing is the Gemini prepaid credits running out (see §34). It goes away once the credits are topped up.
+
+**Tests:** 96 Node tests. New: `mixDeck` keeps everyone, alternates women and men in the first ten companion cards, and gives different orders for different random numbers. The swipe allowance test now expects 20.

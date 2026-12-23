@@ -58,7 +58,7 @@ test('roster: adult-work notes forbid selling anything real and leave the tier r
 });
 
 test('free plan: ten swipes a day', () => {
-  assert.equal(FREE_SWIPES_PER_DAY, 10);
+  assert.equal(FREE_SWIPES_PER_DAY, 20);
 });
 
 test('legend lock: only Legends are gated, and a missing database fails closed in production only', async () => {

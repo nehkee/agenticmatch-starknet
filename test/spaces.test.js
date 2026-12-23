@@ -89,3 +89,28 @@ test('gemini: out-of-credits (402) becomes a friendly 503, never a payment promp
     else process.env.GEMINI_API_KEY = saved.key;
   }
 });
+
+test('mixDeck: a random order where women and men take turns within each space', async () => {
+  const { mixDeck, spaceOf } = await import('../src/data/spaces.js');
+  const { HOUSE_AGENTS } = await import('../src/data/agents.js');
+  const orders = new Set();
+  for (const seed of [1, 42, 2026]) {
+    let t = seed; // mulberry32
+    const rand = () => {
+      t = (t + 0x6d2b79f5) | 0;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+    const deck = mixDeck(HOUSE_AGENTS, rand);
+    assert.equal(deck.length, HOUSE_AGENTS.length);
+    assert.deepEqual(new Set(deck.map((a) => a.id)), new Set(HOUSE_AGENTS.map((a) => a.id)));
+    const companions = deck.filter((a) => spaceOf(a) === 'companions');
+    // The first 10 cards (a full old free-swipe allowance) show both women and men, alternating.
+    const first10 = companions.slice(0, 10).map((a) => a.gender);
+    assert.ok(first10.includes('Female') && first10.includes('Male'));
+    for (let i = 1; i < first10.length; i++) assert.notEqual(first10[i], first10[i - 1]);
+    orders.add(companions.map((a) => a.id).join());
+  }
+  assert.ok(orders.size > 1, 'different random numbers give different orders');
+});
