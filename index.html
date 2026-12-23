@@ -212,6 +212,8 @@
     </section>
 
     <!-- ==================== TAB 4: STUDIO ==================== -->
+    <!-- Studio 2.0: a six-step builder with a live profile card, like setting up a dating profile.
+         Every field keeps its id, so deployAgent() and the rest of the code read it as before. -->
     <section id="tab-studio" class="hidden space-y-3">
       <button type="button" onclick="openCreatorModal()" class="w-full glass rounded-[22px] p-3.5 flex items-center gap-3 text-left border border-white/10">
         <span class="w-10 h-10 rounded-2xl bg-gradient-to-br from-coral to-violetGlow flex items-center justify-center text-lg shrink-0">🎙️</span>
@@ -221,102 +223,170 @@
         </span>
         <span class="text-[10px] font-bold text-amber-200 shrink-0">Waitlist ›</span>
       </button>
-      <div class="glass rounded-[26px] p-4 space-y-4">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <h2 class="text-sm font-extrabold">Companion Studio</h2>
-            <p id="studioQuotaLabel" class="text-[11px] text-slate-400">0/5 created · <span data-deploy-credits>300</span> credits each (<span data-deploy-usd>about $3</span>)</p>
-            <p class="text-[10px] text-emerald-300/90 mt-0.5">Designing and previewing are free. You only pay when you tap Create.</p>
+
+      <div class="studio-shell glass rounded-[28px]">
+        <!-- Header: step title, progress bars, price -->
+        <div class="px-4 pt-4 pb-3 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-[10px] font-extrabold uppercase tracking-[0.22em] studio-kicker">Companion Studio</div>
+              <h2 id="studioStepTitle" class="text-[22px] font-extrabold tracking-tight leading-tight mt-1">Pick their photo</h2>
+              <p id="studioStepHint" class="text-[12px] text-slate-400 mt-0.5 leading-snug">The first thing anyone sees on their card.</p>
+            </div>
+            <span id="studioStepCount" class="shrink-0 mt-0.5 px-2.5 py-1 rounded-full glass-light text-[10px] font-extrabold text-slate-300 tabular-nums">1 / 6</span>
           </div>
-          <div class="flex shrink-0 bg-black/40 p-0.5 rounded-full border border-white/10" role="group" aria-label="Where this companion appears">
-            <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-coral text-white">In my deck</button>
-            <button type="button" onclick="setStudioType('private')" id="typePrivBtn" class="px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-400">Private</button>
+          <div id="studioBars" class="flex gap-1" role="tablist" aria-label="Studio steps"></div>
+          <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px]">
+            <p class="text-emerald-300/90 font-semibold">Free to design. You only pay when you tap Create:</p>
+            <p id="studioQuotaLabel" class="text-slate-400">0/5 created · <span data-deploy-credits>300</span> credits each (<span data-deploy-usd>about $3</span>)</p>
           </div>
         </div>
 
-        <!-- 1. Look -->
-        <div class="space-y-2">
-          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">1 · Look</div>
-          <div class="flex items-center gap-3">
-            <img id="studioPreviewImg" src="/avatars/preset-1.svg" alt="Companion avatar preview" class="w-20 h-20 rounded-2xl object-cover border border-coral/50 shrink-0" />
-            <div class="flex-1 space-y-1.5 min-w-0">
-              <div class="flex gap-1.5">
-                <button type="button" onclick="toggleFaceGen()" class="flex-1 py-1.5 rounded-xl bg-violetGlow/25 border border-violetGlow/40 text-[10px] font-bold text-violet-200">✨ AI Portrait</button>
-                <label class="flex-1 py-1.5 rounded-xl glass-light text-[10px] font-bold text-center cursor-pointer">
-                  Upload <input type="file" accept="image/*" onchange="handleStudioUpload(event)" class="hidden" />
-                </label>
+        <!-- The live profile card (photo step and final step) -->
+        <div id="studioCardWrap" class="px-4 pb-4">
+          <div id="studioCard" class="studio-card relative w-full rounded-[28px] overflow-hidden bg-surface shadow-2xl shadow-black/60">
+            <img id="studioPreviewImg" src="/avatars/preset-1.svg" alt="Companion avatar preview" class="absolute inset-0 w-full h-full object-cover" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/10 pointer-events-none"></div>
+            <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur text-[10px] font-bold text-white/90"><span class="live-dot"></span>Live preview</span>
+              <span id="studioCardMode" class="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur text-[10px] font-bold text-white/90 border border-white/15">💘 In my deck</span>
+            </div>
+            <div class="absolute bottom-0 inset-x-0 px-5 pt-4 pb-5 space-y-2">
+              <h3 class="text-[30px] font-extrabold tracking-tight leading-none drop-shadow-lg"><span id="studioCardName">Nadia</span> <span id="studioCardAge" class="font-medium text-white/80">24</span></h3>
+              <div class="flex items-center gap-1.5 text-[11px] text-white/70 font-medium">
+                <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 text-[9px] text-white font-black" aria-hidden="true">✦</span>
+                <span id="studioCardSub" class="truncate">Your companion · Woman</span>
               </div>
-              <div class="flex gap-1 overflow-x-auto no-scrollbar" id="studioPresets"></div>
+              <p id="studioCardBio" class="text-[13.5px] text-white/90 leading-snug line-clamp-3"></p>
+              <div id="studioCardTags" class="flex flex-wrap gap-1"></div>
             </div>
           </div>
-          <div id="aiFacePanel" class="hidden bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
-            <div class="grid grid-cols-2 gap-2 text-[11px]">
-              <select id="fgGender" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
-                <option>Woman</option><option>Man</option>
-              </select>
-              <select id="fgAge" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5">
-                <option>23 years old</option><option>26 years old</option><option>29 years old</option><option>35 years old</option>
-              </select>
-              <input id="fgHair" type="text" value="wavy dark hair" placeholder="Hair style" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-              <input id="fgEyes" type="text" value="warm brown eyes" placeholder="Eye color" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-              <input id="fgLight" type="text" value="golden hour city light" placeholder="Lighting" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-              <input id="fgStyle" type="text" value="chic minimalist evening wear" placeholder="Wardrobe" class="bg-surface border border-white/10 rounded-xl px-2 py-1.5" />
-            </div>
-            <button type="button" id="fgBtn" onclick="generateStudioFace()" class="w-full py-2 rounded-xl bg-violetGlow text-xs font-bold text-white">Generate Illustrated Portrait</button>
-            <p class="text-[10px] text-slate-500">Portraits are stylized illustrations of fictional adults — never photos of real people.</p>
-          </div>
         </div>
 
-        <!-- 2. Basics -->
-        <div class="space-y-2">
-          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">2 · Basics</div>
-          <div class="grid grid-cols-2 gap-2">
-            <input id="stName" type="text" placeholder="Name" value="Nadia" maxlength="40" aria-label="Name" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-            <input id="stHandle" type="text" placeholder="@handle" value="@nadia" maxlength="32" aria-label="Handle" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono" />
-            <select id="stGender" onchange="renderStudioVoices()" aria-label="Gender" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs">
-              <option value="Female">Woman</option><option value="Male">Man</option>
-            </select>
-            <input id="stAge" type="number" min="18" max="99" value="24" placeholder="Age (18+)" aria-label="Age" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-          </div>
-        </div>
-
-        <!-- 3. Personality -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">3 · Personality</div>
-            <span id="stBioCount" class="text-[10px] font-mono text-slate-500">0/1200</span>
-          </div>
-          <textarea id="stBio" rows="5" maxlength="1200" oninput="updateBioCount()" aria-label="Personality description" placeholder="Describe them like you would a person: how they talk, what makes them laugh, what they care about, their quirks, how they show they care..." class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs leading-relaxed">Warm, observant, slightly teasing, and fiercely loyal. Loves late-night voice notes, honest conversations, and spontaneous adventures.</textarea>
-          <div class="flex flex-wrap gap-1" id="stBioPrompts"></div>
-          <button type="button" id="improveBtn" onclick="improveStudioBio()" class="w-full py-2 rounded-xl bg-violetGlow/20 border border-violetGlow/40 text-[11px] font-bold text-violet-200">✨ Improve with AI</button>
-        </div>
-
-        <!-- 4. Temperament dials -->
-        <div class="space-y-2">
-          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">4 · Temperament</div>
-          <div id="stTraits" class="space-y-2.5"></div>
-        </div>
-
-        <!-- 5. Style -->
-        <div class="space-y-2">
-          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">5 · How they text &amp; connect</div>
-          <div id="stStyles" class="space-y-2"></div>
-          <input id="stInterests" type="text" maxlength="220" placeholder="Interests, comma separated (e.g. jazz, climbing, sci-fi)" aria-label="Interests" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-          <input id="stLife" type="text" maxlength="200" placeholder="Daily life (e.g. pastry chef in Lisbon, early riser)" aria-label="Daily life" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-        </div>
-
-        <!-- 6. Voice -->
-        <div class="space-y-2">
-          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">6 · Voice</div>
-          <div id="stVoices" class="grid grid-cols-3 gap-1.5"></div>
-          <input id="stAccent" type="text" maxlength="40" placeholder="Accent (optional, e.g. Irish, Brazilian)" aria-label="Accent" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs" />
-        </div>
-
-        <p class="text-[10px] text-slate-500 leading-relaxed">Companions are always fictional adults and follow the app's safety rules, whatever the description says.</p>
-
-        <button id="deployBtn" onclick="deployAgent()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white shadow-lg shadow-coral/25">
-          Create companion · <span data-deploy-credits>300</span> credits
+        <!-- Compact preview on the middle steps -->
+        <button type="button" id="studioMini" onclick="studioGo(5)" class="hidden mx-4 mb-3 w-[calc(100%-2rem)] flex items-center gap-3 p-2 pr-3 rounded-2xl glass-light text-left">
+          <img id="studioMiniImg" src="/avatars/preset-1.svg" alt="" class="w-12 h-12 rounded-xl object-cover bg-surface shrink-0" />
+          <span class="min-w-0 flex-1">
+            <span id="studioMiniName" class="block text-sm font-extrabold truncate">Nadia, 24</span>
+            <span id="studioMiniSub" class="block text-[11px] text-slate-400 truncate">Live preview</span>
+          </span>
+          <span class="text-[11px] font-bold text-coral shrink-0">See card ›</span>
         </button>
+
+        <div class="px-4 pb-4">
+          <!-- Step 1 · Photo -->
+          <div data-step="0" class="studio-step space-y-3">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="toggleFaceGen()" class="studio-tile studio-tile-ai"><span class="text-xl">✨</span><span>AI portrait</span></button>
+              <label class="studio-tile cursor-pointer"><span class="text-xl">📷</span><span>Upload</span><input type="file" accept="image/*" onchange="handleStudioUpload(event)" class="hidden" /></label>
+              <button type="button" onclick="studioSurprise()" class="studio-tile"><span class="text-xl">🎲</span><span>Surprise me</span></button>
+            </div>
+            <div id="aiFacePanel" class="hidden rounded-2xl p-3 border border-violetGlow/30 bg-violetGlow/[0.07] space-y-2.5">
+              <div class="text-[11px] font-extrabold text-violet-200">Describe the portrait</div>
+              <div class="grid grid-cols-2 gap-2 text-[11px]">
+                <label class="studio-field"><span>Gender</span><select id="fgGender" class="studio-input"><option>Woman</option><option>Man</option></select></label>
+                <label class="studio-field"><span>Age</span><select id="fgAge" class="studio-input"><option>23 years old</option><option>26 years old</option><option>29 years old</option><option>35 years old</option></select></label>
+                <label class="studio-field"><span>Hair</span><input id="fgHair" type="text" value="wavy dark hair" placeholder="Hair style" class="studio-input" /></label>
+                <label class="studio-field"><span>Eyes</span><input id="fgEyes" type="text" value="warm brown eyes" placeholder="Eye color" class="studio-input" /></label>
+                <label class="studio-field"><span>Lighting</span><input id="fgLight" type="text" value="golden hour city light" placeholder="Lighting" class="studio-input" /></label>
+                <label class="studio-field"><span>Wardrobe</span><input id="fgStyle" type="text" value="chic minimalist evening wear" placeholder="Wardrobe" class="studio-input" /></label>
+              </div>
+              <button type="button" id="fgBtn" onclick="generateStudioFace()" class="w-full py-2.5 rounded-xl bg-violetGlow text-xs font-extrabold text-white shadow-lg shadow-violetGlow/30">Generate Illustrated Portrait</button>
+              <p class="text-[10px] text-slate-500">Portraits are stylized illustrations of fictional adults — never photos of real people.</p>
+            </div>
+            <div class="space-y-1.5">
+              <div class="studio-label">Or pick an avatar</div>
+              <div class="flex gap-2 overflow-x-auto no-scrollbar py-1" id="studioPresets"></div>
+            </div>
+          </div>
+
+          <!-- Step 2 · Basics -->
+          <div data-step="1" class="studio-step hidden space-y-4">
+            <label class="studio-field"><span>Name</span>
+              <input id="stName" type="text" placeholder="Name" value="Nadia" maxlength="40" aria-label="Name" oninput="studioSync()" class="studio-input studio-input-lg" />
+            </label>
+            <label class="studio-field"><span>Handle</span>
+              <input id="stHandle" type="text" placeholder="@handle" value="@nadia" maxlength="32" aria-label="Handle" oninput="studioHandleEdited()" class="studio-input font-mono" />
+            </label>
+            <div class="studio-field"><span>They are a</span>
+              <select id="stGender" onchange="renderStudioVoices(); studioSync()" aria-label="Gender" class="sr-only" tabindex="-1">
+                <option value="Female">Woman</option><option value="Male">Man</option>
+              </select>
+              <div class="grid grid-cols-2 gap-2" role="group" aria-label="Gender">
+                <button type="button" id="stGenderF" onclick="studioGender('Female')" class="studio-choice">👩 Woman</button>
+                <button type="button" id="stGenderM" onclick="studioGender('Male')" class="studio-choice">👨 Man</button>
+              </div>
+            </div>
+            <div class="studio-field"><span>Age</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="studioAge(-1)" aria-label="Younger" class="studio-step-btn">−</button>
+                <input id="stAge" type="number" min="18" max="99" value="24" placeholder="Age (18+)" aria-label="Age" oninput="studioSync()" class="studio-input studio-input-lg text-center flex-1 tabular-nums" />
+                <button type="button" onclick="studioAge(1)" aria-label="Older" class="studio-step-btn">+</button>
+              </div>
+              <span class="text-[10px] text-slate-500 normal-case tracking-normal font-medium">Companions are always adults (18+).</span>
+            </div>
+          </div>
+
+          <!-- Step 3 · Personality -->
+          <div data-step="2" class="studio-step hidden space-y-3">
+            <div class="relative">
+              <textarea id="stBio" rows="7" maxlength="1200" oninput="updateBioCount(); studioSync()" aria-label="Personality description" placeholder="Describe them like you would a person: how they talk, what makes them laugh, what they care about, their quirks, how they show they care..." class="studio-input w-full text-[13px] leading-relaxed pb-7 resize-none">Warm, observant, slightly teasing, and fiercely loyal. Loves late-night voice notes, honest conversations, and spontaneous adventures.</textarea>
+              <span id="stBioCount" class="absolute right-3 bottom-2.5 text-[10px] font-mono text-slate-500">0/1200</span>
+            </div>
+            <div class="space-y-1.5">
+              <div class="studio-label">Need ideas? Tap to add a starter</div>
+              <div class="flex flex-wrap gap-1.5" id="stBioPrompts"></div>
+            </div>
+            <button type="button" id="improveBtn" onclick="improveStudioBio()" class="w-full py-3 rounded-2xl bg-violetGlow/20 border border-violetGlow/40 text-xs font-extrabold text-violet-200">✨ Improve with AI</button>
+          </div>
+
+          <!-- Step 4 · Temperament -->
+          <div data-step="3" class="studio-step hidden space-y-3">
+            <div class="space-y-1.5">
+              <div class="studio-label">Start from a vibe</div>
+              <div id="studioVibes" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <div id="stTraits" class="space-y-2"></div>
+          </div>
+
+          <!-- Step 5 · How they text -->
+          <div data-step="4" class="studio-step hidden space-y-4">
+            <div id="stStyles" class="space-y-3"></div>
+            <div class="studio-field"><span>Interests</span>
+              <input id="stInterests" type="text" maxlength="220" oninput="studioSync()" placeholder="Interests, comma separated (e.g. jazz, climbing, sci-fi)" aria-label="Interests" class="studio-input" />
+              <div id="studioInterestChips" class="flex flex-wrap gap-1.5 pt-1"></div>
+            </div>
+            <label class="studio-field"><span>Daily life</span>
+              <input id="stLife" type="text" maxlength="200" placeholder="Daily life (e.g. pastry chef in Lisbon, early riser)" aria-label="Daily life" class="studio-input" />
+            </label>
+          </div>
+
+          <!-- Step 6 · Voice & go live -->
+          <div data-step="5" class="studio-step hidden space-y-4">
+            <div class="studio-field"><span>Their voice</span>
+              <div id="stVoices" class="grid grid-cols-2 gap-2"></div>
+            </div>
+            <label class="studio-field"><span>Accent (optional)</span>
+              <input id="stAccent" type="text" maxlength="40" placeholder="Accent (optional, e.g. Irish, Brazilian)" aria-label="Accent" class="studio-input" />
+            </label>
+            <div class="studio-field"><span>Where they appear</span>
+              <div class="grid grid-cols-2 gap-2" role="group" aria-label="Where this companion appears">
+                <button type="button" onclick="setStudioType('pool')" id="typePoolBtn" class="studio-choice studio-choice-on"><span class="block text-sm">💘 In my deck</span><span class="block text-[10px] font-medium opacity-80 mt-0.5">Shows up while you swipe</span></button>
+                <button type="button" onclick="setStudioType('private')" id="typePrivBtn" class="studio-choice"><span class="block text-sm">🔒 Private</span><span class="block text-[10px] font-medium opacity-80 mt-0.5">Only in your chats</span></button>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-500 leading-relaxed">Companions are always fictional adults and follow the app's safety rules, whatever the description says.</p>
+          </div>
+        </div>
+
+        <!-- Sticky footer: Back / Next, and Create on the last step -->
+        <div class="studio-foot sticky z-30 px-4 py-3 flex gap-2 rounded-b-[28px]">
+          <button type="button" id="studioBack" onclick="studioStep(-1)" class="px-5 py-3 rounded-2xl glass-light text-xs font-extrabold text-slate-200">Back</button>
+          <button type="button" id="studioNext" onclick="studioStep(1)" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-coral via-pink-600 to-violetGlow text-xs font-extrabold text-white shadow-lg shadow-coral/25">Next</button>
+          <button id="deployBtn" onclick="deployAgent()" class="hidden flex-1 py-3 rounded-2xl plan-glow text-xs font-extrabold text-white">
+            Create <span id="studioCtaName">Nadia</span> · <span data-deploy-credits>300</span> credits
+          </button>
+        </div>
       </div>
 
       <!-- Your companions -->

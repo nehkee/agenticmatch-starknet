@@ -3150,18 +3150,145 @@ function clearActiveMemories() {
 const PRESETS = Array.from({ length: 8 }, (_, i) => `/avatars/preset-${i + 1}.svg`);
 
 function initStudioPresets() {
+  const cur = $('studioPreviewImg').getAttribute('src');
   $('studioPresets').innerHTML = PRESETS.map(
-    (u, i) => `<button type="button" onclick="pickPreset(${i})" aria-label="Avatar preset ${i + 1}" class="shrink-0"><img src="${u}" alt="" class="w-8 h-8 rounded-lg object-cover border border-white/15 bg-surface" /></button>`,
+    (u, i) =>
+      `<button type="button" onclick="pickPreset(${i})" aria-label="Avatar preset ${i + 1}" aria-pressed="${cur === u}" class="studio-preset ${cur === u ? 'is-on' : ''}"><img src="${u}" alt="" class="w-full h-full object-cover" /></button>`,
   ).join('');
 }
 function pickPreset(i) {
   $('studioPreviewImg').src = PRESETS[i];
 }
+/** A random avatar that isn't the current one. */
+function studioSurprise() {
+  const cur = PRESETS.indexOf($('studioPreviewImg').getAttribute('src'));
+  let i = Math.floor(Math.random() * PRESETS.length);
+  if (i === cur) i = (i + 1) % PRESETS.length;
+  pickPreset(i);
+  buzz(15);
+}
 
 function setStudioType(t) {
   ui.studioType = t;
-  $('typePoolBtn').className = `px-2.5 py-1 rounded-full text-[10px] font-bold ${t === 'pool' ? 'bg-coral text-white' : 'text-slate-400'}`;
-  $('typePrivBtn').className = `px-2.5 py-1 rounded-full text-[10px] font-bold ${t === 'private' ? 'bg-violetGlow text-white' : 'text-slate-400'}`;
+  $('typePoolBtn').classList.toggle('studio-choice-on', t === 'pool');
+  $('typePrivBtn').classList.toggle('studio-choice-on', t === 'private');
+  studioSync();
+}
+
+// ---- Studio 2.0: steps, live card ----
+const STUDIO_STEPS = [
+  ['Pick their photo', 'The first thing anyone sees on their card.'],
+  ['The basics', 'A name, an age and who they are.'],
+  ['Their personality', "Describe them like you'd describe a friend."],
+  ['Fine-tune their vibe', 'Slide each dial. The middle is balanced.'],
+  ['How they text', "Their texting style, what they're into and their days."],
+  ['Voice & go live', 'Pick how they sound, then bring them to life.'],
+];
+ui.studioStep = 0;
+
+function studioGo(i) {
+  const n = STUDIO_STEPS.length;
+  const step = Math.max(0, Math.min(n - 1, i));
+  ui.studioStep = step;
+  document.querySelectorAll('#tab-studio .studio-step').forEach((el) => el.classList.toggle('hidden', Number(el.dataset.step) !== step));
+  $('studioStepTitle').textContent = STUDIO_STEPS[step][0];
+  $('studioStepHint').textContent = STUDIO_STEPS[step][1];
+  $('studioStepCount').textContent = `${step + 1} / ${n}`;
+  $('studioBars').innerHTML = STUDIO_STEPS.map(
+    ([title], k) =>
+      `<button type="button" role="tab" aria-selected="${k === step}" aria-label="Step ${k + 1}: ${escapeHtml(title)}" onclick="studioGo(${k})" class="studio-bar ${k === step ? 'is-on' : k < step ? 'is-done' : ''}"></button>`,
+  ).join('');
+  const showCard = step === 0 || step === n - 1;
+  $('studioCardWrap').classList.toggle('hidden', !showCard);
+  $('studioCard').classList.toggle('is-final', step === n - 1);
+  $('studioMini').classList.toggle('hidden', showCard);
+  $('studioBack').classList.toggle('hidden', step === 0);
+  $('studioNext').classList.toggle('hidden', step === n - 1);
+  $('deployBtn').classList.toggle('hidden', step !== n - 1);
+  studioSync();
+}
+
+function studioStep(d) {
+  if (d > 0 && ui.studioStep === 1) {
+    if (!$('stName').value.trim()) return showToast('Give them a name first');
+    const age = Number($('stAge').value);
+    if (!Number.isFinite(age) || age < 18) return showToast('Companions must be adults (18+)');
+  }
+  studioGo(ui.studioStep + d);
+  $('tab-studio').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function studioGender(g) {
+  $('stGender').value = g === 'Male' ? 'Male' : 'Female';
+  // The AI portrait follows along, so a generated face matches.
+  $('fgGender').value = g === 'Male' ? 'Man' : 'Woman';
+  renderStudioVoices();
+  studioSync();
+}
+
+function studioAge(d) {
+  const cur = Number($('stAge').value) || 24;
+  $('stAge').value = Math.max(18, Math.min(99, Math.round(cur) + d));
+  studioSync();
+}
+
+function studioHandleEdited() {
+  ui.handleTouched = true;
+}
+
+const studioInterests = () =>
+  $('stInterests')
+    .value.split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+const INTEREST_IDEAS = ['music', 'travel', 'coffee', 'gaming', 'fitness', 'cooking', 'books', 'movies', 'art', 'hiking', 'dancing', 'tech', 'fashion', 'photography', 'pets', 'football'];
+
+function toggleStudioInterest(tag) {
+  const list = studioInterests();
+  const has = list.some((x) => x.toLowerCase() === tag);
+  const next = has ? list.filter((x) => x.toLowerCase() !== tag) : [...list, tag].slice(0, PERSONA_LIMITS.interests);
+  $('stInterests').value = next.join(', ');
+  studioSync();
+}
+
+/** Keeps the live card, the compact preview, the handle and the Create button in step with the form. */
+function studioSync() {
+  if (!$('studioCard')) return;
+  const name = $('stName').value.trim() || 'Your companion';
+  const first = name.split(/\s+/)[0];
+  const age = Number($('stAge').value);
+  const ageText = Number.isFinite(age) && age >= 18 ? String(Math.round(age)) : '';
+  const male = $('stGender').value === 'Male';
+  if (!ui.handleTouched) {
+    const auto = normalizeHandle(name).replace(/[^a-z0-9_]/g, '').slice(0, 31);
+    $('stHandle').value = '@' + (auto.length >= 2 ? auto : 'companion');
+  }
+  $('studioCardName').textContent = first;
+  $('studioCardAge').textContent = ageText;
+  $('studioCardSub').textContent = `Your companion · ${male ? 'Man' : 'Woman'}`;
+  $('studioCardBio').textContent = $('stBio').value.trim();
+  const tags = studioInterests().slice(0, 4);
+  $('studioCardTags').innerHTML = tags.map((t) => `<span class="px-2 py-0.5 rounded-full bg-white/15 backdrop-blur text-[10.5px] font-bold text-white">${escapeHtml(t)}</span>`).join('');
+  $('studioCardMode').textContent = ui.studioType === 'private' ? '🔒 Private' : '💘 In my deck';
+  $('studioMiniName').textContent = ageText ? `${first}, ${ageText}` : first;
+  $('studioMiniSub').textContent = tags.length ? tags.join(' · ') : 'Live preview';
+  $('studioCtaName').textContent = first;
+  $('stGenderF').classList.toggle('studio-choice-on', !male);
+  $('stGenderM').classList.toggle('studio-choice-on', male);
+  const chosen = new Set(studioInterests().map((x) => x.toLowerCase()));
+  $('studioInterestChips').innerHTML = INTEREST_IDEAS.map((t) => `<button type="button" onclick="toggleStudioInterest('${t}')" aria-pressed="${chosen.has(t)}" class="${chip(chosen.has(t))}">${chosen.has(t) ? '✓ ' : '+ '}${t}</button>`).join('');
+}
+
+/** The mini preview copies the main photo whenever it changes (preset, upload or AI portrait). */
+function watchStudioPhoto() {
+  const img = $('studioPreviewImg');
+  const sync = () => {
+    $('studioMiniImg').src = img.src;
+    initStudioPresets();
+  };
+  new MutationObserver(sync).observe(img, { attributes: true, attributeFilter: ['src'] });
+  sync();
 }
 
 function toggleFaceGen() {
@@ -3230,14 +3357,42 @@ const BIO_PROMPTS = [
   ['Pet peeve', ' A pet peeve: '],
 ];
 
-const chip = (on, extra = '') => `px-2.5 py-1 rounded-full text-[10px] font-bold border ${on ? 'bg-coral border-coral text-white' : 'bg-white/5 border-white/10 text-slate-300'} ${extra}`;
+const chip = (on, extra = '') =>
+  `px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${on ? 'bg-coral border-coral text-white shadow-md shadow-coral/30' : 'bg-white/5 border-white/10 text-slate-300'} ${extra}`;
+
+const TRAIT_ICONS = { energy: '⚡', warmth: '🤗', humour: '😄', flirt: '😏', confidence: '💪', depth: '🌊', directness: '🎯', curiosity: '🔍', expressive: '🎭' };
+/** Where a dial sits, in words: "Balanced", or the end it leans to with one or two dots. */
+const traitWord = (t, v) => (v === 0 ? 'Balanced' : `${v < 0 ? t.lo : t.hi} ${Math.abs(v) === 2 ? '●●' : '●'}`);
+const traitFill = (v) => `${((v + 2) / 4) * 100}%`;
+
+/** One-tap starting points for the dials. Anything not listed is balanced. */
+const STUDIO_VIBES = {
+  '🍯 Sweet': { warmth: 2, humour: 1, depth: 1, directness: -1, curiosity: 1 },
+  '🎉 Playful': { energy: 2, humour: 2, flirt: 1, confidence: 1, expressive: 1 },
+  '🌙 Mysterious': { energy: -1, warmth: -1, depth: 2, expressive: -1, curiosity: 1, confidence: 1 },
+  '🔥 Bold': { confidence: 2, directness: 2, energy: 1, flirt: 1 },
+  '☕ Chill': { energy: -2, humour: 1, directness: -1, expressive: -1 },
+};
+
+function studioVibe(name) {
+  const v = STUDIO_VIBES[name];
+  if (!v) return;
+  for (const t of TRAITS) studio.traits[t.id] = v[t.id] || 0;
+  renderStudioForm();
+  showToast(`${name.split(' ').slice(1).join(' ')} vibe set. Adjust any dial you like`);
+}
 
 function renderStudioForm() {
   $('stBioPrompts').innerHTML = BIO_PROMPTS.map(([label], i) => `<button type="button" onclick="addBioPrompt(${i})" class="${chip(false)}">+ ${label}</button>`).join('');
+  $('studioVibes').innerHTML = Object.keys(STUDIO_VIBES).map((name) => `<button type="button" onclick="studioVibe('${name}')" class="${chip(false)}">${name}</button>`).join('');
   $('stTraits').innerHTML = TRAITS.map(
-    (t) => `<div>
-      <div class="flex justify-between text-[10px] text-slate-400"><span>${t.lo}</span><span class="font-bold text-slate-200">${t.label}</span><span>${t.hi}</span></div>
-      <input type="range" min="-2" max="2" step="1" value="${studio.traits[t.id]}" oninput="setTrait('${t.id}', this.value)" aria-label="${t.label}: ${t.lo} to ${t.hi}" class="trait-dial w-full" />
+    (t) => `<div class="studio-trait">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <span class="text-[13px] font-extrabold">${TRAIT_ICONS[t.id] || '✦'} ${t.label}</span>
+        <span id="traitWord-${t.id}" class="px-2 py-0.5 rounded-full bg-coral/15 text-[10.5px] font-bold text-pink-200">${traitWord(t, studio.traits[t.id])}</span>
+      </div>
+      <input type="range" min="-2" max="2" step="1" value="${studio.traits[t.id]}" oninput="setTrait('${t.id}', this.value)" aria-label="${t.label}: ${t.lo} to ${t.hi}" class="trait-dial w-full" style="--fill:${traitFill(studio.traits[t.id])}" />
+      <div class="flex justify-between text-[10px] text-slate-500 mt-1"><span>${t.lo}</span><span>${t.hi}</span></div>
     </div>`,
   ).join('');
   renderStudioStyles();
@@ -3248,9 +3403,9 @@ function renderStudioForm() {
 function renderStudioStyles() {
   $('stStyles').innerHTML = Object.entries(STYLE_CHOICES)
     .map(
-      ([k, d]) => `<div class="space-y-1">
-      <div class="text-[10px] text-slate-400">${d.label}</div>
-      <div class="flex flex-wrap gap-1">${d.options.map(([id, label]) => `<button type="button" onclick="setStudioChoice('${k}','${id}')" class="${chip(studio.style[k] === id)}">${label}</button>`).join('')}</div>
+      ([k, d]) => `<div class="space-y-1.5">
+      <div class="studio-label">${d.label}</div>
+      <div class="flex flex-wrap gap-1.5">${d.options.map(([id, label]) => `<button type="button" onclick="setStudioChoice('${k}','${id}')" class="${chip(studio.style[k] === id)}">${label}</button>`).join('')}</div>
     </div>`,
     )
     .join('');
@@ -3259,11 +3414,22 @@ function renderStudioStyles() {
 function renderStudioVoices() {
   const list = STUDIO_VOICES[$('stGender').value === 'Male' ? 'Male' : 'Female'];
   if (!list.some(([id]) => id === studio.voice)) studio.voice = list[0][0];
-  $('stVoices').innerHTML = list.map(([id, label]) => `<button type="button" onclick="pickVoice('${id}')" class="${chip(studio.voice === id, 'rounded-xl py-2')}">${label}</button>`).join('');
+  $('stVoices').innerHTML = list
+    .map(
+      ([id, label, , desc]) =>
+        `<button type="button" onclick="pickVoice('${id}')" aria-pressed="${studio.voice === id}" class="studio-choice ${studio.voice === id ? 'studio-choice-on' : ''}"><span class="block text-[13px]">${studio.voice === id ? '🔊' : '🎙️'} ${label}</span><span class="block text-[10px] font-medium opacity-75 mt-0.5 leading-snug line-clamp-2">${desc.charAt(0).toUpperCase() + desc.slice(1)}</span></button>`,
+    )
+    .join('');
 }
 
 function setTrait(id, value) {
-  if (id in studio.traits) studio.traits[id] = Math.max(-2, Math.min(2, Math.round(Number(value)) || 0));
+  if (!(id in studio.traits)) return;
+  const v = (studio.traits[id] = Math.max(-2, Math.min(2, Math.round(Number(value)) || 0)));
+  const t = TRAITS.find((x) => x.id === id);
+  const word = $(`traitWord-${id}`);
+  if (word && t) word.textContent = traitWord(t, v);
+  const dial = document.querySelector(`#stTraits input[oninput*="'${id}'"]`);
+  if (dial) dial.style.setProperty('--fill', traitFill(v));
 }
 
 function setStudioChoice(k, id) {
@@ -3381,6 +3547,7 @@ async function deployAgent() {
   renderDeployedAgents();
   renderCard();
   showToast(`${name} is ready to chat (${v.deployedAgents.length}/${MAX_COMPANIONS})`);
+  $('myDeployedList').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderDeployedAgents() {
@@ -3390,24 +3557,27 @@ function renderDeployedAgents() {
     el.innerHTML = '';
     return;
   }
-  el.innerHTML = v.deployedAgents
-    .map(
-      (a) => `
-    <div class="glass rounded-2xl p-3 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        ${imgTag(a.photo, a.name, 'w-11 h-11 rounded-xl object-cover shrink-0 bg-surface')}
+  el.innerHTML =
+    `<div class="flex items-center justify-between px-1 pt-1"><div class="studio-label">Your companions</div><div class="text-[10px] font-bold text-slate-400">${v.deployedAgents.length}/${MAX_COMPANIONS}</div></div>` +
+    v.deployedAgents
+      .map(
+        (a) => `
+    <div class="glass rounded-[22px] p-2.5 pr-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        ${imgTag(a.photo, a.name, 'w-14 h-14 rounded-2xl object-cover shrink-0 bg-surface')}
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">${escapeHtml(a.name)} <span class="text-[9px] text-coral">${a.isPrivate ? 'PRIVATE' : 'IN DECK'}</span></div>
-          <div class="text-[10px] font-mono text-slate-400">@${escapeHtml(a.handle)}</div>
+          <div class="text-sm font-extrabold truncate">${escapeHtml(a.name)} <span class="font-medium text-slate-400">${Number(a.age) || ''}</span></div>
+          <div class="text-[10px] font-mono text-slate-400 truncate">@${escapeHtml(a.handle)}</div>
+          <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold ${a.isPrivate ? 'bg-violetGlow/20 text-violet-200' : 'bg-coral/15 text-pink-200'}">${a.isPrivate ? '🔒 PRIVATE' : '💘 IN DECK'}</span>
         </div>
       </div>
       <div class="flex gap-1.5 shrink-0">
-        <button onclick="removeCustomAgent('${a.id}')" class="px-2 py-1 rounded-lg glass-light text-[10px] font-bold">Remove</button>
-        <button onclick="switchTab('chats'); openChatRoom('${a.id}')" class="px-2.5 py-1 rounded-lg bg-coral text-[10px] font-bold text-white">Chat</button>
+        <button onclick="removeCustomAgent('${a.id}')" class="px-2.5 py-1.5 rounded-xl glass-light text-[10px] font-bold">Remove</button>
+        <button onclick="switchTab('chats'); openChatRoom('${a.id}')" class="px-3 py-1.5 rounded-xl bg-coral text-[10px] font-extrabold text-white shadow-md shadow-coral/30">Chat</button>
       </div>
     </div>`,
-    )
-    .join('');
+      )
+      .join('');
 }
 
 function removeCustomAgent(id) {
@@ -3486,6 +3656,15 @@ Object.assign(window, {
   pushPromptYes,
   pushPromptNo,
   renderStudioVoices,
+  studioGo,
+  studioStep,
+  studioGender,
+  studioAge,
+  studioSurprise,
+  studioSync,
+  studioVibe,
+  studioHandleEdited,
+  toggleStudioInterest,
   setStudioChoice,
   setTrait,
   pickVoice,
@@ -3555,6 +3734,8 @@ async function catchUp() {
   await ensureE2eeKey();
   initStudioPresets();
   renderStudioForm();
+  watchStudioPhoto();
+  studioGo(0);
   if (prefs().show && prefs().show !== 'all') ui.genderFilter = prefs().show;
   initDrag();
   initMessageGestures();

@@ -249,3 +249,40 @@ img[src^="/avatars/"][src$=".webp"] { object-position: 50% 18%; }
   background: linear-gradient(135deg, #fde68a, #f59e0b); color: #78350f; font-size: 9px; line-height: 1;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .35);
 }
+
+/* ==================== Studio 2.0: the companion builder ==================== */
+.studio-kicker { background: linear-gradient(90deg, #ff4d6d, #ec4899, #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.studio-card { aspect-ratio: 4 / 5; max-height: 40dvh; margin-inline: auto; }
+.studio-card.is-final { max-height: 34dvh; }
+.studio-card img { transition: opacity .25s ease; }
+.studio-step { animation: studioIn .32s cubic-bezier(.22,1,.36,1); }
+@keyframes studioIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.studio-bar { height: 4px; flex: 1; border-radius: 9999px; background: rgba(255,255,255,.12); transition: background .25s ease, box-shadow .25s ease; }
+.studio-bar.is-done { background: rgba(255, 77, 109, .55); }
+.studio-bar.is-on { background: linear-gradient(90deg, #ff4d6d, #8b5cf6); box-shadow: 0 0 10px rgba(255, 77, 109, .55); }
+.studio-label { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: rgb(148 163 184); }
+.studio-field { display: flex; flex-direction: column; gap: .4rem; }
+.studio-field > span:first-child { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: rgb(148 163 184); }
+.studio-input { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 1rem; padding: .7rem .9rem; font-size: 13px; color: #f8fafc; outline: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+.studio-input:focus { border-color: rgba(255, 77, 109, .7); box-shadow: 0 0 0 3px rgba(255, 77, 109, .18); background: rgba(255,255,255,.07); }
+select.studio-input { background-color: #101018; }
+.studio-input-lg { font-size: 17px; font-weight: 700; padding: .8rem 1rem; }
+.studio-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; padding: .85rem .25rem; border-radius: 1.1rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); font-size: 11px; font-weight: 800; color: #e2e8f0; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+.studio-tile:active { transform: scale(.96); }
+.studio-tile:hover { background: rgba(255,255,255,.08); }
+.studio-tile-ai { background: rgba(139, 92, 246, .16); border-color: rgba(139, 92, 246, .4); color: #ddd6fe; }
+.studio-choice { padding: .8rem .75rem; border-radius: 1.1rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); font-size: 13px; font-weight: 800; color: #cbd5e1; text-align: left; transition: all .15s ease; }
+.studio-choice:active { transform: scale(.98); }
+.studio-choice-on { background: linear-gradient(135deg, rgba(255, 77, 109, .22), rgba(139, 92, 246, .22)); border-color: #ff4d6d; color: #fff; box-shadow: 0 6px 20px -8px rgba(255, 77, 109, .6); }
+.studio-step-btn { width: 3rem; height: 3rem; flex-shrink: 0; border-radius: 1rem; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); font-size: 20px; font-weight: 800; color: #f8fafc; }
+.studio-step-btn:active { transform: scale(.94); }
+.studio-preset { width: 3.5rem; height: 3.5rem; flex-shrink: 0; border-radius: 1.1rem; overflow: hidden; border: 2px solid rgba(255,255,255,.12); background: #101018; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.studio-preset.is-on { border-color: #ff4d6d; box-shadow: 0 0 0 3px rgba(255, 77, 109, .25); transform: translateY(-2px); }
+.studio-trait { padding: .7rem .85rem .55rem; border-radius: 1.1rem; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.studio-foot { bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.6rem); padding-bottom: 1.1rem; background: rgba(13, 13, 20, .94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid rgba(255,255,255,.06); }
+/* The trait dials: a coral-to-violet track and a glowing thumb. */
+.trait-dial { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 9999px; background: linear-gradient(90deg, rgba(255,255,255,.14), rgba(255,255,255,.14)); outline: none; }
+.trait-dial { background: linear-gradient(90deg, #ff4d6d 0%, #ec4899 var(--fill, 50%), rgba(255,255,255,.14) var(--fill, 50%)); }
+.trait-dial::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 9999px; background: #fff; border: 3px solid #ff4d6d; box-shadow: 0 0 12px rgba(255, 77, 109, .6); }
+.trait-dial::-moz-range-thumb { width: 18px; height: 18px; border-radius: 9999px; background: #fff; border: 3px solid #ff4d6d; box-shadow: 0 0 12px rgba(255, 77, 109, .6); }
+@media (prefers-reduced-motion: reduce) { .studio-step { animation: none; } }

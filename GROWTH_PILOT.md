@@ -89,7 +89,7 @@ Make the app safe for work so it can be advertised, paid for with cards and show
 - [x] The Studio says what it costs (about $3 per companion; designing is free).
 - [x] 20 free swipes a day (was 10).
 - [ ] Chats show "taking a short break" until the Gemini prepaid credits are topped up (founder, this weekend).
-- [ ] "Not sure I like the interface": ask the tester for screenshots or examples of what feels off before changing anything.
+- [x] The interface: the founder picked the companion builder as the weakest screen. It is now **Studio 2.0**, a six-step builder with a live profile card (CHANGELOG §37). Ask the tester which screen to do next.
 
 ## Phase 3: Public figures
 

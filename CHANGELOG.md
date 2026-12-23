@@ -707,3 +707,21 @@ A tester's first-week notes, and what was wrong.
 **Not code:** the "Companions are taking a short break" message the tester kept seeing is the Gemini prepaid credits running out (see §34). It goes away once the credits are topped up.
 
 **Tests:** 96 Node tests. New: `mixDeck` keeps everyone, alternates women and men in the first ten companion cards, and gives different orders for different random numbers. The swipe allowance test now expects 20.
+
+## 37. Studio 2.0: a step-by-step companion builder with a live card (23 Dec 2026)
+
+The founder's least favourite screen was "create a companion": one long form with nine sliders and small text. It's now built like setting up a dating profile. The colours, the features and every field id are unchanged, so `deployAgent()` and the rest of the code work as before.
+
+**Six steps** with story-style progress bars (tap any bar to jump), a step title and hint, and **Back / Next in a sticky footer** above the menu:
+1. **Photo:** big tiles for ✨ AI portrait, 📷 Upload and 🎲 Surprise me, plus larger avatar presets with the chosen one highlighted. The AI-portrait fields now have labels.
+2. **Basics:** a large name field, a handle that **fills itself in from the name** (letters, digits and `_` only) until you edit it, Woman / Man as two big buttons (the AI-portrait gender follows), and an age stepper (−/+, 18–99). Next is blocked without a name or under 18.
+3. **Personality:** a roomy description box with the counter inside it, "Need ideas?" starter chips and ✨ Improve with AI.
+4. **Vibe:** one-tap starting points (🍯 Sweet, 🎉 Playful, 🌙 Mysterious, 🔥 Bold, ☕ Chill) and the nine dials as cards, each with an icon and its current setting in words ("Balanced", "Playful ●●"). The sliders have a coral fill and a glowing thumb.
+5. **Texting:** the texting-style choices with clearer labels, plus tap-to-add interest chips under the Interests field.
+6. **Voice & go live:** voice tiles with a short description of each voice, the accent, "In my deck / Private" as two option cards, the safety note, and the glowing **Create ‹name› · 300 credits** button in the footer.
+
+**Live profile card:** on the photo and final steps a card styled like the deck shows the photo, name, age, "Your companion · Woman", the description and up to four interests, plus "In my deck" or "Private". The middle steps show a compact preview row with "See card ›". The preview photo follows presets, uploads and AI portraits.
+
+**Your companions:** a heading with the count, bigger photos, an age and an "In deck / Private" badge. After creating one, the page scrolls to it.
+
+**Checked in a browser at phone size:** every step renders with no errors; the handle, gender, voices, age stepper, presets, vibes and the under-18 block all work.
